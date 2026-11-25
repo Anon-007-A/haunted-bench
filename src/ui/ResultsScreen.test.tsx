@@ -6,7 +6,8 @@ import { HandLog } from '../engine/scoring/handLog'
 import { emptySlot, genuineTag, missionScript, scriptedAgent } from '../engine/testing'
 import App from '../App'
 import { ResultsScreen } from './ResultsScreen'
-import { RunResults, playRun } from './RunResults'
+import { RunResults } from './RunResults'
+import { playRun } from './runs'
 
 // The results screen, rendered to HTML from real runs (and a few hand-altered ones). Everything it shows must
 // match the scorer's output and the log; nothing may be filled in.
