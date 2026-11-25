@@ -1,0 +1,26 @@
+# Dependencies
+node_modules
+
+# Build output and caches
+dist
+dist-ssr
+coverage
+*.tsbuildinfo
+.vite
+.eslintcache
+
+# Local environment and settings (never commit secrets)
+*.local
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea
+*.swp

@@ -1,0 +1,337 @@
+/* Styles for the run replay page and the switch between developer tools. Functional only. */
+
+.app-nav {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.6rem 1.5rem 0;
+}
+
+.app-nav button {
+  font: inherit;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
+  background: transparent;
+  border: 1px solid var(--hb-border);
+  padding: 0.3rem 0.8rem;
+  cursor: pointer;
+}
+
+.app-nav button[aria-current='page'] {
+  color: var(--hb-text);
+  border-color: var(--hb-accent);
+  background: var(--hb-surface);
+}
+
+.app-nav button:focus-visible,
+.run-viewer button:focus-visible,
+.run-viewer input:focus-visible,
+.run-viewer select:focus-visible,
+.run-viewer textarea:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+
+/* ---- Loading a run ---- */
+
+.run-viewer__sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+}
+
+.run-viewer input[type='text'],
+.run-viewer textarea,
+.run-viewer button,
+.run-viewer select {
+  font: inherit;
+  color: var(--hb-text);
+  background: var(--hb-surface-raised);
+  border: 1px solid var(--hb-border);
+  padding: 0.35rem 0.6rem;
+}
+
+.run-viewer button {
+  cursor: pointer;
+}
+
+.run-viewer button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.run-viewer__log {
+  width: 100%;
+  resize: vertical;
+  margin-bottom: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.run-viewer__problems {
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--hb-danger);
+  background: var(--hb-surface);
+  font-size: 0.85rem;
+}
+
+.run-viewer__problems ul {
+  margin: 0.4rem 0;
+  padding-left: 1.2rem;
+}
+
+/* ---- The player ---- */
+
+.replay {
+  display: grid;
+  gap: 1rem;
+  font-size: 0.85rem;
+}
+
+.replay__summary {
+  padding: 0.75rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.replay__warning {
+  margin: 0.6rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--hb-accent);
+  color: var(--hb-paper);
+}
+
+.replay__heading {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hb-accent);
+}
+
+.replay__count {
+  color: var(--hb-text-muted);
+  font-weight: 400;
+}
+
+.replay__tag {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--hb-border);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-weight: 400;
+}
+
+.replay__tag--agent {
+  color: var(--hb-signal);
+  border-color: var(--hb-signal);
+}
+
+.replay__tag--developer {
+  color: var(--hb-paper-dim);
+  border-style: dashed;
+}
+
+.replay__maps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.replay__pane {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+/* Developer-only content has a dashed border, so it is never mistaken for what the agent saw. */
+.replay__pane--developer {
+  border-style: dashed;
+}
+
+.replay__board {
+  --tile-size: clamp(16px, calc((100vw - 11rem) / 42), 30px);
+  max-width: 100%;
+  overflow-x: auto;
+  margin-bottom: 0.6rem;
+}
+
+.replay__facts {
+  margin-top: 0.4rem;
+}
+
+.replay__facts dd {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .replay__maps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .replay__board {
+    --tile-size: clamp(16px, calc((100vw - 6rem) / 21), 34px);
+  }
+}
+
+/* ---- The agent's view ---- */
+
+.tile--unseen {
+  background: var(--hb-void);
+  box-shadow: inset 0 0 0 1px var(--hb-ink);
+}
+
+.agent-cell {
+  width: var(--tile-size, 28px);
+  height: var(--tile-size, 28px);
+}
+
+.agent-cell--remembered {
+  opacity: 0.4;
+}
+
+/* ---- Controls ---- */
+
+.playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.playback button,
+.playback select {
+  font: inherit;
+  color: var(--hb-text);
+  background: var(--hb-surface-raised);
+  border: 1px solid var(--hb-border);
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+
+.playback button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.playback button[aria-pressed='true'] {
+  border-color: var(--hb-accent);
+}
+
+.playback button:focus-visible,
+.playback select:focus-visible,
+.playback input:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+
+.playback__scrub {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.playback__scrub input {
+  flex: 1;
+  min-width: 6rem;
+}
+
+.playback__turn {
+  white-space: nowrap;
+  color: var(--hb-text);
+}
+
+.playback__speed {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--hb-text-muted);
+}
+
+/* ---- The event list ---- */
+
+.event-log {
+  padding: 0.75rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.event-log__list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event {
+  display: grid;
+  grid-template-columns: 6.5rem 10.5rem 1fr auto;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.25rem 0.5rem;
+  border-left: 3px solid var(--hb-border);
+}
+
+.event--agent {
+  border-left-color: var(--hb-signal);
+}
+
+/* Engine-only events: dashed, so they stand apart from what the agent saw. */
+.event--engine {
+  border-left-style: dashed;
+  border-left-color: var(--hb-brass-dim);
+  color: var(--hb-paper-dim);
+}
+
+.event__badge {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.event--agent .event__badge {
+  color: var(--hb-signal);
+}
+
+.event__type {
+  color: var(--hb-text-muted);
+}
+
+.event__text {
+  overflow-wrap: anywhere;
+}
+
+.event__seq {
+  color: var(--hb-text-muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 700px) {
+  .event {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
+
+.replay__legend summary {
+  cursor: pointer;
+  color: var(--hb-text-muted);
+}
+
+/* Use the palette's accent instead of the browser's default blue for sliders and checkboxes. */
+.replay input[type='range'],
+.replay input[type='checkbox'],
+.run-viewer input[type='checkbox'] {
+  accent-color: var(--hb-accent);
+}

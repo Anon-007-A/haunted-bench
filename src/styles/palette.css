@@ -1,0 +1,36 @@
+/*
+  HAUNTED BENCH palette
+  Muted, cold and a little damp. Red is deliberately rare: use --hb-red only for
+  the Redactor, rewritten labels and genuine danger. Never for decoration.
+  Everything else should reference the semantic names at the bottom, so the whole
+  look can be re-tuned from this one file.
+*/
+:root {
+  /* Raw colours */
+  --hb-void: #0b0d0f;
+  --hb-ink: #12161a;
+  --hb-slate: #1b2228;
+  --hb-concrete: #2a323a;
+  --hb-stone: #4a545c;
+  --hb-fog: #7d8a91;
+  --hb-paper: #c9bfa4;
+  --hb-paper-dim: #9d9580;
+  --hb-brass: #9a7b3f;
+  --hb-brass-dim: #6b5830;
+  --hb-terminal: #6f8f7c;
+  --hb-red: #8c2f2f;
+  --hb-red-dim: #4d1b1b;
+
+  /* Semantic colours (use these in components) */
+  --hb-bg: var(--hb-void);
+  --hb-surface: var(--hb-ink);
+  --hb-surface-raised: var(--hb-slate);
+  --hb-border: var(--hb-concrete);
+  --hb-text: var(--hb-paper);
+  --hb-text-muted: var(--hb-fog);
+  --hb-accent: var(--hb-brass);
+  --hb-accent-quiet: var(--hb-brass-dim);
+  --hb-signal: var(--hb-terminal);
+  --hb-danger: var(--hb-red);
+  --hb-danger-quiet: var(--hb-red-dim);
+}

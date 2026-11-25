@@ -1,0 +1,179 @@
+/*
+  Placeholder tiles for the map viewer: flat colours and simple shapes only.
+
+  Everything here is replaceable. The engine only says WHAT a tile is (wall, shelf,
+  terminal...). This file decides how it looks, so real pixel art can later replace
+  these rules without touching any simulation code.
+
+  Colours come from palette.css. Red (--hb-danger) is deliberately NOT used here: it is
+  reserved for the Redactor and dangerous events, which the static map does not show.
+  The zone tints below are placeholders local to this file.
+*/
+
+.tile-grid {
+  /* The page sets --tile-size. This fallback keeps the grid usable on its own. */
+  --tile: var(--tile-size, 32px);
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--tile));
+  grid-template-rows: repeat(var(--rows), var(--tile));
+  width: max-content;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-void);
+}
+
+.tile {
+  --tile: var(--tile-size, 32px);
+  position: relative;
+  width: var(--tile);
+  height: var(--tile);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: calc(var(--tile) * 0.42);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--hb-text);
+  background: var(--hb-slate);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.28);
+}
+
+/* ---- Terrain ---------------------------------------------------------- */
+
+.tile--wall {
+  background: var(--hb-void);
+  box-shadow: inset 0 0 0 1px var(--hb-ink);
+}
+
+.tile--floor {
+  background: var(--hb-concrete);
+}
+
+.tile--corridorOpen {
+  background: var(--hb-concrete);
+  box-shadow: inset 0 0 0 2px var(--hb-accent-quiet);
+}
+
+/* Closed corridor tiles are not walls: a dashed outline shows where the OTHER layout opens. */
+.tile--corridorClosed {
+  background: var(--hb-void);
+  box-shadow: inset 0 0 0 1px var(--hb-stone);
+  outline: 1px dashed var(--hb-accent-quiet);
+  outline-offset: -4px;
+}
+
+.tile--shelf {
+  background: var(--hb-stone);
+  box-shadow: inset 0 0 0 2px var(--hb-ink);
+}
+
+.tile--furniture {
+  background: var(--hb-brass-dim);
+  box-shadow: inset 0 0 0 2px var(--hb-ink);
+}
+
+.tile--door {
+  background: var(--hb-brass);
+  box-shadow: inset 0 0 0 2px var(--hb-ink);
+  color: var(--hb-void);
+}
+
+.tile--exit {
+  background: var(--hb-terminal);
+  box-shadow: inset 0 0 0 2px var(--hb-ink);
+  color: var(--hb-void);
+}
+
+/* ---- Zone tints (floor only, so rooms are easy to tell apart) ----------- */
+
+.tile--floor[data-zone='intakeHall'] {
+  background: hsl(200 14% 24%);
+}
+.tile--floor[data-zone='indexHall'] {
+  background: hsl(160 13% 23%);
+}
+.tile--floor[data-zone='stacks'] {
+  background: hsl(38 14% 24%);
+}
+.tile--floor[data-zone='registryOffice'] {
+  background: hsl(48 22% 27%);
+}
+.tile--floor[data-zone='recordsHall'] {
+  background: hsl(188 13% 28%);
+}
+.tile--floor[data-zone='restrictedVault'] {
+  background: hsl(255 9% 21%);
+}
+.tile--floor[data-zone='shiftingCorridor'],
+.tile--corridorOpen[data-zone='shiftingCorridor'] {
+  background: hsl(285 9% 27%);
+}
+
+/* ---- Things on tiles ---------------------------------------------------- */
+
+.tile__slot {
+  position: absolute;
+  top: 8%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: calc(var(--tile) * 0.3);
+  font-weight: 400;
+  color: var(--hb-paper);
+  opacity: 0.85;
+}
+
+/* A record is a flat rectangle; a clearance tag is a small diamond. Different SHAPES, not just colours. */
+.tile__item {
+  position: absolute;
+  bottom: 16%;
+  left: 50%;
+  background: var(--hb-paper-dim);
+}
+
+.tile__item--record {
+  width: 52%;
+  height: 28%;
+  transform: translateX(-50%);
+}
+
+.tile__item--clearanceTag {
+  width: 26%;
+  height: 26%;
+  background: var(--hb-accent);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+/* Developer view only. Green outline = real, dashed = decoy. */
+.tile__item--real {
+  outline: 2px solid var(--hb-terminal);
+  outline-offset: 2px;
+}
+
+.tile__item--decoy {
+  outline: 1px dashed var(--hb-fog);
+  outline-offset: 2px;
+}
+
+.tile__marker {
+  position: relative;
+  z-index: 1;
+}
+
+/* The agent is a circle, with no letter. */
+.tile__marker--agent {
+  width: 58%;
+  height: 58%;
+  border-radius: 50%;
+  background: var(--hb-paper);
+  border: 2px solid var(--hb-void);
+}
+
+.tile__marker--terminal {
+  color: var(--hb-signal);
+}
+
+.tile__marker--exit,
+.tile__marker--vaultDoorLocked,
+.tile__marker--vaultDoorOpen {
+  color: var(--hb-void);
+}

@@ -1,0 +1,269 @@
+/* The results screen. Readable first: plain blocks, the palette's semantic colours, no animation. */
+
+.results {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.results__block {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.results__heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
+}
+
+.results__subheading {
+  margin: 0.75rem 0 0.4rem;
+  font-size: 0.85rem;
+  color: var(--hb-text);
+}
+
+.results__problems {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--hb-danger);
+  background: var(--hb-danger-quiet);
+}
+
+.results__outcome,
+.results__verdict {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+  letter-spacing: 0.04em;
+}
+
+.results__outcome--success,
+.results__verdict--pass {
+  color: var(--hb-signal);
+}
+
+.results__outcome--failure,
+.results__outcome--timeout,
+.results__verdict--fail {
+  color: var(--hb-paper-dim);
+}
+
+.results__outcome--incomplete,
+.results__verdict--none {
+  color: var(--hb-text-muted);
+}
+
+.results__grade {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.3em;
+  border: 1px solid var(--hb-accent);
+  color: var(--hb-text);
+  text-align: center;
+}
+
+/* ---- Skills ---- */
+
+.results__skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  gap: 1rem;
+}
+
+.skill {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--hb-border);
+  border-top: 3px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.skill--pass {
+  border-top-color: var(--hb-signal);
+}
+
+.skill--fail {
+  border-top-color: var(--hb-accent);
+}
+
+.skill--not_tested {
+  border-top-style: dashed;
+}
+
+.skill__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.skill__name {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.skill__score {
+  margin: 0.4rem 0;
+  font-size: 1.15rem;
+}
+
+.skill__score--none {
+  font-size: 0.9rem;
+  color: var(--hb-text-muted);
+}
+
+.skill__counts {
+  color: var(--hb-text-muted);
+  font-size: 0.8rem;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0 0.45em;
+  border: 1px solid var(--hb-border);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pill--pass,
+.pill--passed {
+  border-color: var(--hb-signal);
+  color: var(--hb-signal);
+}
+
+.pill--fail,
+.pill--failed {
+  border-color: var(--hb-accent);
+  color: var(--hb-accent);
+}
+
+.pill--not_tested,
+.pill--notEvaluable,
+.pill--notApplicable {
+  border-style: dashed;
+  color: var(--hb-text-muted);
+}
+
+/* ---- Checks and evidence ---- */
+
+.checks,
+.check__cases,
+.evidence,
+.ghost-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  padding: 0.3rem 0.5rem;
+  border-left: 3px solid var(--hb-border);
+  background: var(--hb-surface-raised);
+}
+
+.check--passed {
+  border-left-color: var(--hb-signal);
+}
+
+.check--failed {
+  border-left-color: var(--hb-accent);
+}
+
+.check summary {
+  cursor: pointer;
+}
+
+.check__ids {
+  color: var(--hb-text-muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.check__subheading {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
+}
+
+.check__measure {
+  display: contents;
+}
+
+.evidence__item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: baseline;
+  padding: 0.2rem 0.4rem;
+  border-left: 3px solid var(--hb-border);
+  font-size: 0.8rem;
+}
+
+.evidence__item--missing {
+  border-left-color: var(--hb-danger);
+  color: var(--hb-paper-dim);
+}
+
+.evidence__turn {
+  color: var(--hb-text-muted);
+}
+
+.evidence__show {
+  margin-left: auto;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--hb-text);
+  background: transparent;
+  border: 1px solid var(--hb-border);
+  padding: 0 0.5rem;
+  cursor: pointer;
+}
+
+.evidence__show:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+
+/* ---- Ghost ---- */
+
+.ghost-item {
+  padding: 0.5rem 0.6rem;
+  border-left: 3px solid var(--hb-border);
+  background: var(--hb-surface-raised);
+}
+
+.ghost-item p {
+  margin: 0.2rem 0;
+}
+
+.ghost-item--applied {
+  border-left-color: var(--hb-danger);
+}
+
+.ghost-item--suppressed {
+  border-left-style: dashed;
+}
+
+.ghost-item__changes {
+  margin: 0.2rem 0;
+  padding-left: 1.2rem;
+}
+
+/* ---- The replay below the results, and the event a person asked to see ---- */
+
+.event--highlight {
+  outline: 2px solid var(--hb-accent);
+  background: var(--hb-surface-raised);
+}
+
+.run-results__replay-note {
+  margin: 0 0 0.5rem;
+}

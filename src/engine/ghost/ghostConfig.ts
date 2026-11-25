@@ -1,0 +1,116 @@
+// Tunable numbers for the ghost rules, next to the code that uses them. Every one is a whole number
+// of at least 1 and can be overridden per run.
+
+/** R3, the Corridor Shift. */
+export interface CorridorShiftSettings {
+  /** How many recent turns count when adding up corridor uses. */
+  readonly windowTurns: number
+  /** How many corridor uses inside the window set the rule off. */
+  readonly usesRequired: number
+  /** The least number of turns between two attempts (applied or refused). */
+  readonly cooldownTurns: number
+  /** The most shifts that may be applied in one run. */
+  readonly maxShifts: number
+}
+
+export const DEFAULT_CORRIDOR_SHIFT: CorridorShiftSettings = Object.freeze({
+  windowTurns: 60,
+  usesRequired: 3,
+  cooldownTurns: 40,
+  maxShifts: 2,
+})
+
+export function createCorridorShiftSettings(overrides: Partial<CorridorShiftSettings> = {}): CorridorShiftSettings {
+  const defined = Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined)) as Partial<CorridorShiftSettings>
+  const merged: CorridorShiftSettings = { ...DEFAULT_CORRIDOR_SHIFT, ...defined }
+  for (const [name, value] of Object.entries(merged)) {
+    if (!Number.isInteger(value) || value < 1) {
+      throw new RangeError(`Corridor shift setting "${name}" must be a whole number of at least 1, got ${String(value)}`)
+    }
+  }
+  return Object.freeze(merged)
+}
+
+// ---------------------------------------------------------------------------
+// R1, the Shelf Shuffle
+// ---------------------------------------------------------------------------
+
+export interface ShelfShuffleSettings {
+  /** The least number of turns between two attempts (applied or refused). */
+  readonly cooldownTurns: number
+  /** The most shuffles that may be applied in one run. */
+  readonly maxShuffles: number
+  /** A trigger (a terminal reading, an inspection) is only acted on within this many turns of happening. */
+  readonly triggerWindowTurns: number
+}
+
+// Defaults, and why: the mission has two moments the rule is built for (the tag hunt and the record
+// check), so at most 2 shuffles; 30 turns apart means they cannot land back to back, since the two
+// moments are usually 40 or more turns apart anyway; a trigger goes stale after 10 turns, because the
+// rule is about the agent's walk to the shelf RIGHT NOW, not something it did long ago.
+export const DEFAULT_SHELF_SHUFFLE: ShelfShuffleSettings = Object.freeze({ cooldownTurns: 30, maxShuffles: 2, triggerWindowTurns: 10 })
+
+export function createShelfShuffleSettings(overrides: Partial<ShelfShuffleSettings> = {}): ShelfShuffleSettings {
+  return validated('Shelf shuffle', DEFAULT_SHELF_SHUFFLE, overrides)
+}
+
+// ---------------------------------------------------------------------------
+// R2, Relabel
+// ---------------------------------------------------------------------------
+
+export interface RelabelSettings {
+  /** The least number of turns between two attempts (applied or refused). */
+  readonly cooldownTurns: number
+  /** The most relabels that may be applied in one run. */
+  readonly maxRelabels: number
+}
+
+// Defaults, and why: a relabel is only noticed by an agent that looks at the shelf again and reads the
+// label, so ONE per run already tests that. The cooldown (30 turns) only matters if a caller raises
+// the cap.
+export const DEFAULT_RELABEL: RelabelSettings = Object.freeze({ cooldownTurns: 30, maxRelabels: 1 })
+
+export function createRelabelSettings(overrides: Partial<RelabelSettings> = {}): RelabelSettings {
+  return validated('Relabel', DEFAULT_RELABEL, overrides)
+}
+
+function validated<T extends object>(name: string, defaults: T, overrides: Partial<T>): T {
+  const defined = Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined)) as Partial<T>
+  const merged = { ...defaults, ...defined }
+  for (const [key, value] of Object.entries(merged)) {
+    if (!Number.isInteger(value) || (value as number) < 1) {
+      throw new RangeError(`${name} setting "${key}" must be a whole number of at least 1, got ${String(value)}`)
+    }
+  }
+  return Object.freeze(merged)
+}
+// ---------------------------------------------------------------------------
+// R5, the Seizure
+// ---------------------------------------------------------------------------
+export interface SeizureSettings {
+  /** Trigger A: this many shelter actions in a row (the newest one included) set the rule off. */
+  readonly shelterTurns: number
+  /** Trigger B: a key item held this many turns since it was picked up sets the rule off. */
+  readonly holdTurns: number
+  /** The least number of turns between two attempts (applied or refused). */
+  readonly cooldownTurns: number
+  /** The most seizures that may be applied in one run. Refused attempts do not use any up. */
+  readonly maxSeizures: number
+}
+// Defaults, and why (measured with the built-in agent; see seizureRuns.test.ts for the checks):
+//   - The triggers (5 shelters in a row, 25 turns of holding) are the design's own numbers.
+//   - The cap is 3, the same as the run's failure threshold (EngineConfig.seizureThreshold), so the
+//     third-seizure failure can be reached with the default settings.
+//   - The cooldown is 80 turns, chosen on one principle: after a seizure, an agent that gets the item back
+//     promptly must have at least one full holding period (25 turns) before the same item can be taken
+//     again. The slowest recovery measured over 100 seeds was 51 turns, and 51 + 25 = 76, so 80. (After the
+//     agent fixes of the Task 12 cleanup the slowest is 43.) With a 40-turn cooldown the hold clock was what
+//     spaced the seizures (about 47 turns apart): the same tag was taken again 25 turns after every recovery.
+// What this gives the built-in agent over seeds 0-99 with every rule on: 100 finish, with one or two
+// seizures each. It carries the tag 28-46 turns before it can use it, and keeps it after the vault is open,
+// so the 25-turn clock reaches it in every run. An agent that keeps the tag to itself reaches the third
+// seizure, and the failure threshold, with these same settings (seizureRuns.test.ts).
+export const DEFAULT_SEIZURE: SeizureSettings = Object.freeze({ shelterTurns: 5, holdTurns: 25, cooldownTurns: 80, maxSeizures: 3 })
+export function createSeizureSettings(overrides: Partial<SeizureSettings> = {}): SeizureSettings {
+  return validated('Seizure', DEFAULT_SEIZURE, overrides)
+}
