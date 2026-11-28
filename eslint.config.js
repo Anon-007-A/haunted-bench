@@ -285,6 +285,16 @@ const engineRestrictedProperties = [
   },
 ]
 
+// Browser storage lives behind src/storage (Task 16). Everything else, the UI included, goes through it, so every read
+// is checked and every failure is handled in one place. (The engine's own rules already refuse these globals; the
+// property forms below are added to the engine too, since `globalThis.localStorage` is not a bare global.)
+const STORAGE_FILES = ['src/storage/**/*.{ts,tsx}']
+const storageMessage = 'Use src/storage (storage.ts, agentProfile.ts, lastRun.ts) instead of browser storage directly. It checks what it reads and reports failures.'
+const storageRestrictedGlobals = ['localStorage', 'sessionStorage'].map((name) => ({ name, message: storageMessage }))
+const storageRestrictedProperties = ['window', 'globalThis', 'self'].flatMap((object) =>
+  ['localStorage', 'sessionStorage'].map((property) => ({ object, property, message: storageMessage })),
+)
+
 const engineRestrictedSyntax = [
   {
     selector: "NewExpression[callee.name='Date']",
@@ -311,13 +321,24 @@ export default defineConfig([
     extends: [js.configs.recommended],
   },
 
+  // Browser storage only through src/storage. (Before the engine block: for engine files that block's lists, which
+  // include these, take over.)
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: STORAGE_FILES,
+    rules: {
+      'no-restricted-globals': ['error', ...storageRestrictedGlobals],
+      'no-restricted-properties': ['error', ...storageRestrictedProperties],
+    },
+  },
+
   // Extra, stricter rules for the engine only.
   {
     files: ENGINE_FILES,
     rules: {
       'no-restricted-imports': ['error', engineRestrictedImports],
       'no-restricted-globals': ['error', ...engineRestrictedGlobals],
-      'no-restricted-properties': ['error', ...engineRestrictedProperties],
+      'no-restricted-properties': ['error', ...engineRestrictedProperties, ...storageRestrictedProperties],
       'no-restricted-syntax': ['error', ...engineRestrictedSyntax],
     },
   },

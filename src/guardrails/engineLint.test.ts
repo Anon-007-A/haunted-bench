@@ -401,3 +401,37 @@ describe('scoring guard rails (Task 14): the evaluator reads the event log and n
     for (const result of results) expect(result.messages.map((message) => `${result.filePath}: ${message.message}`)).toEqual([])
   })
 })
+
+describe('storage guard rails (Task 16): browser storage only through src/storage', () => {
+  const direct = [
+    ['localStorage', "export const x = localStorage.getItem('a')"],
+    ['sessionStorage', "export const x = sessionStorage.getItem('a')"],
+    ['window.localStorage', "export const x = window.localStorage.getItem('a')"],
+    ['globalThis.localStorage', "export const x = globalThis.localStorage"],
+    ['self.sessionStorage', 'export const x = self.sessionStorage'],
+  ]
+  it.each(direct)('blocks %s in UI code', async (_name, code) => {
+    const rules = await ruleIdsFor(code, 'src/ui/example.tsx')
+    expect(rules.some((r) => r === 'no-restricted-globals' || r === 'no-restricted-properties')).toBe(true)
+  })
+  it.each(direct)('blocks %s in app code outside src/ui too', async (_name, code) => {
+    const rules = await ruleIdsFor(code, 'src/App.tsx')
+    expect(rules.some((r) => r === 'no-restricted-globals' || r === 'no-restricted-properties')).toBe(true)
+  })
+  it.each(direct)('blocks %s in the engine', async (_name, code) => {
+    const rules = await ruleIdsFor(code, ENGINE_FILE)
+    expect(rules.some((r) => r === 'no-restricted-globals' || r === 'no-restricted-properties')).toBe(true)
+  })
+  it('the engine keeps its own browser and clock rules alongside the storage ones', async () => {
+    expect(await ruleIdsFor('export const x = Math.random()', ENGINE_FILE)).toContain('no-restricted-properties')
+    expect(await ruleIdsFor('export const x = window.innerWidth', ENGINE_FILE)).toContain('no-restricted-globals')
+  })
+  it.each(direct)('allows %s in src/storage', async (_name, code) => {
+    const rules = await ruleIdsFor(code, 'src/storage/example.ts')
+    expect(rules.filter((r) => r === 'no-restricted-globals' || r === 'no-restricted-properties')).toEqual([])
+  })
+  it('UI code may still use other browser APIs and import src/storage', async () => {
+    expect(await ruleIdsFor('export const x = window.innerWidth\n', 'src/ui/example.tsx')).toEqual([])
+    expect(await ruleIdsFor("import { loadAgentProfile } from '../storage/agentProfile'\nexport const x = loadAgentProfile\n", 'src/ui/example.tsx')).toEqual([])
+  })
+})
