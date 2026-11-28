@@ -1,30 +1,26 @@
-import { useState } from 'react'
-import { DevMap } from './ui/DevMap'
-import { RunResults } from './ui/RunResults'
-import { RunViewer } from './ui/RunViewer'
-import './ui/replay.css'
+import { browserHashLocation, fixedHashLocation, useHashRoute } from './ui/routing/hashLocation'
+import type { HashLocation } from './ui/routing/hashLocation'
+import { DevTools } from './ui/shell/DevTools'
+import { EntrancePlaceholder, ProductShell } from './ui/shell/ProductShell'
 
-// For now the app is a small set of tools. The real flow (Landing, Intake, Briefing, Run, Results) arrives
-// in Task 16; until then the results screen (Task 15) is its own tab. The map inspector still opens first.
-type Tool = 'map' | 'replay' | 'results'
+// The app picks a screen from the URL hash (see ui/routing). "#/" (or no hash) is the client-facing product; the
+// developer tools live at #/dev/map, #/dev/replay and #/dev/results. Anything else falls back to the entrance.
 
-function App() {
-  const [tool, setTool] = useState<Tool>('map')
+/** The browser's location, made once so its subscription stays the same between renders. Null outside a browser. */
+const BROWSER_LOCATION = browserHashLocation()
+
+export interface AppProps {
+  /** Where to read the route from. Defaults to the browser's address bar; tests pass a fixed or fake one. */
+  readonly location?: HashLocation
+}
+
+function App({ location = BROWSER_LOCATION ?? fixedHashLocation('') }: AppProps) {
+  const route = useHashRoute(location)
+  if (route.kind === 'dev') return <DevTools tool={route.tool} />
   return (
-    <>
-      <nav className="app-nav" aria-label="Developer tools">
-        <button type="button" onClick={() => setTool('map')} aria-current={tool === 'map' ? 'page' : undefined}>
-          Map inspector
-        </button>
-        <button type="button" onClick={() => setTool('replay')} aria-current={tool === 'replay' ? 'page' : undefined}>
-          Run replay
-        </button>
-        <button type="button" onClick={() => setTool('results')} aria-current={tool === 'results' ? 'page' : undefined}>
-          Run results
-        </button>
-      </nav>
-      {tool === 'map' ? <DevMap /> : tool === 'replay' ? <RunViewer /> : <RunResults />}
-    </>
+    <ProductShell>
+      <EntrancePlaceholder />
+    </ProductShell>
   )
 }
 

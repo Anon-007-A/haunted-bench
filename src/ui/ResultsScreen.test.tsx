@@ -5,6 +5,7 @@ import type { GameEvent, Intervention, PersonalityId, RunAssessment } from '../e
 import { HandLog } from '../engine/scoring/handLog'
 import { emptySlot, genuineTag, missionScript, scriptedAgent } from '../engine/testing'
 import App from '../App'
+import { fixedHashLocation } from './routing/hashLocation'
 import { ResultsScreen } from './ResultsScreen'
 import { RunResults } from './RunResults'
 import { playRun } from './runs'
@@ -258,8 +259,9 @@ describe('results with the replay', () => {
     expect(page).toContain('This log cannot be read')
     expect(page).not.toContain('aria-label="Results"')
   })
-  it('the app has a Run results tab beside the map inspector and the replay, which still open as before', () => {
-    const html = decode(renderToStaticMarkup(<App />))
-    for (const tab of ['Map inspector', 'Run replay', 'Run results']) expect(html).toContain(`>${tab}</button>`)
+  it('the developer tools have a Run results tab beside the map inspector and the replay', () => {
+    const html = decode(renderToStaticMarkup(<App location={fixedHashLocation('#/dev/results')} />))
+    for (const [tool, label] of [['map', 'Map inspector'], ['replay', 'Run replay']]) expect(html).toContain(`<a href="#/dev/${tool}">${label}</a>`)
+    expect(html).toContain('<a href="#/dev/results" aria-current="page">Run results</a>')
   })
 })

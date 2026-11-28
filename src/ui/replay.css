@@ -2,11 +2,13 @@
 
 .app-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.6rem 1.5rem 0;
 }
 
-.app-nav button {
+.app-nav button,
+.app-nav a {
   font: inherit;
   font-size: 0.8rem;
   letter-spacing: 0.08em;
@@ -16,21 +18,28 @@
   border: 1px solid var(--hb-border);
   padding: 0.3rem 0.8rem;
   cursor: pointer;
+  text-decoration: none;
 }
 
-.app-nav button[aria-current='page'] {
+.app-nav button[aria-current='page'],
+.app-nav a[aria-current='page'] {
   color: var(--hb-text);
   border-color: var(--hb-accent);
   background: var(--hb-surface);
 }
 
 .app-nav button:focus-visible,
+.app-nav a:focus-visible,
 .run-viewer button:focus-visible,
 .run-viewer input:focus-visible,
 .run-viewer select:focus-visible,
 .run-viewer textarea:focus-visible {
   outline: 2px solid var(--hb-accent);
   outline-offset: 2px;
+}
+
+.app-nav__exit {
+  margin-left: auto;
 }
 
 /* ---- Loading a run ---- */

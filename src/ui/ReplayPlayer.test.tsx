@@ -4,6 +4,7 @@ import { buildReplay, createBuiltInAgent, createConfig, createNullArchiveWorld, 
 import type { Replay } from '../engine'
 import { allItems, jamScript, missionScript, scriptedAgent } from '../engine/testing'
 import App from '../App'
+import { fixedHashLocation } from './routing/hashLocation'
 import { EventLogPanel } from './EventLogPanel'
 import { ReplayPlayer } from './ReplayPlayer'
 import { RunViewer } from './RunViewer'
@@ -308,14 +309,14 @@ describe('the run page', () => {
 })
 
 describe('the app', () => {
-  it('opens on the map inspector, exactly as before, with a switch to the replay', () => {
-    const html = decode(renderToStaticMarkup(<App />))
+  it('#/dev/map opens the map inspector, exactly as before, with a link to the replay', () => {
+    const html = decode(renderToStaticMarkup(<App location={fixedHashLocation('#/dev/map')} />))
     expect(html).toContain('Developer map viewer')
     expect(html).toContain('class="tile-grid"')
     expect(html).toContain('Legend')
     expect(html).toContain('aria-label="Previous seed"')
     expect(html).toMatch(/aria-current="page"[^>]*>Map inspector/)
-    expect(html).toContain('>Run replay</button>')
+    expect(html).toContain('<a href="#/dev/replay">Run replay</a>')
     expect(html).not.toContain('class="replay"')
   })
 })

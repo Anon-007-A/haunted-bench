@@ -1,0 +1,50 @@
+/* The plain product shell (Task 16 step 3). Visual design comes later; this only lays the frame out. */
+
+.shell {
+  min-height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+.shell__header {
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--hb-border);
+}
+
+.shell__brand {
+  color: var(--hb-text);
+  text-decoration: none;
+  letter-spacing: 0.35em;
+  font-weight: 700;
+}
+
+.shell__main {
+  padding: 2rem 1.5rem;
+}
+
+.shell__placeholder {
+  max-width: 40rem;
+  padding: 1rem 1.25rem;
+  border: 1px dashed var(--hb-border);
+}
+
+.shell__placeholder-title {
+  margin: 0 0 0.5rem;
+}
+
+.shell__footer {
+  padding: 0.75rem 1.5rem;
+  border-top: 1px solid var(--hb-border);
+  font-size: 0.75rem;
+  color: var(--hb-text-muted);
+}
+
+.shell__footer a {
+  color: var(--hb-text-muted);
+}
+
+.shell__brand:focus-visible,
+.shell__footer a:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
