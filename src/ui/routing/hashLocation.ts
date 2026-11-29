@@ -9,7 +9,8 @@ import type { Route } from './route'
 
 /** The parts of `window` the router uses. */
 export interface HashWindow {
-  readonly location: { readonly hash: string }
+  /** Setting `hash` navigates: the browser adds a history entry and fires `hashchange`. */
+  readonly location: { hash: string }
   readonly history: { replaceState(data: unknown, unused: string, url?: string | null): void }
   addEventListener(type: 'hashchange', listener: () => void): void
   removeEventListener(type: 'hashchange', listener: () => void): void
@@ -22,6 +23,8 @@ export interface HashLocation {
   hash(): string
   /** Replaces the current address with a route's hash, without adding a history entry (used to tidy unknown links). */
   replace(route: Route): void
+  /** Goes to a route as a link would: a new history entry, so "back" returns here. */
+  push(route: Route): void
 }
 
 export function hashLocationOf(win: HashWindow): HashLocation {
@@ -34,6 +37,9 @@ export function hashLocationOf(win: HashWindow): HashLocation {
     replace(route) {
       win.history.replaceState(null, '', hashFor(route))
     },
+    push(route) {
+      win.location.hash = hashFor(route)
+    },
   }
 }
 
@@ -42,9 +48,9 @@ export function browserHashLocation(): HashLocation | null {
   return typeof window === 'undefined' ? null : hashLocationOf(window)
 }
 
-/** A location that never changes, for rendering one route (tests, screenshots). */
+/** A location that never changes, for rendering one route (tests, screenshots). Navigation requests are ignored. */
 export function fixedHashLocation(hash: string): HashLocation {
-  return { subscribe: () => () => {}, hash: () => hash, replace: () => {} }
+  return { subscribe: () => () => {}, hash: () => hash, replace: () => {}, push: () => {} }
 }
 
 /**

@@ -3,7 +3,7 @@ import { DEV_TOOLS, DEV_TOOL_LABELS, hashFor } from '../routing/route'
 import './shell.css'
 
 // The client-facing frame: the company name, the page's content, and a quiet footer with the way into the developer
-// tools. Deliberately plain for now; the look and the client screens arrive in later steps.
+// tools. Kept plain on purpose: each screen brings its own look.
 
 export function ProductShell({ children }: { readonly children: ReactNode }) {
   return (
@@ -26,15 +26,5 @@ export function ProductShell({ children }: { readonly children: ReactNode }) {
         </nav>
       </footer>
     </div>
-  )
-}
-
-/** Stands in for the client screens until they are built. Says so plainly. */
-export function EntrancePlaceholder() {
-  return (
-    <section className="shell__placeholder" aria-label="Entrance" data-testid="entrance-placeholder">
-      <p className="shell__placeholder-title">The entrance is not built yet.</p>
-      <p className="hint">This is where the client journey will begin. Until then, the developer tools below are the working parts of the app.</p>
-    </section>
   )
 }

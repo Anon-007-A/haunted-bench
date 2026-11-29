@@ -33,4 +33,13 @@
   --hb-signal: var(--hb-terminal);
   --hb-danger: var(--hb-red);
   --hb-danger-quiet: var(--hb-red-dim);
+  /* Readable text for form errors: a muted red that keeps enough contrast on the dark background. */
+  --hb-error-text: #d08f7d;
+
+  /* The client's agent: the five colours it may be filed under (see ui/product/agentLooks.ts). */
+  --hb-agent-paper: #d8ceb2;
+  --hb-agent-brass: #b08a45;
+  --hb-agent-verdigris: #4f8f86;
+  --hb-agent-slate: #7f909c;
+  --hb-agent-rust: #a35a3a;
 }

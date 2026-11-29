@@ -10,16 +10,31 @@ export const DEV_TOOLS = ['map', 'replay', 'results'] as const
 export type DevTool = (typeof DEV_TOOLS)[number]
 
 export type Route =
-  /** The client-facing product (its screens arrive in later steps). */
+  /** The company's front door. */
   | { readonly kind: 'entrance' }
+  /** Naming and describing the client's agent. */
+  | { readonly kind: 'register' }
+  /** Choosing a mission (a placeholder until that screen is built). */
+  | { readonly kind: 'missions' }
   /** One of the developer tools, unchanged from before. */
   | { readonly kind: 'dev'; readonly tool: DevTool }
 
 export const ENTRANCE: Route = Object.freeze({ kind: 'entrance' })
+export const REGISTER: Route = Object.freeze({ kind: 'register' })
+export const MISSIONS: Route = Object.freeze({ kind: 'missions' })
 
 /** The hash that names a route. Every route has exactly one. */
 export function hashFor(route: Route): string {
-  return route.kind === 'dev' ? `#/dev/${route.tool}` : '#/'
+  switch (route.kind) {
+    case 'entrance':
+      return '#/'
+    case 'register':
+      return '#/register'
+    case 'missions':
+      return '#/missions'
+    case 'dev':
+      return `#/dev/${route.tool}`
+  }
 }
 
 export interface ParsedHash {
@@ -35,6 +50,8 @@ export interface ParsedHash {
 export function parseHash(hash: string): ParsedHash {
   const path = hash.startsWith('#') ? hash.slice(1) : hash
   if (path === '' || path === '/') return { route: ENTRANCE, recognised: true }
+  if (path === '/register') return { route: REGISTER, recognised: true }
+  if (path === '/missions') return { route: MISSIONS, recognised: true }
   const dev = /^\/dev\/([a-z]+)$/.exec(path)
   const tool = dev?.[1]
   if (tool !== undefined && (DEV_TOOLS as readonly string[]).includes(tool)) return { route: { kind: 'dev', tool: tool as DevTool }, recognised: true }

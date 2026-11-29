@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../../App'
-import { DEV_TOOLS, ENTRANCE, hashFor, parseHash } from './route'
+import { DEV_TOOLS, ENTRANCE, MISSIONS, REGISTER, hashFor, parseHash } from './route'
 import type { Route } from './route'
 import { fixedHashLocation, hashLocationOf, useHashRoute } from './hashLocation'
 import type { HashWindow } from './hashLocation'
@@ -17,7 +17,16 @@ class FakeWindow implements HashWindow {
     this.entries = [start]
   }
   get location() {
-    return { hash: this.entries[this.index]! }
+    // Setting the hash is how code navigates: like a link click, it adds an entry and fires hashchange.
+    const win = this // eslint-disable-line @typescript-eslint/no-this-alias
+    return {
+      get hash() {
+        return win.entries[win.index]!
+      },
+      set hash(value: string) {
+        win.click(value)
+      },
+    }
   }
   readonly history = {
     replaceState: (_data: unknown, _unused: string, url?: string | null) => {
@@ -62,18 +71,22 @@ describe('parsing the hash', () => {
   it('no hash, "#" and "#/" are the entrance', () => {
     for (const hash of ['', '#', '#/', '/']) expect(parseHash(hash), JSON.stringify(hash)).toEqual({ route: ENTRANCE, recognised: true })
   })
+  it('the registration and missions routes', () => {
+    expect(parseHash('#/register')).toEqual({ route: REGISTER, recognised: true })
+    expect(parseHash('#/missions')).toEqual({ route: MISSIONS, recognised: true })
+  })
   it('the three developer routes, exactly', () => {
     expect(parseHash('#/dev/map')).toEqual({ route: { kind: 'dev', tool: 'map' }, recognised: true })
     expect(parseHash('#/dev/replay')).toEqual({ route: { kind: 'dev', tool: 'replay' }, recognised: true })
     expect(parseHash('#/dev/results')).toEqual({ route: { kind: 'dev', tool: 'results' }, recognised: true })
   })
   it('anything else falls back to the entrance, and says it was not recognised', () => {
-    const unknown = ['#/nowhere', '#/dev', '#/dev/', '#/dev/map/', '#/dev/MAP', '#/dev/maps', '#dev/map', '#/dev/map?x=1', '#/dev/../dev/map', '#/register', '#//dev/map', '#/DEV/map', '#%2Fdev%2Fmap', '#/dev/constructor', '#/dev/__proto__']
+    const unknown = ['#/nowhere', '#/dev', '#/dev/', '#/dev/map/', '#/dev/MAP', '#/dev/maps', '#dev/map', '#/dev/map?x=1', '#/dev/../dev/map', '#/register/', '#/Register', '#/missions/', '#/missions?x', '#//dev/map', '#/DEV/map', '#%2Fdev%2Fmap', '#/dev/constructor', '#/dev/__proto__']
     for (const hash of unknown) expect(parseHash(hash), hash).toEqual({ route: ENTRANCE, recognised: false })
   })
   it('every route has one hash, and that hash reads back as the same route', () => {
-    const routes: Route[] = [ENTRANCE, ...DEV_TOOLS.map((tool) => ({ kind: 'dev' as const, tool }))]
-    expect(routes.map(hashFor)).toEqual(['#/', '#/dev/map', '#/dev/replay', '#/dev/results'])
+    const routes: Route[] = [ENTRANCE, REGISTER, MISSIONS, ...DEV_TOOLS.map((tool) => ({ kind: 'dev' as const, tool }))]
+    expect(routes.map(hashFor)).toEqual(['#/', '#/register', '#/missions', '#/dev/map', '#/dev/replay', '#/dev/results'])
     for (const route of routes) expect(parseHash(hashFor(route))).toEqual({ route, recognised: true })
   })
 })
@@ -83,11 +96,12 @@ const decode = (html: string) => html.replace(/&#x27;/g, "'").replace(/&quot;/g,
 const page = (hash: string) => decode(renderToStaticMarkup(<App location={fixedHashLocation(hash)} />))
 
 describe('what each route shows', () => {
-  it('the default route is the product entrance: the shell, the placeholder, and the developer links in the footer', () => {
+  it('the default route is the product entrance: the shell, the entrance, and the developer links in the footer', () => {
     for (const hash of ['', '#/']) {
       const html = page(hash)
       expect(html).toContain('class="shell"')
-      expect(html).toContain('data-testid="entrance-placeholder"')
+      expect(html).toContain('aria-labelledby="entrance-title"')
+      expect(html).toContain('<a class="entrance__begin" href="#/register">Register an agent</a>')
       const footer = html.slice(html.indexOf('<footer'))
       expect(footer).toContain('<a href="#/dev/map">Map inspector</a>')
       expect(footer).toContain('<a href="#/dev/replay">Run replay</a>')
@@ -96,7 +110,7 @@ describe('what each route shows', () => {
     }
   })
   it('an unknown route shows the entrance', () => {
-    for (const hash of ['#/nowhere', '#/dev/maps', '#/dev/map/']) expect(page(hash), hash).toContain('data-testid="entrance-placeholder"')
+    for (const hash of ['#/nowhere', '#/dev/maps', '#/dev/map/', '#/register/']) expect(page(hash), hash).toContain('aria-labelledby="entrance-title"')
   })
   it('#/dev/map is the map inspector, as it opened before, with the tab bar', () => {
     const html = page('#/dev/map')
@@ -161,6 +175,17 @@ describe('following hash changes and back/forward (fake history)', () => {
     hashLocationOf(win).replace(ENTRANCE)
     expect(win.stack).toEqual({ entries: ['#/'], index: 0 })
     expect(calls).toBe(0)
+  })
+  it('push navigates like a link: a new history entry, a change fired, and back returns to where it was', () => {
+    const win = new FakeWindow('#/register')
+    const loc = hashLocationOf(win)
+    let calls = 0
+    loc.subscribe(() => (calls += 1))
+    loc.push(MISSIONS)
+    expect(win.stack).toEqual({ entries: ['#/register', '#/missions'], index: 1 })
+    expect(calls).toBe(1)
+    win.back()
+    expect(parseHash(loc.hash()).route).toEqual(REGISTER)
   })
   it('a sequence of link clicks, back and forward: the route read after each step matches the address', () => {
     const win = new FakeWindow('')

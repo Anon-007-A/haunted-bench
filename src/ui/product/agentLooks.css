@@ -1,0 +1,102 @@
+/* The agent's placeholder look: a shape in its colour. Sprites will replace these rules (see agentLooks.ts). */
+
+.agent-mark {
+  --agent-size: 4.5rem;
+  display: inline-block;
+  flex: none;
+  width: var(--agent-size);
+  height: var(--agent-size);
+  background-color: var(--agent-colour);
+  /* A little light from above, so the flat shapes read as objects. */
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.12), rgb(0 0 0 / 0.28));
+}
+
+.agent-mark--small {
+  --agent-size: 1.4rem;
+}
+
+.agent-mark--circle {
+  border-radius: 50%;
+}
+
+.agent-mark--square {
+  border-radius: 8%;
+}
+
+.agent-mark--diamond {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.agent-mark--triangle {
+  clip-path: polygon(50% 4%, 100% 94%, 0 94%);
+}
+
+/* ---- The registration card ---- */
+
+.agent-card {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--hb-border);
+  border-top: 3px solid var(--hb-accent-quiet);
+  background: var(--hb-surface);
+}
+
+.agent-card__heading {
+  margin: 0 0 0.75rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
+}
+
+.agent-card__portrait {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  max-width: 10rem;
+  margin: 0 auto 0.75rem;
+  border: 1px solid var(--hb-border);
+  background: radial-gradient(circle at 50% 40%, var(--hb-concrete) 0%, var(--hb-slate) 70%);
+}
+
+.agent-card__facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.agent-card__facts dt {
+  color: var(--hb-text-muted);
+}
+
+.agent-card__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-card__blank {
+  color: var(--hb-text-muted);
+  font-style: italic;
+}
+
+.agent-card__floor {
+  display: flex;
+  gap: 2px;
+  margin-top: 0.9rem;
+}
+
+.agent-card__tile {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  background: var(--hb-concrete);
+}
+
+.agent-card__note {
+  margin: 0.4rem 0 0;
+  font-size: 0.7rem;
+  color: var(--hb-text-muted);
+}
