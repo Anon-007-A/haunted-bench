@@ -150,17 +150,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-/* Narrow screens: the turn counter and the slider take a line each, so the controls fit a 320px screen. (Scoped to the
-   recording; the shared controls are otherwise unchanged.) */
-@media (max-width: 30rem) {
-  .recording .playback__scrub {
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-
-  .recording .playback__scrub input {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-}

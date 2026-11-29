@@ -161,6 +161,52 @@ await runChecks(async (check) => {
   }
   await p.viewport(1440, 900)
 
+  // ---- 7b. The report's replay controls on narrow screens: first, middle and last turn (the counter is longest last) ----
+  const controlsFit = () =>
+    p.eval(`(() => {
+      const vw = document.documentElement.clientWidth
+      const bar = document.querySelector('#results-replay .playback')
+      const parts = [...bar.querySelectorAll('button, select, input, .playback__turn')].map((el) => el.getBoundingClientRect())
+      const slider = bar.querySelector('input[type=range]').getBoundingClientRect()
+      return { turn: bar.querySelector('.playback__turn').textContent, allOnScreen: parts.every((r) => r.left >= 0 && r.right <= vw && r.width > 0), sliderWidth: Math.round(slider.width) }
+    })()`)
+  const reportTurn = async (which) => {
+    await p.click(`document.querySelector('#results-replay [aria-label="${which === 'first' ? 'First turn' : 'Last turn'}"]')`)
+    if (which === 'middle') {
+      const last = await p.eval(`Number(document.querySelector('#results-replay input[type=range]').max)`)
+      await p.eval(`document.querySelector('#results-replay input[type=range]').focus()`)
+      await p.press('ArrowLeft', Math.floor(last / 2))
+    }
+  }
+  for (const [width, turns] of [[320, ['first', 'middle', 'last']], [375, ['last']], [390, ['last']]]) {
+    await p.viewport(width, 900)
+    await p.open('#/results')
+    for (const which of turns) {
+      await reportTurn(which)
+      const m = await p.eval(layoutProbe)
+      const c = await controlsFit()
+      check(`#/results at ${width}px, report replay on its ${which} turn: no overflow, every control and the slider fully on screen`, m.scrollW === m.vw && m.offscreen.length === 0 && m.spilled.length === 0 && c.allOnScreen && c.sliderWidth >= 100, { ...m, ...c })
+    }
+    if (width === 320) {
+      await p.eval(`document.querySelector('#results-replay .playback').scrollIntoView({ block: 'center' })`)
+      await p.sleep(200)
+      await p.shot('5c-fix-report-controls-320-last')
+    }
+  }
+  // Wider screens keep the controls as they were: the developer replay at 1440px still has them on one line.
+  await p.viewport(1440, 900)
+  await p.open('#/dev/replay')
+  await p.type($('#run-seed'), '7')
+  await p.click(byText('button', 'Run and replay'))
+  await p.waitFor(`document.querySelector('[aria-label="Run replay"]')`)
+  await p.click(`document.querySelector('[aria-label="Last turn"]')`)
+  const wide = await p.eval(`(() => { const items = [...document.querySelectorAll('.playback > *')].map((el) => { const r = el.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2) }); const scrub = document.querySelector('.playback__scrub'); return { rows: new Set(items).size, scrubWraps: getComputedStyle(scrub).flexWrap, sliderMin: getComputedStyle(scrub.querySelector('input')).minWidth } })()`)
+  check('the developer replay at 1440px is unchanged: controls on one line, slider rule as before', wide.rows === 1 && wide.scrubWraps === 'nowrap' && wide.sliderMin === '96px', wide)
+  await p.viewport(768, 900)
+  const mid = await p.eval(`(() => { const s = document.querySelector('.playback__scrub'); const [a, b] = [s.querySelector('.playback__turn'), s.querySelector('input')].map((el) => { const r = el.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2) }); return { wraps: getComputedStyle(s).flexWrap, sameLine: Math.abs(a - b) < 12 } })()`)
+  check('at 768px the counter and slider still share a line (the new rule is only for 480px and narrower)', mid.wraps === 'nowrap' && mid.sameLine, mid)
+  await p.viewport(1440, 900)
+
   // ---- 8. No secure random source: the test is not run and nothing is saved ----
   p.close()
   const q = await openPage()

@@ -261,6 +261,18 @@
   flex: 1;
   min-width: 6rem;
 }
+/* Narrow screens: the turn counter and the slider take a line each, so the controls never make the page wider than a
+   320px screen (the counter cannot wrap, and at the last turn it is at its longest). Wider screens are unchanged. */
+@media (max-width: 30rem) {
+  .playback__scrub {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .playback__scrub input {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}
 
 .playback__turn {
   white-space: nowrap;
