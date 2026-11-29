@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../../App'
 import { PERSONALITY_IDS } from '../../engine'
-import { AGENT_COLOURS, AGENT_PROFILE_KEY, AGENT_SYMBOLS, loadAgentProfile, saveAgentProfile } from '../../storage/agentProfile'
+import { AGENT_COLOURS, AGENT_PROFILE_KEY, AGENT_SYMBOLS, loadAgentProfile, parseAgentProfile, saveAgentProfile } from '../../storage/agentProfile'
 import type { AgentProfile } from '../../storage/agentProfile'
 import { FakeStore } from '../../storage/fakeStore'
 import { fixedHashLocation } from '../routing/hashLocation'
@@ -109,6 +109,57 @@ describe('confirming', () => {
     const broken = new FakeStore()
     broken.failWrites = 'other'
     expect(submitRegistration(broken, FORM)).toMatchObject({ status: 'notSaved', message: expect.stringMatching(/went wrong.*was not saved/) })
+  })
+})
+
+describe('regression: a profile saved by registration loads back after a reload (the Step 2 storage contract)', () => {
+  // A page reload keeps nothing in memory: only the stored text survives. So the save and the load use different
+  // stores, and the second one is given nothing but the text the first one wrote.
+  const reloadFrom = (store: FakeStore) => new FakeStore({ [AGENT_PROFILE_KEY]: store.data.get(AGENT_PROFILE_KEY)! })
+
+  it('every personality, colour and symbol: registration writes the Step 2 record, which passes the validator and loads back into the same form', () => {
+    let combinations = 0
+    for (const personality of PERSONALITY_IDS)
+      for (const colour of AGENT_COLOURS)
+        for (const symbol of AGENT_SYMBOLS) {
+          const label = `${personality}/${colour}/${symbol}`
+          const typed: RegistrationForm = { name: '  Agent 7  ', personality, colour, symbol }
+          const before = new FakeStore()
+          expect(submitRegistration(before, typed), label).toMatchObject({ status: 'saved' })
+
+          // What is on disk: exactly the storage layer's record, with the appearance under `look`.
+          const record = JSON.parse(before.data.get(AGENT_PROFILE_KEY)!) as Record<string, unknown>
+          expect(record, label).toEqual({ version: 1, name: 'Agent 7', personality, look: { colour, symbol } })
+          expect(Object.keys(record).sort(), label).toEqual(['look', 'name', 'personality', 'version'])
+          expect(parseAgentProfile(record), label).toMatchObject({ ok: true })
+
+          // After the reload: the normal loading path, then the form registration opens with.
+          const after = reloadFrom(before)
+          const loaded = loadAgentProfile(after)
+          expect(loaded, label).toEqual({ status: 'loaded', profile: { name: 'Agent 7', personality, look: { colour, symbol } } })
+          expect(startingForm(null, loaded).form, label).toEqual({ name: 'Agent 7', personality, colour, symbol })
+          combinations += 1
+        }
+    expect(combinations).toBe(80)
+  })
+
+  it('through the app: register, reload, and both screens show the same name, personality, colour and symbol', () => {
+    const before = new FakeStore()
+    expect(submitRegistration(before, { name: 'Lamp', personality: 'bold', colour: 'rust', symbol: 'triangle' })).toMatchObject({ status: 'saved' })
+    const after = reloadFrom(before)
+
+    const register = app('#/register', after) // no agent in memory: everything comes from storage
+    expect(register).toContain('value="Lamp"')
+    expect(isChecked(register, 'personality:bold')).toBe(true)
+    expect(isChecked(register, 'colour:rust')).toBe(true)
+    expect(isChecked(register, 'symbol:triangle')).toBe(true)
+    expect(register).toContain('data-testid="agent-preview" data-colour="rust" data-symbol="triangle" data-personality="bold"')
+    expect(testId(register, 'registration-notice')).toMatch(/saved agent is filled in/)
+
+    const missions = app('#/missions', after)
+    expect(missions).toContain('<p class="registered__name">Lamp</p>')
+    expect(missions).toContain('data-colour="rust" data-symbol="triangle"')
+    expect(missions).toContain('<p class="hint">Bold personality</p>')
   })
 })
 
