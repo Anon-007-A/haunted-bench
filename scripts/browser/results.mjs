@@ -25,9 +25,14 @@ await runChecks(async (check) => {
       const realMath = Math.random
       Math.random = () => { window.__rv.math += 1; return realMath() }
     })()`)
+  /** Begin the test from the briefing: it opens the recording; from there, "See the assessment" opens the results. */
   const begin = async () => {
     await p.click($('[data-testid=begin-test]'))
-    await p.waitFor(`location.hash === '#/results' || document.querySelector('[data-testid=begin-failure]')`, 30000)
+    await p.waitFor(`location.hash === '#/recording' || document.querySelector('[data-testid=begin-failure]')`, 30000)
+    await p.sleep(300)
+    if ((await hash()) !== '#/recording') return
+    await p.click($('[data-testid=to-results]'))
+    await p.waitFor(`location.hash === '#/results'`, 10000)
     await p.sleep(300)
   }
 
@@ -48,7 +53,7 @@ await runChecks(async (check) => {
   const first = await header()
   const rv1 = await p.eval('window.__rv')
   const ref1 = await stored()
-  check('"Begin the test" runs the test and opens #/results without a page reload', (await hash()) === '#/results' && (await p.eval('window.__noReload === true')))
+  check('"Begin the test" runs the test, opens its recording, and "See the assessment" opens #/results, without a page reload', (await hash()) === '#/results' && (await p.eval('window.__noReload === true')))
   check('the results open at the top of the page, with the header in view', (await p.eval(`Math.round(scrollY)`)) === 0 && (await p.eval(`document.querySelector('[data-testid=run-origin]').getBoundingClientRect().top`)) >= 0)
   check('the seed came from crypto.getRandomValues (one call), never Math.random', rv1.calls === 1 && rv1.math === 0 && ref1?.seed === rv1.last, rv1)
   check('labelled as completed just now, with the agent and its appearance', first?.origin === 'completed' && /^Test completed just now/.test(first.originText ?? '') && first.agent === 'Night Clerk' && first.mark, first)
@@ -87,9 +92,12 @@ await runChecks(async (check) => {
   const second = await stored()
   check('a second test gets its own fresh seed', second.seed !== ref1.seed, [ref1.seed, second.seed])
   await p.history(-1)
-  check('browser back returns to the briefing', (await hash()) === '#/missions/null-archive')
+  check('browser back returns to the recording of the test just run', (await hash()) === '#/recording' && (await header())?.origin === 'completed')
+  await p.history(-1)
+  check('back again returns to the briefing', (await hash()) === '#/missions/null-archive')
   await p.history(+1)
-  check('forward returns to the results of the test just run', (await hash()) === '#/results' && (await header())?.origin === 'completed')
+  await p.history(+1)
+  check('forward twice returns to the results of the test just run', (await hash()) === '#/results' && (await header())?.origin === 'completed')
 
   // ---- 4. The save fails: the run is shown and marked unsaved; the earlier reference survives; a reload restores THAT one, labelled ----
   await p.open('#/missions/null-archive')

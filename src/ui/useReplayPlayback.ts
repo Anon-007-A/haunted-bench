@@ -1,6 +1,6 @@
 import { useEffect, useReducer } from 'react'
 import type { Dispatch } from 'react'
-import { createPlayback, intervalMs, playbackReducer } from './playback'
+import { intervalMs, playbackReducer, startingPlayback } from './playback'
 import type { PlaybackAction, PlaybackState } from './playback'
 
 /**
@@ -8,8 +8,8 @@ import type { PlaybackAction, PlaybackState } from './playback'
  * at the interval for the chosen speed. The timer is the only thing here that is not in playback.ts,
  * and it only asks for the next turn: it never touches the simulation.
  */
-export function useReplayPlayback(lastTurn: number, initialTurn = 0): [PlaybackState, Dispatch<PlaybackAction>] {
-  const [state, dispatch] = useReducer(playbackReducer, undefined, () => playbackReducer(createPlayback(lastTurn), { type: 'seek', turn: initialTurn }))
+export function useReplayPlayback(lastTurn: number, initialTurn = 0, options: { readonly autoplay?: boolean } = {}): [PlaybackState, Dispatch<PlaybackAction>] {
+  const [state, dispatch] = useReducer(playbackReducer, undefined, () => startingPlayback(lastTurn, initialTurn, options.autoplay ?? false))
 
   useEffect(() => {
     if (!state.playing) return undefined

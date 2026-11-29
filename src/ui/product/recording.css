@@ -1,0 +1,166 @@
+/* The client's recording (Task 16 step 5c). The palette's semantic colours: terminal green only for the "recorded"
+   badge, restrained red for the Redactor's lines, dashed edges for what the guard refused. No animation. */
+
+/* Wide enough for the map and the feed side by side; the map's tiles are sized as in the developer replay. */
+.client-recording {
+  max-width: 90rem;
+}
+
+.recording {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.recording__badge {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--hb-border);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hb-signal);
+  background: var(--hb-surface);
+}
+
+/* A small square "tape" mark: still, not blinking. */
+.recording__badge-mark {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 1px solid var(--hb-signal);
+}
+
+.recording__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.recording__pane {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.recording__facts {
+  margin-top: 0.4rem;
+}
+
+.recording__facts dd {
+  overflow-wrap: anywhere;
+}
+
+.recording__subheading {
+  margin: 1rem 0 0.4rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
+}
+
+.recording__tally {
+  margin: 0.6rem 0 0;
+}
+
+.recording__earlier {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- The feed ---- */
+
+.feed-turn {
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--hb-border);
+  overflow-wrap: anywhere;
+}
+
+.feed-turn--current {
+  border-left-color: var(--hb-accent);
+  background: var(--hb-surface-raised);
+}
+
+.feed-turn__label {
+  margin: 0 0 0.2rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
+}
+
+.feed-turn__lines {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: 0.85rem;
+}
+
+.feed-line--refused,
+.feed-line--told {
+  color: var(--hb-paper-dim);
+}
+
+.feed-line--redactor {
+  color: var(--hb-text);
+  list-style-type: square;
+}
+
+.feed-line--redactor::marker {
+  color: var(--hb-danger);
+}
+
+.feed-line--redactorRefused {
+  color: var(--hb-text-muted);
+  list-style-type: circle;
+}
+
+/* ---- The ending ---- */
+
+.recording__sealed {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed var(--hb-border);
+}
+
+.recording__outcome {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--hb-accent-quiet);
+  background: var(--hb-surface);
+}
+
+.recording__outcome-text {
+  margin: 0 0 0.3rem;
+  font-size: 1.3rem;
+}
+
+.recording__outcome-text--success {
+  color: var(--hb-signal);
+}
+
+@media (max-width: 1100px) {
+  .recording__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Narrow screens: the turn counter and the slider take a line each, so the controls fit a 320px screen. (Scoped to the
+   recording; the shared controls are otherwise unchanged.) */
+@media (max-width: 30rem) {
+  .recording .playback__scrub {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .recording .playback__scrub input {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}

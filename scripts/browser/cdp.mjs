@@ -159,6 +159,24 @@ export async function openPage() {
       const now = await page.eval(`(${selectorExpr}).value`)
       if (now !== text) throw new Error(`typing failed: field holds ${JSON.stringify(now.slice(0, 60))}, wanted ${JSON.stringify(text.slice(0, 60))}`)
     },
+    /** A real key press on whatever has focus (for example ArrowRight, Home or End on a slider). */
+    async press(key, times = 1) {
+      const codes = { ArrowRight: 39, ArrowLeft: 37, Home: 36, End: 35, Enter: 13, ' ': 32 }
+      for (let i = 0; i < times; i++) {
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key, windowsVirtualKeyCode: codes[key] ?? 0 })
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: codes[key] ?? 0 })
+      }
+      await page.sleep(150)
+    },
+    /** Chooses an option of a native <select> with the keyboard: focus it, then type the start of the option's text. */
+    async choose(selectorExpr, optionText) {
+      await page.eval(`(${selectorExpr}).focus()`)
+      for (const ch of optionText) {
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch })
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch })
+      }
+      await page.sleep(700) // the browser's type-to-select buffer clears after a pause, so later choices start fresh
+    },
     /** The browser's own back (-1) or forward (+1). */
     async history(delta) {
       const { currentIndex, entries } = await send('Page.getNavigationHistory')

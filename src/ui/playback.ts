@@ -83,6 +83,15 @@ export function playbackReducer(state: PlaybackState, action: PlaybackAction): P
   }
 }
 
+/**
+ * The state a player opens in: at `initialTurn`, paused, at normal speed. With `autoplay` it is already playing from
+ * there (at normal speed), as the client's recording does; without it (the developer replay) it waits for Play.
+ */
+export function startingPlayback(lastTurn: number, initialTurn = 0, autoplay = false): PlaybackState {
+  const placed = playbackReducer(createPlayback(lastTurn), { type: 'seek', turn: initialTurn })
+  return autoplay ? playbackReducer(placed, { type: 'play' }) : placed
+}
+
 export const canGoPrevious = (state: PlaybackState): boolean => state.turn > 0
 export const canGoNext = (state: PlaybackState): boolean => state.turn < state.lastTurn
 export const canPlay = (state: PlaybackState): boolean => state.lastTurn > 0

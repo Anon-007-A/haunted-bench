@@ -232,6 +232,16 @@
   margin-bottom: 1.5rem;
 }
 
+/* The agent's appearance stands here when it is known; otherwise a plain outline (it is not saved with a test). */
+.agent-placeholder {
+  flex: none;
+  display: inline-block;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px dashed var(--hb-text-muted);
+}
+
+
 .run-origin__line {
   margin: 0 0 0.9rem;
 }
