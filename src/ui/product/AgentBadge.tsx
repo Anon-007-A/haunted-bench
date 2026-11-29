@@ -4,10 +4,10 @@ import { AgentMark } from './AgentPreview'
 import { PERSONALITY_INFO } from './personalityInfo'
 import './product.css'
 
-/** The registered agent, as shown at the top of the mission screens. */
+/** The registered agent, as shown at the top of the mission screens: a readout on the HQ terminal (a CRT panel). */
 export function AgentBadge({ profile, saved }: { readonly profile: AgentProfile; readonly saved: boolean }) {
   return (
-    <div className="registered" data-testid="registered-agent" data-colour={profile.look.colour} data-symbol={profile.look.symbol}>
+    <div className="registered hq-crt" data-testid="registered-agent" data-colour={profile.look.colour} data-symbol={profile.look.symbol}>
       <AgentMark colour={profile.look.colour} symbol={profile.look.symbol} size="small" />
       <div>
         <p className="registered__label">Agent under test</p>
@@ -29,7 +29,7 @@ export function AgentBadge({ profile, saved }: { readonly profile: AgentProfile;
 /** Shown in place of a mission screen when there is no agent to test. */
 export function NoAgent({ reason }: { readonly reason: string | null }) {
   return (
-    <div className="no-agent" data-testid="no-agent" role="status">
+    <div className="no-agent hq-paper" data-testid="no-agent" role="status">
       <p className="no-agent__title">No agent is registered.</p>
       {reason && (
         <p className="hint" data-testid="no-agent-reason">

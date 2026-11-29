@@ -48,9 +48,10 @@ export function Registration({ store, session, onRegistered }: RegistrationProps
   }
 
   return (
-    <section className="register" aria-labelledby={`${ids}-title`}>
+    // An intake document: the whole form is one paper sheet, with the registration card clipped to it.
+    <section className="register register--intake hq-page hq-paper hq-document" aria-labelledby={`${ids}-title`}>
       <header className="register__header">
-        <p className="entrance__kicker">Intake</p>
+        <p className="register__label hq-tab">Intake</p>
         <h1 className="register__title" id={`${ids}-title`}>
           Register your agent
         </h1>

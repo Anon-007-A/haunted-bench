@@ -35,6 +35,16 @@
   --hq-line: #3d362c; /*         borders on dark surfaces: visible on both --hq-desk and --hq-panel without glowing */
   --hq-text-muted: #a39a86; /*   muted light text on dark (hints, labels): about 6.7:1 on --hq-desk */
 
+  /* ---- HQ: supporting shades for the materials (new in V2; used by .hq-paper, .hq-crt and src/styles/hq.css) ---- */
+  --hq-paper-light: #e6dec8; /*  a typed-in field or a chosen option on paper: a little lighter than the sheet */
+  --hq-paper-rule: #7f735c; /*   ruled lines and control edges on paper: 3.0:1 on --hq-paper, so a field's edge is visible */
+  --hq-brass-ink: #5c4720; /*    brass as text and focus rings on paper (--hq-brass is too light there): 5.7:1 on --hq-paper */
+  --hq-brass-light: #c4a05a; /*  the lit edge of brass fittings (plate, buttons); ink on it is 6.2:1 */
+  --hq-ink-signal: #2f5244; /*   the CRT's green-grey as ink on paper (status stamps, info notices): 5.6:1 on --hq-paper */
+  --hq-crt-dim: #7a9a89; /*      secondary CRT text: 6.0:1 on --hq-crt-bg */
+  --hq-crt-raised: #15201b; /*   a raised area on a CRT panel (a notice on it) */
+  --hq-crt-line: #3d5247; /*     the CRT panel's bezel line */
+
   /* ---- Simulation: raw colours (approved palette) ---- */
   --sim-void: #050607; /*        the archive's darkness */
   --sim-surface: #0b0e10; /*     panels inside the simulation */
@@ -77,6 +87,8 @@
   --hb-signal: var(--hq-crt-text);
   --hb-danger: var(--hq-stamp-red);
   --hb-danger-quiet: var(--hb-red-dim);
+  /* Secondary running text (descriptions, document body). New in V2: on dark it keeps the colour used so far. */
+  --hb-text-soft: var(--hb-paper-dim);
   /* Readable text for form errors: a muted red that keeps enough contrast on the dark background. */
   --hb-error-text: #d08f7d;
 
@@ -86,6 +98,46 @@
   --hb-agent-verdigris: #4f8f86;
   --hb-agent-slate: #7f909c;
   --hb-agent-rust: #a35a3a;
+}
+
+/* HQ paper (V2): inside a paper document the same semantic tokens take ink-on-paper values, so the components on it
+   (fields, options, notices, hints, focus rings) need no rules of their own for colour. The sheet itself is drawn in
+   src/styles/hq.css. */
+.hq-paper {
+  --hb-surface: var(--hq-paper);
+  --hb-surface-raised: var(--hq-paper-light);
+  --hb-border: var(--hq-paper-rule);
+  --hb-text: var(--hq-ink);
+  --hb-text-muted: var(--hq-ink-faded);
+  --hb-text-soft: var(--hq-ink);
+  --hb-accent: var(--hq-brass-ink);
+  --hb-accent-quiet: var(--hq-paper-edge);
+  --hb-signal: var(--hq-ink-signal);
+  --hb-danger: var(--hq-stamp-red);
+  --hb-error-text: var(--hq-stamp-red);
+}
+
+/* HQ CRT panel (V2): system and operational messages, green-grey on dark glass. Brass stays brass. */
+.hq-crt {
+  --hb-surface: var(--hq-crt-bg);
+  --hb-surface-raised: var(--hq-crt-raised);
+  --hb-border: var(--hq-crt-line);
+  --hb-text: var(--hq-crt-text);
+  --hb-text-muted: var(--hq-crt-dim);
+  --hb-text-soft: var(--hq-crt-dim);
+  --hb-signal: var(--hq-crt-text);
+}
+
+/* HQ document label (V2): typed ink on a shaded paper label. */
+.hq-tab {
+  --hb-text: var(--hq-ink);
+  --hb-accent: var(--hq-ink);
+}
+
+/* HQ brass plate (V2): text on brass is engraved in ink. */
+.hq-plate {
+  --hb-text: var(--hq-ink);
+  --hb-text-muted: var(--hq-ink);
 }
 
 /* The simulation's world: the same semantic tokens, in the Nightmare Engine's colours. */

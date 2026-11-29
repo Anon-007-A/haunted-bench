@@ -1,13 +1,30 @@
 /* The client-facing screens (Task 16): entrance and registration. Restrained: the palette's semantic colours, brass for
-   the one thing to do next, red only for the rule under the company name (the Redactor's colour). No animation. */
+   the one thing to do next, red only for the rule under the company name (the Redactor's colour). No animation.
+   The HQ materials these pages are made of (paper, brass, CRT glass) are in hq.css (visual stage V2). */
 
 /* ---- Entrance ---- */
 
+/* A reception wall: the nameplate and the way in on the left, the notice to clients on the right. One column on
+   narrow screens, in reading order: plate, notice, the way in, the terminal line. */
 .entrance {
-  max-width: 44rem;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-areas:
+    'plate notice'
+    'action notice'
+    'terminal notice';
+  grid-template-rows: auto auto 1fr;
+  gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem);
+  align-items: start;
+  max-width: 70rem;
   margin: 0 auto;
-  padding: clamp(2rem, 8vh, 5rem) 0 2rem;
+  padding: clamp(1rem, 5vh, 3.5rem) 0 2rem;
+}
+
+.entrance__plate {
+  grid-area: plate;
   text-align: center;
+  padding-block: 2rem 1.75rem;
 }
 
 .entrance__kicker {
@@ -16,9 +33,14 @@
   color: var(--hb-text-muted);
 }
 
+.entrance__plate .entrance__kicker {
+  margin: 0.25rem 0 1rem;
+  font-size: var(--text-xs);
+}
+
 .entrance__title {
   margin: 0;
-  font-size: clamp(var(--text-xl), 8vw, var(--text-2xl));
+  font-size: clamp(var(--text-xl), 5vw, var(--text-2xl));
   font-weight: 700;
   letter-spacing: var(--tracking-brand);
   text-indent: var(--tracking-brand); /* balances the trailing letter-spacing so the title sits centred */
@@ -26,29 +48,41 @@
   color: var(--hb-text);
 }
 
+.entrance__notice {
+  grid-area: notice;
+}
+
 .entrance__rule {
   width: 4rem;
   height: 2px;
-  margin: 1.5rem auto;
+  margin: 1.25rem 0 1.5rem;
   border: 0;
   background: var(--hb-danger);
 }
 
 .entrance__lede {
-  margin: 0 0 1.5rem;
-  font-size: var(--text-md);
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: var(--leading-tight);
   color: var(--hb-text);
 }
 
 .entrance__body {
-  max-width: 36rem;
-  margin: 0 auto 2rem;
-  text-align: left;
-  color: var(--hb-paper-dim);
+  color: var(--hb-text-soft);
 }
 
 .entrance__body p {
   margin: 0 0 1rem;
+}
+
+.entrance__body p:last-child {
+  margin-bottom: 0;
+}
+
+.entrance__action {
+  grid-area: action;
+  text-align: center;
 }
 
 .entrance__begin,
@@ -86,7 +120,9 @@
 }
 
 .entrance__fineprint {
-  margin: 1.5rem 0 0;
+  grid-area: terminal;
+  margin: 0;
+  padding: 0.75rem 1rem;
   font-size: var(--text-xs);
   color: var(--hb-text-muted);
 }
@@ -109,7 +145,7 @@
 
 .register__intro {
   margin: 0.4rem 0 0;
-  color: var(--hb-paper-dim);
+  color: var(--hb-text-soft);
 }
 
 .register__layout {
@@ -177,6 +213,44 @@
   font-size: var(--text-sm);
 }
 
+/* ---- Registration as an intake document (V2): one paper sheet, ruled under its heading, the card clipped to it ---- */
+
+.register__label {
+  margin-bottom: 0.9rem;
+}
+
+.register__label.hq-tab {
+  border-bottom: 1px solid var(--hq-paper-edge);
+  border-radius: 3px;
+}
+
+.register--intake .register__header {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--hb-text);
+}
+
+.register--intake .agent-card {
+  position: relative;
+  background: var(--hb-surface-raised);
+  box-shadow: 0 8px 16px -10px rgb(0 0 0 / 0.55);
+}
+
+/* The brass clip that holds the card to the form. */
+.register--intake .agent-card::before {
+  content: '';
+  position: absolute;
+  top: -0.7rem;
+  left: 50%;
+  width: 3rem;
+  height: 1.1rem;
+  margin-left: -1.5rem;
+  border: 1px solid var(--hq-brass-dark);
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(to bottom, var(--hq-brass-light), var(--hq-brass));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
 /* Choices: real radio buttons (so the keyboard and screen readers work as usual), drawn as cards. */
 .options {
   display: grid;
@@ -232,7 +306,7 @@
 
 .option__text {
   font-size: var(--text-sm);
-  color: var(--hb-paper-dim);
+  color: var(--hb-text-soft);
 }
 
 .option:hover .option__body {
@@ -307,6 +381,12 @@
 }
 
 @media (max-width: 52rem) {
+  .entrance {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'plate' 'notice' 'action' 'terminal';
+    grid-template-rows: none;
+  }
+
   .register__layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;

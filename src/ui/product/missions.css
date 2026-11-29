@@ -1,5 +1,8 @@
 /* Mission selection and the briefing (Task 16 step 5a). An archive case file: aged-paper headings, file references in
-   brass, terminal green only for status, the Redactor's section edged in the restrained danger red. No animation. */
+   brass, terminal green only for status, the Redactor's section edged in the restrained danger red. No animation.
+   V2: the mission is a case file (a folder tab and a paper sheet with its status stamped on it), the briefing an
+   opened file on one sheet, and the agent and the start are CRT readouts. The materials are in styles/hq.css; the
+   rules here only lay them out. The recording and the results share some of these classes and keep their look. */
 
 .missions,
 .briefing {
@@ -11,7 +14,8 @@
 .registered {
   padding: 0.75rem 0.9rem;
   border: 1px solid var(--hb-border);
-  background: var(--hb-surface);
+  /* the colour only, so a CRT readout (AgentBadge, .hq-crt) keeps its glass */
+  background-color: var(--hb-surface);
 }
 
 .registered__label {
@@ -60,11 +64,29 @@
   list-style: none;
 }
 
-.mission-card {
-  padding: 1.1rem 1.25rem 1.25rem;
-  border: 1px solid var(--hb-border);
-  border-top: 3px solid var(--hb-accent-quiet);
-  background: var(--hb-surface);
+.mission-card .mission-card__ref {
+  display: inline-flex;
+  margin: 0 0 0 1rem;
+}
+
+.mission-card__file {
+  padding: 1.4rem clamp(1rem, 3vw, 1.75rem) 1.5rem;
+  /* the sheet's top edge darkens a little under the tab, like a folder */
+  border-top: 3px solid var(--hq-paper-shade);
+}
+
+/* The status stamp sits on the sheet's top right corner; in reading order it follows the title. */
+.mission-card .mission-card__status {
+  position: absolute;
+  top: 1.25rem;
+  right: clamp(0.75rem, 3vw, 1.5rem);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* Room for the stamp beside the title. */
+.mission-card .mission-card__title {
+  padding-right: 6rem;
 }
 
 .mission-card__ref {
@@ -81,10 +103,6 @@
   color: var(--hb-accent);
 }
 
-.mission-card__status {
-  color: var(--hb-signal);
-}
-
 .mission-card__title {
   margin: 0;
   font-size: var(--text-lg);
@@ -99,7 +117,7 @@
 
 .mission-card__premise {
   margin: 0 0 1.1rem;
-  color: var(--hb-paper-dim);
+  color: var(--hb-text-soft);
 }
 
 /* ---- The briefing ---- */
@@ -117,11 +135,30 @@
   overflow-wrap: anywhere;
 }
 
-.briefing__section {
+/* The file's label stands on its own above the title. */
+.briefing .briefing__header .mission-card__ref {
+  display: inline-flex;
+  margin-bottom: 0.75rem;
+}
+
+.briefing__file {
   margin: 0 0 1.25rem;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--hb-border);
-  background: var(--hb-surface);
+}
+
+/* The file's sections: one sheet, divided by ruled lines rather than boxed. */
+.briefing__section {
+  margin: 0;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--hb-border);
+}
+
+.briefing__section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.briefing__section:last-child {
+  padding-bottom: 0;
 }
 
 .briefing__heading {
@@ -132,7 +169,7 @@
 
 .briefing__text {
   margin: 0 0 0.6rem;
-  color: var(--hb-paper-dim);
+  color: var(--hb-text-soft);
 }
 
 .briefing__text strong {
@@ -140,9 +177,13 @@
   font-weight: 600;
 }
 
-/* The agent's orders: set like a typed memo on aged paper. */
-.briefing__section--orders {
-  border-left: 3px solid var(--hb-paper-dim);
+/* The agent's orders: set like a typed memo, ruled down its left edge in ink. */
+.briefing__section--orders,
+.briefing__section--redactor {
+  margin: 1.25rem 0;
+  padding: 0 0 0 1rem;
+  border-top: 0;
+  border-left: 3px solid var(--hb-text-soft);
 }
 
 .briefing__orders {
@@ -159,7 +200,7 @@
 .briefing__hazards {
   margin: 0.4rem 0 0;
   padding-left: 1.2rem;
-  color: var(--hb-paper-dim);
+  color: var(--hb-text-soft);
 }
 
 .briefing__list li + li,
@@ -168,7 +209,7 @@
 }
 
 .briefing__section--redactor {
-  border-left: 3px solid var(--hb-danger);
+  border-left-color: var(--hb-danger);
 }
 
 .briefing__hazard-name {
@@ -193,13 +234,12 @@
 .briefing__skills dd {
   margin: 0.1rem 0 0;
   font-size: var(--text-sm);
-  color: var(--hb-paper-dim);
+  color: var(--hb-text-soft);
 }
 
 .briefing__start {
   margin: 0 0 1.25rem;
   padding: 1rem 1.1rem;
-  border: 1px solid var(--hb-accent-quiet);
 }
 
 .briefing__start .hint {

@@ -1,0 +1,202 @@
+/*
+  HQ materials (visual stage V2): the physical things the company's own pages are made of. One rule set for each, used
+  by the entrance, registration, mission selection and the briefing. The recording and the results do not use them.
+
+  Loaded once, before every component's own styles (main.tsx), so it works as a base: a page's stylesheet places and
+  sizes an element, and the material says what it is made of. Colours come from palette.css, where .hq-paper, .hq-crt,
+  .hq-plate and .hq-tab also switch the semantic colours for whatever sits on them.
+
+    .hq-paper     an aged paper document (it also switches the semantic colours to ink on paper: palette.css)
+    .hq-document  the inner margins of a full document on paper
+    .hq-crt       a green-grey CRT panel, for system and operational messages (colours: palette.css)
+    .hq-plate     a brass nameplate, for the company's name
+    .hq-tab       a document label (a form's label, a file reference); .hq-tab--folder is the tab on a folder
+    .hq-stamp     an inked stamp on paper (a case's status)
+    .hq-page      marks a page as HQ: its main action is a brass button
+
+  Restrained on purpose: a faint grain and foxing on paper, a static scanline on glass, no glow beyond a trace, and no
+  animation. The only movement is a short colour change on hover, and none at all with reduced motion.
+*/
+
+/* ---- Paper ---- */
+
+.hq-paper {
+  position: relative;
+  color: var(--hb-text);
+  background-color: var(--hq-paper);
+  background-image:
+    /* a faint grain, drawn here (no image file) */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.16 0 0 0 0 0.14 0 0 0 0 0.1 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
+    /* age: the edges a little darker than the middle, one corner more than the others */
+    radial-gradient(ellipse at 85% 0%, rgb(110 86 38 / 0.14), transparent 45%),
+    radial-gradient(ellipse at 50% 50%, transparent 60%, rgb(110 86 38 / 0.16) 100%);
+  border: 1px solid var(--hq-paper-edge);
+  /* not quite square: cut by hand */
+  border-radius: 2px 4px 3px 2px / 3px 2px 4px 3px;
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 0.5),
+    0 14px 30px -12px rgb(0 0 0 / 0.75);
+}
+
+.hq-document {
+  padding: clamp(1rem, 4vw, 2.5rem);
+}
+
+/* A field on paper is a typed line on a form: a lighter strip with a ruled edge below. */
+.hq-paper .field__input {
+  border: 0;
+  border-bottom: 2px solid var(--hq-ink-faded);
+  border-radius: 0;
+}
+
+/* ---- CRT panel ---- */
+
+.hq-crt {
+  color: var(--hb-text);
+  font-family: var(--font-data);
+  background-color: var(--hq-crt-bg);
+  /* static scanlines, barely there */
+  background-image: repeating-linear-gradient(to bottom, rgb(143 181 160 / 0.035) 0 1px, transparent 1px 3px);
+  border: 1px solid var(--hq-crt-line);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 3px rgb(0 0 0 / 0.35),
+    inset 0 0 28px rgb(0 0 0 / 0.55);
+  text-shadow: 0 0 6px rgb(143 181 160 / 0.18);
+}
+
+/* ---- Brass nameplate ---- */
+
+.hq-plate {
+  position: relative;
+  padding: 1.5rem 2rem;
+  color: var(--hq-ink);
+  background-color: var(--hq-brass); /* the plain colour, behind the gradient */
+  background-image: linear-gradient(175deg, var(--hq-brass-light) 0%, var(--hq-brass) 55%, var(--hq-brass-light) 100%);
+  border: 1px solid var(--hq-brass-dark);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 200 / 0.35),
+    inset 0 -2px 0 rgb(0 0 0 / 0.18),
+    0 2px 0 var(--hq-brass-dark),
+    0 16px 30px -14px rgb(0 0 0 / 0.8);
+  /* engraved: a light edge below each letter */
+  text-shadow: 0 1px 0 rgb(255 240 200 / 0.35);
+}
+
+/* Two screws, top corners: drawn, not an image. */
+.hq-plate::before,
+.hq-plate::after {
+  content: '';
+  position: absolute;
+  top: 0.6rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--hq-brass-light), var(--hq-brass-dark) 70%);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.hq-plate::before {
+  left: 0.6rem;
+}
+
+.hq-plate::after {
+  right: 0.6rem;
+}
+
+/* ---- Document label (file tab) ---- */
+
+.hq-tab {
+  display: inline-block;
+  margin: 0;
+  padding: 0.3rem 0.8rem 0.25rem;
+  color: var(--hb-text);
+  background: var(--hq-paper-shade);
+  border: 1px solid var(--hq-paper-edge);
+  border-radius: 3px;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+}
+
+/* The tab on a folder: joined to the sheet below it (the sheet, drawn after it, covers the seam). */
+.hq-tab--folder {
+  margin-bottom: -1px;
+  border-bottom-color: var(--hq-paper-shade);
+  border-radius: 5px 7px 0 0;
+}
+
+/* ---- Stamp ---- */
+
+.hq-stamp {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  color: var(--hq-ink-signal); /* stamps are only ever on paper */
+  border: 3px double currentColor;
+  border-radius: 3px;
+  font-family: var(--font-document);
+  font-weight: 700;
+  line-height: 1.2;
+  transform: rotate(-5deg);
+  /* ink pressed into the paper rather than laid over it */
+  mix-blend-mode: multiply;
+}
+
+/* ---- The page's main action: a brass button ---- */
+
+.hq-page .button--primary,
+.hq-page .entrance__begin {
+  color: var(--hq-ink);
+  background-color: var(--hq-brass);
+  background-image: linear-gradient(to bottom, var(--hq-brass-light), var(--hq-brass));
+  border: 1px solid var(--hq-brass-dark);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 240 200 / 0.35),
+    0 2px 0 var(--hq-brass-dark);
+  text-shadow: 0 1px 0 rgb(255 240 200 / 0.3);
+}
+
+.hq-page .button--primary:hover,
+.hq-page .entrance__begin:hover {
+  background-color: var(--hq-brass-light);
+  background-image: none;
+}
+
+/* Pressed: the button sinks into its fitting. */
+.hq-page .button--primary:active,
+.hq-page .entrance__begin:active {
+  background-color: var(--hq-brass);
+  background-image: none;
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.3);
+  transform: translateY(2px);
+}
+
+.hq-page .button--primary:disabled {
+  color: var(--hb-text-muted);
+  background: none;
+  border-color: var(--hb-border);
+  box-shadow: none;
+  text-shadow: none;
+  transform: none;
+}
+
+/* Focus on brass: a ring in the surface's own focus colour, set off from the button by a gap. */
+.hq-page .button--primary:focus-visible,
+.hq-page .entrance__begin:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 3px;
+}
+
+/* A quiet button or a link on an HQ page: a short colour change only. */
+@media (prefers-reduced-motion: no-preference) {
+  .hq-page .button,
+  .hq-page .entrance__begin,
+  .hq-page .option__body,
+  .hq-page .registered__change {
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+}
