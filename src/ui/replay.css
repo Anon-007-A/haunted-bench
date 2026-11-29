@@ -10,9 +10,8 @@
 .app-nav button,
 .app-nav a {
   font: inherit;
-  font-size: 0.8rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
   background: transparent;
   border: 1px solid var(--hb-border);
@@ -49,7 +48,7 @@
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: 1rem;
   margin-bottom: 1rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .run-viewer input[type='text'],
@@ -76,7 +75,7 @@
   width: 100%;
   resize: vertical;
   margin-bottom: 0.5rem;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 
 .run-viewer__problems {
@@ -84,7 +83,7 @@
   padding: 0.75rem;
   border: 1px solid var(--hb-danger);
   background: var(--hb-surface);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .run-viewer__problems ul {
@@ -97,7 +96,8 @@
 .replay {
   display: grid;
   gap: 1rem;
-  font-size: 0.85rem;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
 }
 
 .replay__summary {
@@ -115,9 +115,7 @@
 
 .replay__heading {
   margin: 0 0 0.4rem;
-  font-size: 0.85rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--text-md);
   color: var(--hb-accent);
 }
 
@@ -130,9 +128,7 @@
   margin-left: 0.5rem;
   padding: 0.05rem 0.4rem;
   border: 1px solid var(--hb-border);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: none;
+  font-size: var(--text-xs);
   font-weight: 400;
 }
 
@@ -220,6 +216,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.6rem 0.75rem;
+  font-family: var(--font-data);
   border: 1px solid var(--hb-border);
   background: var(--hb-surface);
 }
@@ -323,9 +320,7 @@
 }
 
 .event__badge {
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-xs);
 }
 
 .event--agent .event__badge {
@@ -342,7 +337,7 @@
 
 .event__seq {
   color: var(--hb-text-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 
 @media (max-width: 700px) {

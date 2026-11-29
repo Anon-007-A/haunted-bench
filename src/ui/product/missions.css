@@ -16,9 +16,7 @@
 
 .registered__label {
   margin: 0;
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: var(--text-xs);
   color: var(--hb-text-muted);
 }
 
@@ -34,7 +32,7 @@
 .registered__change {
   margin-left: auto;
   align-self: flex-start;
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
   white-space: nowrap;
 }
@@ -47,7 +45,7 @@
 
 .no-agent__title {
   margin: 0 0 0.4rem;
-  font-size: 1.05rem;
+  font-size: var(--text-md);
 }
 
 .no-agent .button {
@@ -75,8 +73,10 @@
   gap: 0.5rem 1rem;
   align-items: baseline;
   margin: 0 0 0.5rem;
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
+  /* File references keep their spaced capitals, set in the technical face. */
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-ref);
   text-transform: uppercase;
   color: var(--hb-accent);
 }
@@ -87,13 +87,13 @@
 
 .mission-card__title {
   margin: 0;
-  font-size: 1.5rem;
-  letter-spacing: 0.18em;
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-caps); /* the title is typed in capitals */
 }
 
 .mission-card__location {
   margin: 0.25rem 0 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
 }
 
@@ -112,8 +112,8 @@
 
 .briefing__title {
   margin: 0;
-  font-size: clamp(1.6rem, 6vw, 2.4rem);
-  letter-spacing: 0.2em;
+  font-size: clamp(var(--text-lg), 6vw, var(--text-xl));
+  letter-spacing: var(--tracking-caps); /* the title is typed in capitals */
   overflow-wrap: anywhere;
 }
 
@@ -126,9 +126,7 @@
 
 .briefing__heading {
   margin: 0 0 0.6rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-size: var(--text-md);
   color: var(--hb-accent);
 }
 
@@ -194,7 +192,7 @@
 
 .briefing__skills dd {
   margin: 0.1rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--hb-paper-dim);
 }
 
@@ -262,9 +260,5 @@
 
   .registered__change {
     margin-left: 0;
-  }
-
-  .mission-card__title {
-    letter-spacing: 0.1em;
   }
 }

@@ -12,18 +12,16 @@
 
 .entrance__kicker {
   margin: 0 0 0.75rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
 }
 
 .entrance__title {
   margin: 0;
-  font-size: clamp(2rem, 8vw, 4rem);
+  font-size: clamp(var(--text-xl), 8vw, var(--text-2xl));
   font-weight: 700;
-  letter-spacing: 0.35em;
-  text-indent: 0.35em; /* balances the trailing letter-spacing so the title sits centred */
+  letter-spacing: var(--tracking-brand);
+  text-indent: var(--tracking-brand); /* balances the trailing letter-spacing so the title sits centred */
   line-height: 1.15;
   color: var(--hb-text);
 }
@@ -38,7 +36,7 @@
 
 .entrance__lede {
   margin: 0 0 1.5rem;
-  font-size: 1.1rem;
+  font-size: var(--text-md);
   color: var(--hb-text);
 }
 
@@ -57,8 +55,6 @@
 .button {
   display: inline-block;
   font: inherit;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;
 }
@@ -66,6 +62,7 @@
 .entrance__begin,
 .button--primary {
   padding: 0.75rem 1.6rem;
+  font-weight: 700; /* the one thing to do next: weight and the brass edge mark it, not capitals */
   color: var(--hb-text);
   background: var(--hb-surface);
   border: 1px solid var(--hb-accent);
@@ -78,7 +75,7 @@
 
 .button--quiet {
   padding: 0.45rem 1rem;
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--hb-text);
   background: transparent;
   border: 1px solid var(--hb-border);
@@ -90,7 +87,7 @@
 
 .entrance__fineprint {
   margin: 1.5rem 0 0;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--hb-text-muted);
 }
 
@@ -107,8 +104,7 @@
 
 .register__title {
   margin: 0;
-  font-size: 1.6rem;
-  letter-spacing: 0.06em;
+  font-size: var(--text-xl);
 }
 
 .register__intro {
@@ -144,9 +140,8 @@
   display: block;
   margin-bottom: 0.5rem;
   padding: 0;
-  font-size: 0.75rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: var(--text-md);
+  font-weight: 700;
   color: var(--hb-accent);
 }
 
@@ -155,7 +150,8 @@
   max-width: 24rem;
   padding: 0.55rem 0.7rem;
   font: inherit;
-  font-size: 1.05rem;
+  font-family: var(--font-data);
+  font-size: var(--text-md);
   color: var(--hb-text);
   background: var(--hb-surface-raised);
   border: 1px solid var(--hb-border);
@@ -167,7 +163,7 @@
 
 .field__help {
   margin: 0.4rem 0 0;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--hb-text-muted);
 }
 
@@ -178,7 +174,7 @@
 
 .field__error {
   margin: 0.3rem 0 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 /* Choices: real radio buttons (so the keyboard and screen readers work as usual), drawn as cards. */
@@ -235,7 +231,7 @@
 }
 
 .option__text {
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   color: var(--hb-paper-dim);
 }
 
@@ -267,7 +263,7 @@
 
 .register__back {
   color: var(--hb-text-muted);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 /* Messages to the client. */
@@ -276,7 +272,7 @@
   padding: 0.6rem 0.8rem;
   border: 1px solid var(--hb-border);
   border-left-width: 3px;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   background: var(--hb-surface);
 }
 
@@ -306,7 +302,7 @@
 
 .registered__name {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: var(--text-lg);
   overflow-wrap: anywhere;
 }
 
@@ -344,5 +340,18 @@
   .agent-card__floor,
   .agent-card__note {
     display: none;
+  }
+}
+
+/* Phones: beside the mark there is no room for a label column, so each label sits above its value and names wrap
+   between words instead of letter by letter. (Scoped to .agent-card so it wins over agentLooks.css, loaded later.) */
+@media (max-width: 30rem) {
+  .agent-card .agent-card__facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .agent-card .agent-card__facts dd + dt {
+    margin-top: 0.3rem;
   }
 }

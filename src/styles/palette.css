@@ -1,12 +1,56 @@
 /*
-  HAUNTED BENCH palette
-  Muted, cold and a little damp. Red is deliberately rare: use --hb-red only for
-  the Redactor, rewritten labels and genuine danger. Never for decoration.
-  Everything else should reference the semantic names at the bottom, so the whole
-  look can be re-tuned from this one file.
+  HAUNTED BENCH palette (visual stage V1).
+
+  Two worlds:
+    HQ          the company: dark charcoal surroundings, aged paper, typewriter ink, brass, green-grey CRT glass.
+    Simulation  the Nightmare Engine: near-black, cold desaturated stone, muted archive wood, one warm lamp light,
+                and red only for the Redactor.
+
+  How to use it:
+    - Components use the SEMANTIC tokens (--hb-bg, --hb-surface, --hb-text, ...). By default they take HQ values.
+    - Inside an element with the class `world-sim`, the same semantic tokens take simulation values.
+    - The raw HQ (--hq-*) and simulation (--sim-*) colours below are for the rare place that needs one directly.
+    - The LEGACY raw colours (--hb-void, --hb-slate, ...) keep their original values: the map tiles (tiles.css) and the
+      developer tools draw with them directly, and the map's art belongs to a later stage.
+
+  Red is rare: --hq-stamp-red for failure stamps and --sim-redactor for the Redactor. Never decoration.
 */
 :root {
-  /* Raw colours */
+  /* ---- HQ: raw colours (approved palette) ---- */
+  --hq-desk: #141210; /*         page background: the dark desk the documents lie on */
+  --hq-panel: #1d1a16; /*        dark surfaces (panels on the desk) */
+  --hq-paper: #d9cfb4; /*        aged paper: document surfaces, and light text on dark */
+  --hq-paper-shade: #bfb397; /*  shaded paper (secondary areas of a document) */
+  --hq-paper-edge: #a3977a; /*   paper edges and rules on paper */
+  --hq-ink: #2a241c; /*          typewriter ink: text on paper */
+  --hq-ink-faded: #5a5040; /*    faded ink: secondary text on paper */
+  --hq-brass: #b08d4a; /*        brass: the one thing to do next, focus rings, file references */
+  --hq-brass-dark: #6e5626; /*   dark brass: quieter brass edges */
+  --hq-crt-text: #8fb5a0; /*     green-grey CRT glow: status text and success */
+  --hq-crt-bg: #0e1512; /*       CRT glass behind that text */
+  --hq-stamp-red: #8e2a22; /*    danger stamp: failures and danger rules only */
+
+  /* ---- HQ: supporting shades (new in V1; each fills a role the approved palette does not cover) ---- */
+  --hq-panel-raised: #27231d; /* a raised dark surface (a chosen option, the current feed turn): one step up from --hq-panel */
+  --hq-line: #3d362c; /*         borders on dark surfaces: visible on both --hq-desk and --hq-panel without glowing */
+  --hq-text-muted: #a39a86; /*   muted light text on dark (hints, labels): about 6.7:1 on --hq-desk */
+
+  /* ---- Simulation: raw colours (approved palette) ---- */
+  --sim-void: #050607; /*        the archive's darkness */
+  --sim-surface: #0b0e10; /*     panels inside the simulation */
+  --sim-wood: #3b2e22; /*        archive wood */
+  --sim-stone: #1f2427; /*       cold stone */
+  --sim-damp: #263029; /*        damp green */
+  --sim-lamp: #d9a54e; /*        the agent's lamp: the only warm light */
+  --sim-redactor: #a1261f; /*    the Redactor */
+
+  /* ---- Simulation: supporting shades (new in V1) ---- */
+  --sim-surface-raised: #141a1d; /* a raised surface inside the simulation (the current feed turn) */
+  --sim-line: #2b3439; /*        borders inside the simulation: cold, just visible on --sim-surface */
+  --sim-text: #c2b89c; /*        text inside the simulation: paper gone cold, about 10:1 on --sim-surface */
+  --sim-text-muted: #8a9296; /*  muted text inside the simulation, about 6:1 on --sim-surface */
+
+  /* ---- Legacy raw colours (unchanged; used directly by the map tiles and the developer tools) ---- */
   --hb-void: #0b0d0f;
   --hb-ink: #12161a;
   --hb-slate: #1b2228;
@@ -21,17 +65,17 @@
   --hb-red: #8c2f2f;
   --hb-red-dim: #4d1b1b;
 
-  /* Semantic colours (use these in components) */
-  --hb-bg: var(--hb-void);
-  --hb-surface: var(--hb-ink);
-  --hb-surface-raised: var(--hb-slate);
-  --hb-border: var(--hb-concrete);
-  --hb-text: var(--hb-paper);
-  --hb-text-muted: var(--hb-fog);
-  --hb-accent: var(--hb-brass);
-  --hb-accent-quiet: var(--hb-brass-dim);
-  --hb-signal: var(--hb-terminal);
-  --hb-danger: var(--hb-red);
+  /* ---- Semantic colours: what components use (HQ by default) ---- */
+  --hb-bg: var(--hq-desk);
+  --hb-surface: var(--hq-panel);
+  --hb-surface-raised: var(--hq-panel-raised);
+  --hb-border: var(--hq-line);
+  --hb-text: var(--hq-paper);
+  --hb-text-muted: var(--hq-text-muted);
+  --hb-accent: var(--hq-brass);
+  --hb-accent-quiet: var(--hq-brass-dark);
+  --hb-signal: var(--hq-crt-text);
+  --hb-danger: var(--hq-stamp-red);
   --hb-danger-quiet: var(--hb-red-dim);
   /* Readable text for form errors: a muted red that keeps enough contrast on the dark background. */
   --hb-error-text: #d08f7d;
@@ -42,4 +86,17 @@
   --hb-agent-verdigris: #4f8f86;
   --hb-agent-slate: #7f909c;
   --hb-agent-rust: #a35a3a;
+}
+
+/* The simulation's world: the same semantic tokens, in the Nightmare Engine's colours. */
+.world-sim {
+  --hb-bg: var(--sim-void);
+  --hb-surface: var(--sim-surface);
+  --hb-surface-raised: var(--sim-surface-raised);
+  --hb-border: var(--sim-line);
+  --hb-text: var(--sim-text);
+  --hb-text-muted: var(--sim-text-muted);
+  --hb-accent: var(--sim-lamp);
+  --hb-accent-quiet: var(--sim-wood);
+  --hb-danger: var(--sim-redactor);
 }

@@ -17,6 +17,7 @@
   grid-template-columns: repeat(var(--cols), var(--tile));
   grid-template-rows: repeat(var(--rows), var(--tile));
   width: max-content;
+  font-family: var(--font-data);
   border: 1px solid var(--hb-border);
   background: var(--hb-void);
 }

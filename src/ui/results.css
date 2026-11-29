@@ -4,7 +4,7 @@
   display: grid;
   gap: 1rem;
   margin-bottom: 1.5rem;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 .results__block {
@@ -15,15 +15,13 @@
 
 .results__heading {
   margin: 0 0 0.5rem;
-  font-size: 0.8rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: var(--text-md);
   color: var(--hb-text-muted);
 }
 
 .results__subheading {
   margin: 0.75rem 0 0.4rem;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   color: var(--hb-text);
 }
 
@@ -36,8 +34,7 @@
 .results__outcome,
 .results__verdict {
   margin: 0 0 0.5rem;
-  font-size: 1.4rem;
-  letter-spacing: 0.04em;
+  font-size: var(--text-lg);
 }
 
 .results__outcome--success,
@@ -102,31 +99,31 @@
 
 .skill__name {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: var(--text-md);
 }
 
 .skill__score {
   margin: 0.4rem 0;
-  font-size: 1.15rem;
+  font-family: var(--font-data);
+  font-size: var(--text-md);
 }
 
 .skill__score--none {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
 }
 
 .skill__counts {
   color: var(--hb-text-muted);
-  font-size: 0.8rem;
+  font-size: var(--text-xs);
 }
 
 .pill {
   display: inline-block;
   padding: 0 0.45em;
   border: 1px solid var(--hb-border);
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
   white-space: nowrap;
 }
 
@@ -185,15 +182,14 @@
 
 .check__ids {
   color: var(--hb-text-muted);
-  font-size: 0.75rem;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
 
 .check__subheading {
   margin: 0.6rem 0 0.2rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
 }
 
@@ -208,7 +204,8 @@
   align-items: baseline;
   padding: 0.2rem 0.4rem;
   border-left: 3px solid var(--hb-border);
-  font-size: 0.8rem;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
 }
 
 .evidence__item--missing {
@@ -223,7 +220,7 @@
 .evidence__show {
   margin-left: auto;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--hb-text);
   background: transparent;
   border: 1px solid var(--hb-border);

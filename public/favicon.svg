@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- HAUNTED BENCH mark: a brass keyhole on the dark desk. Original drawing for this project. -->
+  <rect width="32" height="32" rx="5" fill="#141210"/>
+  <rect x="2.5" y="2.5" width="27" height="27" rx="3.5" fill="none" stroke="#6e5626" stroke-width="1.5"/>
+  <circle cx="16" cy="12.5" r="5" fill="#b08d4a"/>
+  <path d="M13.2 15.5h5.6l1.7 10h-9z" fill="#b08d4a"/>
+</svg>

@@ -19,9 +19,8 @@
   margin: 0;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--hb-border);
-  font-size: 0.8rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
   color: var(--hb-signal);
   background: var(--hb-surface);
 }
@@ -58,9 +57,7 @@
 
 .recording__subheading {
   margin: 1rem 0 0.4rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
 }
 
@@ -91,16 +88,16 @@
 
 .feed-turn__label {
   margin: 0 0 0.2rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
   color: var(--hb-text-muted);
 }
 
 .feed-turn__lines {
   margin: 0;
   padding-left: 1rem;
-  font-size: 0.85rem;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
 }
 
 .feed-line--refused,
@@ -138,7 +135,7 @@
 
 .recording__outcome-text {
   margin: 0 0 0.3rem;
-  font-size: 1.3rem;
+  font-size: var(--text-lg);
 }
 
 .recording__outcome-text--success {

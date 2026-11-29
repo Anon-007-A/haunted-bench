@@ -15,9 +15,10 @@ body {
   margin: 0;
   background: var(--hb-bg);
   color: var(--hb-text);
-  /* Placeholder font stack. A bundled pixel font arrives in Task 18. */
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  line-height: 1.6;
+  /* Documents by default; technical information switches to --font-data (typography.css). */
+  font-family: var(--font-document);
+  font-size: 1rem;
+  line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -52,9 +53,7 @@ body {
 .landing__tagline {
   margin: 0;
   color: var(--hb-text-muted);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .landing__status {

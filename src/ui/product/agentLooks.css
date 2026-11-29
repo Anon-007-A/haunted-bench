@@ -43,9 +43,7 @@
 
 .agent-card__heading {
   margin: 0 0 0.75rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
   color: var(--hb-text-muted);
 }
 
@@ -64,7 +62,7 @@
   grid-template-columns: auto 1fr;
   gap: 0.2rem 0.75rem;
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
 }
 
 .agent-card__facts dt {
@@ -97,6 +95,6 @@
 
 .agent-card__note {
   margin: 0.4rem 0 0;
-  font-size: 0.7rem;
+  font-size: var(--text-xs);
   color: var(--hb-text-muted);
 }
