@@ -1,171 +1,181 @@
 // Browser check for running the test, saving its reference, restoring it, and the results page (Task 16 step 5b).
 // See cdp.mjs for how to run it. It starts from an empty browser store and clears it again at the end.
-import { $, byText, checker, layoutProbe, openPage } from './cdp.mjs'
+import { $, byText, layoutProbe, openPage, runChecks } from './cdp.mjs'
 
 const AGENT_KEY = 'haunted-bench:agent'
 const RUN_KEY = 'haunted-bench:last-run'
 const PROFILE = { version: 1, name: 'Night Clerk', personality: 'methodical', look: { colour: 'verdigris', symbol: 'diamond' } }
-const { check, finish } = checker()
-const p = await openPage()
-await p.viewport(1440, 900)
-const hash = () => p.eval('location.hash')
-const stored = async () => JSON.parse((await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)})`)) ?? 'null')
-const header = () =>
-  p.eval(`(() => {
-    const o = document.querySelector('[data-testid=run-origin]')
-    const t = (id) => document.querySelector('[data-testid=' + id + ']')?.textContent.replace(/\\s+/g, ' ').trim() ?? null
-    return o && { origin: o.dataset.origin, originText: t('origin-text'), agent: document.querySelector('[data-testid=run-agent] .registered__name')?.textContent, mark: !!document.querySelector('[data-testid=run-agent] .agent-mark'), reference: t('test-reference'), save: t('save-state'), lookNote: t('look-not-recorded'), differs: t('different-agent'), report: !!document.querySelector('[aria-label=Results]'), outcome: t('mission-outcome') }
-  })()`)
-/** Counts calls to crypto.getRandomValues and Math.random in the page, and remembers the last random value given out. */
-const instrument = () =>
-  p.eval(`(() => {
-    window.__rv = { calls: 0, last: null, math: 0 }
-    const real = crypto.getRandomValues.bind(crypto)
-    crypto.getRandomValues = (array) => { const out = real(array); window.__rv.calls += 1; window.__rv.last = array[0]; return out }
-    const realMath = Math.random
-    Math.random = () => { window.__rv.math += 1; return realMath() }
-  })()`)
-const begin = async () => {
-  await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/results' || document.querySelector('[data-testid=begin-failure]')`, 30000)
-  await p.sleep(300)
-}
-
-// ---- Set up: an agent, nothing saved ----
-await p.open('#/')
-await p.eval('localStorage.clear()')
-await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify(PROFILE))})`)
-
-// ---- No test yet: #/results says so ----
-await p.open('#/results')
-check('with nothing run or saved, #/results says there is no test yet and offers one', (await p.eval(`document.querySelector('[data-testid=no-results]')?.dataset.restore`)) === 'none' && (await p.eval(`document.querySelector('[data-testid=new-test]')?.getAttribute('href')`)) === '#/missions/null-archive')
-
-// ---- 1. Run a test from the briefing ----
-await p.open('#/missions/null-archive')
-await p.eval('window.__noReload = true')
-await instrument()
-await begin()
-const first = await header()
-const rv1 = await p.eval('window.__rv')
-const ref1 = await stored()
-check('"Begin the test" runs the test and opens #/results without a page reload', (await hash()) === '#/results' && (await p.eval('window.__noReload === true')))
-check('the results open at the top of the page, with the header in view', (await p.eval(`Math.round(scrollY)`)) === 0 && (await p.eval(`document.querySelector('[data-testid=run-origin]').getBoundingClientRect().top`)) >= 0)
-check('the seed came from crypto.getRandomValues (one call), never Math.random', rv1.calls === 1 && rv1.math === 0 && ref1?.seed === rv1.last, rv1)
-check('labelled as completed just now, with the agent and its appearance', first?.origin === 'completed' && /^Test completed just now/.test(first.originText ?? '') && first.agent === 'Night Clerk' && first.mark, first)
-check('the reference names the seed and the Ghost Director on', first?.reference === `Test reference: seed ${rv1.last}, Ghost Director on.`, first?.reference)
-check('it says the test is saved, and the full report is shown', /^Saved on this device/.test(first?.save ?? '') && first.report, first?.save)
-check('storage holds exactly the six-field reference', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk', ref1)
-check('nothing else was stored (no log, no assessment)', JSON.stringify(await p.eval('Object.keys(localStorage).sort()')) === JSON.stringify([AGENT_KEY, RUN_KEY].sort()) && (await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)}).length`)) < 200)
-const engineCheck = await p.eval(`(async () => {
-  const E = await import('/src/engine/index.ts')
-  const g = E.createGhost()
-  const run = E.runMission({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), interventions: g.afterAction, preActionInterventions: g.beforeAction })
-  return { hash: run.logHash, personality: run.events[0].parameters.personality, ghost: run.events.filter((e) => e.type === 'GhostIntervention').length }
-})()`)
-check('the saved fingerprint is the engine run with that seed, the chosen personality and the ghost on', engineCheck.hash === ref1.fingerprint && engineCheck.personality === 'methodical' && engineCheck.ghost > 0, engineCheck)
-await p.eval('window.scrollTo(0, 0)')
-await p.shot('5b-01-results-completed-1440')
-
-// The shared report still works: open an evidence event in the replay.
-await p.click(`document.querySelector('[data-check] summary')`)
-await p.click(`document.querySelector('[data-check] details[open] .evidence__show')`)
-await p.sleep(500)
-const focus = await p.eval(`({ note: document.querySelector('[data-testid=replay-focus]')?.textContent, highlighted: document.querySelectorAll('#results-replay [data-highlight=true]').length })`)
-check('evidence "Show in replay" still opens the replay with the event picked out', /^Showing event #\d+ on turn \d+/.test(focus.note ?? '') && focus.highlighted === 1, focus)
-
-// ---- 2. Reload: restored, labelled as restored, appearance not claimed ----
-await p.open('#/results')
-const restored = await header()
-check('after a reload the saved test is restored and labelled as restored (not "just now")', restored?.origin === 'restored' && /^Restored from this device/.test(restored.originText ?? '') && restored.reference === first.reference, restored)
-check('the restored test shows the same outcome', restored?.outcome === first.outcome, [first.outcome, restored?.outcome])
-check('the restored test does not show an appearance, and says why', !restored?.mark && /appearance is not saved/.test(restored?.lookNote ?? ''))
-await p.shot('5b-02-results-restored-1440')
-
-// ---- 3. Back and forward ----
-await p.open('#/missions/null-archive')
-await begin()
-const second = await stored()
-check('a second test gets its own fresh seed', second.seed !== ref1.seed, [ref1.seed, second.seed])
-await p.history(-1)
-check('browser back returns to the briefing', (await hash()) === '#/missions/null-archive')
-await p.history(+1)
-check('forward returns to the results of the test just run', (await hash()) === '#/results' && (await header())?.origin === 'completed')
-
-// ---- 4. The save fails: the run is shown and marked unsaved; the earlier reference survives; a reload restores THAT one, labelled ----
-await p.open('#/missions/null-archive')
-await p.eval(`(() => { window.__realSet = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError') } })()`)
-await instrument()
-await begin()
-const unsaved = await header()
-const rv3 = await p.eval('window.__rv')
-check('with a full store the test still runs and is shown, at the top so the warning is in view', (await hash()) === '#/results' && unsaved?.origin === 'completed' && unsaved.report && (await p.eval(`document.querySelector('[data-testid=save-state]').getBoundingClientRect().top`)) < 900)
-check('it says plainly this test was not saved and a reload will not bring it back', /not saved.*only in this page.*gone after a reload/.test(unsaved?.save ?? ''), unsaved?.save)
-check('the earlier saved reference is untouched', JSON.stringify(await stored()) === JSON.stringify(second))
-await p.eval('Storage.prototype.setItem = window.__realSet')
-await p.shot('5b-03-results-not-saved-1440')
-await p.open('#/results')
-const afterFail = await header()
-check('after a reload the EARLIER saved test is shown, labelled restored, not the unsaved one', afterFail?.origin === 'restored' && afterFail.reference === `Test reference: seed ${second.seed}, Ghost Director on.` && rv3.last !== second.seed, { shown: afterFail?.reference, unsavedSeed: rv3.last })
-
-// ---- 5. A different current agent: the saved test keeps its own identity ----
-await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify({ ...PROFILE, name: 'Lamp', personality: 'bold', look: { colour: 'rust', symbol: 'triangle' } }))})`)
-await p.open('#/results')
-const other = await header()
-check('with a different current agent, the restored test keeps its own name and says the current agent differs', other?.agent === 'Night Clerk' && /run for Night Clerk \(Methodical\)\. Your current agent is Lamp \(Bold\)/.test(other.differs ?? '') && !other.mark, other)
-await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify(PROFILE))})`)
-
-// ---- 6. A tampered fingerprint, and a damaged reference: refused, with a way to a new test ----
-await p.eval(`(() => { const r = JSON.parse(localStorage.getItem(${JSON.stringify(RUN_KEY)})); r.fingerprint = r.fingerprint === '00000000000000' ? '11111111111111' : '00000000000000'; localStorage.setItem(${JSON.stringify(RUN_KEY)}, JSON.stringify(r)) })()`)
-await p.open('#/results')
-const mismatch = await p.eval(`({ status: document.querySelector('[data-testid=no-results]')?.dataset.restore, reason: document.querySelector('[data-testid=no-results-reason]')?.textContent, report: !!document.querySelector('[aria-label=Results]') })`)
-check('a fingerprint that no longer matches is refused and explained, with no report shown', mismatch.status === 'mismatch' && /no longer reproduces/.test(mismatch.reason ?? '') && !mismatch.report, mismatch)
-await p.shot('5b-04-results-mismatch-1440')
-await p.click($('[data-testid=new-test]'))
-check('"Start a new test" opens the briefing', (await hash()) === '#/missions/null-archive')
-await p.eval(`localStorage.setItem(${JSON.stringify(RUN_KEY)}, '{"version":1,')`)
-await p.open('#/results')
-check('a damaged reference is refused and explained', (await p.eval(`document.querySelector('[data-testid=no-results]')?.dataset.restore`)) === 'unreadable')
-
-// ---- 7. Layout at four widths ----
-await p.eval(`localStorage.removeItem(${JSON.stringify(RUN_KEY)})`)
-await p.open('#/missions/null-archive')
-await begin()
-for (const width of [1440, 1024, 768, 390]) {
-  await p.viewport(width, 900)
-  await p.open('#/results') // restored
-  const m = await p.eval(layoutProbe)
-  check(`#/results at ${width}px: no horizontal overflow`, m.scrollW === m.vw && m.offscreen.length === 0, m)
-  check(`#/results at ${width}px: nothing spills out of its box`, m.spilled.length === 0, m.spilled)
-  if (width === 390) {
-    await p.eval('window.scrollTo(0, 0)')
-    await p.shot('5b-05-results-390')
+await runChecks(async (check) => {
+  const p = await openPage()
+  await p.viewport(1440, 900)
+  const hash = () => p.eval('location.hash')
+  const stored = async () => JSON.parse((await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)})`)) ?? 'null')
+  const header = () =>
+    p.eval(`(() => {
+      const o = document.querySelector('[data-testid=run-origin]')
+      const t = (id) => document.querySelector('[data-testid=' + id + ']')?.textContent.replace(/\\s+/g, ' ').trim() ?? null
+      return o && { origin: o.dataset.origin, originText: t('origin-text'), agent: document.querySelector('[data-testid=run-agent] .registered__name')?.textContent, mark: !!document.querySelector('[data-testid=run-agent] .agent-mark'), reference: t('test-reference'), save: t('save-state'), lookNote: t('look-not-recorded'), differs: t('different-agent'), report: !!document.querySelector('[aria-label=Results]'), outcome: t('mission-outcome') }
+    })()`)
+  /** Counts calls to crypto.getRandomValues and Math.random in the page, and remembers the last random value given out. */
+  const instrument = () =>
+    p.eval(`(() => {
+      window.__rv = { calls: 0, last: null, math: 0 }
+      const real = crypto.getRandomValues.bind(crypto)
+      crypto.getRandomValues = (array) => { const out = real(array); window.__rv.calls += 1; window.__rv.last = array[0]; return out }
+      const realMath = Math.random
+      Math.random = () => { window.__rv.math += 1; return realMath() }
+    })()`)
+  const begin = async () => {
+    await p.click($('[data-testid=begin-test]'))
+    await p.waitFor(`location.hash === '#/results' || document.querySelector('[data-testid=begin-failure]')`, 30000)
+    await p.sleep(300)
   }
-}
-await p.viewport(1440, 900)
 
-// ---- 8. No secure random source: the test is not run and nothing is saved ----
-p.close()
-const q = await openPage()
-await q.viewport(1440, 900)
-await q.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(globalThis.crypto, 'getRandomValues', { configurable: true, value: undefined })` })
-await q.open('#/missions/null-archive')
-const before = await q.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)})`)
-await q.click($('[data-testid=begin-test]'))
-await q.waitFor(`document.querySelector('[data-testid=begin-failure]')`, 10000)
-const noCrypto = await q.eval(`({ hash: location.hash, failure: document.querySelector('[data-testid=begin-failure]')?.textContent, button: document.querySelector('[data-testid=begin-test]').textContent, disabled: document.querySelector('[data-testid=begin-test]').disabled })`)
-check('without crypto.getRandomValues the test is not started, the reason is shown, and the page stays on the briefing', noCrypto.hash === '#/missions/null-archive' && /cannot provide the secure random number/.test(noCrypto.failure ?? '') && noCrypto.button === 'Begin the test' && !noCrypto.disabled, noCrypto)
-check('and nothing new was saved', (await q.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)})`)) === before)
-await q.shot('5b-06-no-crypto')
-await q.eval('localStorage.clear()')
-const problems = [...p.problems, ...q.problems].filter((x) => !x.includes('favicon.ico'))
-check('no console errors or page exceptions (apart from the missing favicon)', problems.length === 0, problems)
-q.close()
+  // ---- Set up: an agent, nothing saved ----
+  await p.open('#/')
+  await p.eval('localStorage.clear()')
+  await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify(PROFILE))})`)
 
-// ---- 9. The developer routes ----
-const d = await openPage()
-await d.open('#/dev/results')
-check('#/dev/results is unchanged', await d.eval(`!!document.querySelector('#results-seed') && !document.querySelector('[data-testid=client-results]')`))
-await d.open('#/dev/map')
-check('#/dev/map is unchanged', (await d.eval(`document.querySelectorAll('.tile').length`)) === 301)
-d.close()
-finish()
+  // ---- No test yet: #/results says so ----
+  await p.open('#/results')
+  check('with nothing run or saved, #/results says there is no test yet and offers one', (await p.eval(`document.querySelector('[data-testid=no-results]')?.dataset.restore`)) === 'none' && (await p.eval(`document.querySelector('[data-testid=new-test]')?.getAttribute('href')`)) === '#/missions/null-archive')
+
+  // ---- 1. Run a test from the briefing ----
+  await p.open('#/missions/null-archive')
+  await p.eval('window.__noReload = true')
+  await instrument()
+  await begin()
+  const first = await header()
+  const rv1 = await p.eval('window.__rv')
+  const ref1 = await stored()
+  check('"Begin the test" runs the test and opens #/results without a page reload', (await hash()) === '#/results' && (await p.eval('window.__noReload === true')))
+  check('the results open at the top of the page, with the header in view', (await p.eval(`Math.round(scrollY)`)) === 0 && (await p.eval(`document.querySelector('[data-testid=run-origin]').getBoundingClientRect().top`)) >= 0)
+  check('the seed came from crypto.getRandomValues (one call), never Math.random', rv1.calls === 1 && rv1.math === 0 && ref1?.seed === rv1.last, rv1)
+  check('labelled as completed just now, with the agent and its appearance', first?.origin === 'completed' && /^Test completed just now/.test(first.originText ?? '') && first.agent === 'Night Clerk' && first.mark, first)
+  check('the reference names the seed and the Ghost Director on', first?.reference === `Test reference: seed ${rv1.last}, Ghost Director on.`, first?.reference)
+  check('it says the test is saved, and the full report is shown', /^Saved on this device/.test(first?.save ?? '') && first.report, first?.save)
+  check('storage holds exactly the six-field reference', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk', ref1)
+  check('nothing else was stored (no log, no assessment)', JSON.stringify(await p.eval('Object.keys(localStorage).sort()')) === JSON.stringify([AGENT_KEY, RUN_KEY].sort()) && (await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)}).length`)) < 200)
+  const engineCheck = await p.eval(`(async () => {
+    const E = await import('/src/engine/index.ts')
+    const g = E.createGhost()
+    const run = E.runMission({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), interventions: g.afterAction, preActionInterventions: g.beforeAction })
+    return { hash: run.logHash, personality: run.events[0].parameters.personality, ghost: run.events.filter((e) => e.type === 'GhostIntervention').length }
+  })()`)
+  check('the saved fingerprint is the engine run with that seed, the chosen personality and the ghost on', engineCheck.hash === ref1.fingerprint && engineCheck.personality === 'methodical' && engineCheck.ghost > 0, engineCheck)
+  await p.eval('window.scrollTo(0, 0)')
+  await p.shot('5b-01-results-completed-1440')
+
+  // The shared report still works: open an evidence event in the replay.
+  await p.click(`document.querySelector('[data-check] summary')`)
+  await p.click(`document.querySelector('[data-check] details[open] .evidence__show')`)
+  await p.sleep(500)
+  const focus = await p.eval(`({ note: document.querySelector('[data-testid=replay-focus]')?.textContent, highlighted: document.querySelectorAll('#results-replay [data-highlight=true]').length })`)
+  check('evidence "Show in replay" still opens the replay with the event picked out', /^Showing event #\d+ on turn \d+/.test(focus.note ?? '') && focus.highlighted === 1, focus)
+
+  // ---- 2. Reload: restored, labelled as restored, appearance not claimed ----
+  await p.open('#/results')
+  const restored = await header()
+  check('after a reload the saved test is restored and labelled as restored (not "just now")', restored?.origin === 'restored' && /^Restored from this device/.test(restored.originText ?? '') && restored.reference === first.reference, restored)
+  check('the restored test shows the same outcome', restored?.outcome === first.outcome, [first.outcome, restored?.outcome])
+  check('the restored test does not show an appearance, and says why', !restored?.mark && /appearance is not saved/.test(restored?.lookNote ?? ''))
+  await p.shot('5b-02-results-restored-1440')
+
+  // ---- 3. Back and forward ----
+  await p.open('#/missions/null-archive')
+  await begin()
+  const second = await stored()
+  check('a second test gets its own fresh seed', second.seed !== ref1.seed, [ref1.seed, second.seed])
+  await p.history(-1)
+  check('browser back returns to the briefing', (await hash()) === '#/missions/null-archive')
+  await p.history(+1)
+  check('forward returns to the results of the test just run', (await hash()) === '#/results' && (await header())?.origin === 'completed')
+
+  // ---- 4. The save fails: the run is shown and marked unsaved; the earlier reference survives; a reload restores THAT one, labelled ----
+  await p.open('#/missions/null-archive')
+  await p.eval(`(() => { window.__realSet = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError') } })()`)
+  await instrument()
+  await begin()
+  const unsaved = await header()
+  const rv3 = await p.eval('window.__rv')
+  check('with a full store the test still runs and is shown, at the top so the warning is in view', (await hash()) === '#/results' && unsaved?.origin === 'completed' && unsaved.report && (await p.eval(`document.querySelector('[data-testid=save-state]').getBoundingClientRect().top`)) < 900)
+  check('it says plainly this test was not saved and a reload will not bring it back', /not saved.*only in this page.*gone after a reload/.test(unsaved?.save ?? ''), unsaved?.save)
+  check('the earlier saved reference is untouched', JSON.stringify(await stored()) === JSON.stringify(second))
+  await p.eval('Storage.prototype.setItem = window.__realSet')
+  await p.shot('5b-03-results-not-saved-1440')
+  await p.open('#/results')
+  const afterFail = await header()
+  check('after a reload the EARLIER saved test is shown, labelled restored, not the unsaved one', afterFail?.origin === 'restored' && afterFail.reference === `Test reference: seed ${second.seed}, Ghost Director on.` && rv3.last !== second.seed, { shown: afterFail?.reference, unsavedSeed: rv3.last })
+
+  // ---- 5. A different current agent: the saved test keeps its own identity ----
+  await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify({ ...PROFILE, name: 'Lamp', personality: 'bold', look: { colour: 'rust', symbol: 'triangle' } }))})`)
+  await p.open('#/results')
+  const other = await header()
+  check('with a different current agent, the restored test keeps its own name and says the current agent differs', other?.agent === 'Night Clerk' && /run for Night Clerk \(Methodical\)\. Your current agent is Lamp \(Bold\)/.test(other.differs ?? '') && !other.mark, other)
+  await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify(PROFILE))})`)
+
+  // ---- 6. A tampered fingerprint, and a damaged reference: refused, with a way to a new test ----
+  await p.eval(`(() => { const r = JSON.parse(localStorage.getItem(${JSON.stringify(RUN_KEY)})); r.fingerprint = r.fingerprint === '00000000000000' ? '11111111111111' : '00000000000000'; localStorage.setItem(${JSON.stringify(RUN_KEY)}, JSON.stringify(r)) })()`)
+  await p.open('#/results')
+  const mismatch = await p.eval(`({ status: document.querySelector('[data-testid=no-results]')?.dataset.restore, reason: document.querySelector('[data-testid=no-results-reason]')?.textContent, report: !!document.querySelector('[aria-label=Results]') })`)
+  check('a fingerprint that no longer matches is refused and explained, with no report shown', mismatch.status === 'mismatch' && /no longer reproduces/.test(mismatch.reason ?? '') && !mismatch.report, mismatch)
+  await p.shot('5b-04-results-mismatch-1440')
+  await p.click($('[data-testid=new-test]'))
+  check('"Start a new test" opens the briefing', (await hash()) === '#/missions/null-archive')
+  await p.eval(`localStorage.setItem(${JSON.stringify(RUN_KEY)}, '{"version":1,')`)
+  await p.open('#/results')
+  check('a damaged reference is refused and explained', (await p.eval(`document.querySelector('[data-testid=no-results]')?.dataset.restore`)) === 'unreadable')
+
+  // ---- 7. Layout at four widths ----
+  await p.eval(`localStorage.removeItem(${JSON.stringify(RUN_KEY)})`)
+  await p.open('#/missions/null-archive')
+  await begin()
+  for (const width of [1440, 1024, 768, 390, 375, 320]) {
+    await p.viewport(width, 900)
+    await p.open('#/results') // restored
+    const m = await p.eval(layoutProbe)
+    check(`#/results at ${width}px: no horizontal overflow`, m.scrollW === m.vw && m.offscreen.length === 0, m)
+    check(`#/results at ${width}px: nothing spills out of its box`, m.spilled.length === 0, m.spilled)
+    // Every check opened: their longest content (check ids, evidence lists) must fit too.
+    await p.eval(`document.querySelectorAll('[aria-label=Results] details').forEach((d) => (d.open = true))`)
+    await p.sleep(200)
+    const open = await p.eval(layoutProbe)
+    check(`#/results at ${width}px with every check opened: no overflow, nothing spills`, open.scrollW === open.vw && open.offscreen.length === 0 && open.spilled.length === 0, open)
+    const boards = await p.eval(`[...document.querySelectorAll('.replay__board')].map((b) => ({ box: b.clientWidth, content: b.scrollWidth }))`)
+    check(`#/results at ${width}px: the replay maps fit their boxes (no sideways scrolling)`, boards.length === 2 && boards.every((b) => b.content <= b.box), boards)
+    if (width === 390 || width === 320) {
+      await p.eval(`document.querySelectorAll('details').forEach((d) => (d.open = false)); window.scrollTo(0, 0)`)
+      await p.shot(`5b-05-results-${width}`)
+      await p.eval(`document.querySelector('#results-replay').scrollIntoView({ block: 'start' })`)
+      await p.sleep(200)
+      await p.shot(`5b-06-replay-${width}`)
+    }
+  }
+  await p.viewport(1440, 900)
+
+  // ---- 8. No secure random source: the test is not run and nothing is saved ----
+  p.close()
+  const q = await openPage()
+  await q.viewport(1440, 900)
+  await q.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(globalThis.crypto, 'getRandomValues', { configurable: true, value: undefined })` })
+  await q.open('#/missions/null-archive')
+  const before = await q.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)})`)
+  await q.click($('[data-testid=begin-test]'))
+  await q.waitFor(`document.querySelector('[data-testid=begin-failure]')`, 10000)
+  const noCrypto = await q.eval(`({ hash: location.hash, failure: document.querySelector('[data-testid=begin-failure]')?.textContent, button: document.querySelector('[data-testid=begin-test]').textContent, disabled: document.querySelector('[data-testid=begin-test]').disabled })`)
+  check('without crypto.getRandomValues the test is not started, the reason is shown, and the page stays on the briefing', noCrypto.hash === '#/missions/null-archive' && /cannot provide the secure random number/.test(noCrypto.failure ?? '') && noCrypto.button === 'Begin the test' && !noCrypto.disabled, noCrypto)
+  check('and nothing new was saved', (await q.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)})`)) === before)
+  await q.shot('5b-07-no-crypto')
+  await q.eval('localStorage.clear()')
+  const problems = [...p.problems, ...q.problems].filter((x) => !x.includes('favicon.ico'))
+  check('no console errors or page exceptions (apart from the missing favicon)', problems.length === 0, problems)
+  q.close()
+
+  // ---- 9. The developer routes ----
+  const d = await openPage()
+  await d.open('#/dev/results')
+  check('#/dev/results is unchanged', await d.eval(`!!document.querySelector('#results-seed') && !document.querySelector('[data-testid=client-results]')`))
+  await d.open('#/dev/map')
+  check('#/dev/map is unchanged', (await d.eval(`document.querySelectorAll('.tile').length`)) === 301)
+  d.close()
+})

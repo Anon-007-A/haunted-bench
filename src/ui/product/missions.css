@@ -222,6 +222,12 @@
 
 /* ---- The results page: where the run came from ---- */
 
+/* The shared report (RunReport) sizes its replay maps from the screen width, as on the full-width developer page; this
+   page gives it that width (up to 90rem), so the two maps fit side by side without sideways scrolling. */
+.client-results {
+  max-width: 90rem;
+}
+
 .run-origin {
   margin-bottom: 1.5rem;
 }

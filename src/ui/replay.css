@@ -188,6 +188,13 @@
     --tile-size: clamp(16px, calc((100vw - 6rem) / 21), 34px);
   }
 }
+/* Phones: the 20-column map gets smaller tiles so it fits its box without sideways scrolling (the box is about 58px
+   narrower than the screen, and the grid adds a 2px border). At 390px and wider this gives 16px, as before. */
+@media (max-width: 30rem) {
+  .replay__board {
+    --tile-size: clamp(10px, calc((100vw - 64px) / 20), 16px);
+  }
+}
 
 /* ---- The agent's view ---- */
 

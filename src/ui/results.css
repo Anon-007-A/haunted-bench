@@ -69,7 +69,8 @@
 
 .results__skills {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  /* At most 22rem minimum, but never wider than the space there is (narrow screens get one full-width column). */
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -163,6 +164,9 @@
 
 .check {
   padding: 0.3rem 0.5rem;
+  /* Long unbroken text (a check id such as adaptability.carriesOnAfterCorridorChange) may wrap, so a check never
+     forces its card wider than a narrow screen. */
+  overflow-wrap: anywhere;
   border-left: 3px solid var(--hb-border);
   background: var(--hb-surface-raised);
 }
