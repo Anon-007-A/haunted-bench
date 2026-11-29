@@ -220,6 +220,25 @@
   outline-offset: 2px;
 }
 
+/* ---- The results page: where the run came from ---- */
+
+.run-origin {
+  margin-bottom: 1.5rem;
+}
+
+.run-origin__line {
+  margin: 0 0 0.9rem;
+}
+
+.run-origin .registered {
+  margin-bottom: 0.75rem;
+}
+
+.run-origin .notice {
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+}
+
 @media (max-width: 30rem) {
   .registered {
     flex-wrap: wrap;

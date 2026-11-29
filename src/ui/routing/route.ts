@@ -18,6 +18,8 @@ export type Route =
   | { readonly kind: 'missions' }
   /** The briefing for THE NULL ARCHIVE (the only mission). */
   | { readonly kind: 'briefing' }
+  /** The assessment of the test just run, or of the last test saved on this device. */
+  | { readonly kind: 'results' }
   /** One of the developer tools, unchanged from before. */
   | { readonly kind: 'dev'; readonly tool: DevTool }
 
@@ -25,6 +27,7 @@ export const ENTRANCE: Route = Object.freeze({ kind: 'entrance' })
 export const REGISTER: Route = Object.freeze({ kind: 'register' })
 export const MISSIONS: Route = Object.freeze({ kind: 'missions' })
 export const BRIEFING: Route = Object.freeze({ kind: 'briefing' })
+export const RESULTS: Route = Object.freeze({ kind: 'results' })
 
 /** The hash that names a route. Every route has exactly one. */
 export function hashFor(route: Route): string {
@@ -37,6 +40,8 @@ export function hashFor(route: Route): string {
       return '#/missions'
     case 'briefing':
       return '#/missions/null-archive'
+    case 'results':
+      return '#/results'
     case 'dev':
       return `#/dev/${route.tool}`
   }
@@ -58,6 +63,7 @@ export function parseHash(hash: string): ParsedHash {
   if (path === '/register') return { route: REGISTER, recognised: true }
   if (path === '/missions') return { route: MISSIONS, recognised: true }
   if (path === '/missions/null-archive') return { route: BRIEFING, recognised: true }
+  if (path === '/results') return { route: RESULTS, recognised: true }
   const dev = /^\/dev\/([a-z]+)$/.exec(path)
   const tool = dev?.[1]
   if (tool !== undefined && (DEV_TOOLS as readonly string[]).includes(tool)) return { route: { kind: 'dev', tool: tool as DevTool }, recognised: true }

@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { AgentProfile } from '../../storage/agentProfile'
 import type { KeyValueStore } from '../../storage/storage'
 import { MISSIONS, hashFor } from '../routing/route'
 import { AgentBadge, NoAgent } from './AgentBadge'
@@ -9,11 +11,33 @@ import './missions.css'
 import './product.css'
 
 // The case file for THE NULL ARCHIVE. Every rule, limit and objective on it comes from the engine (see missions.ts).
-// Starting the test arrives in the next stage of this build; until then the button says so instead of pretending.
+// "Begin the test" hands the agent to the app, which runs the whole test before anything else is shown.
 
-export function Briefing({ store, session }: { readonly store: KeyValueStore | null; readonly session: SessionAgent | null }) {
+interface BriefingProps {
+  readonly store: KeyValueStore | null
+  readonly session: SessionAgent | null
+  /** Runs the test for this agent. Returns null once it has completed (the app moves on), or why it could not run. */
+  readonly onBegin?: (profile: AgentProfile) => string | null
+}
+
+type StartState = { readonly status: 'idle' } | { readonly status: 'running' } | { readonly status: 'failed'; readonly message: string }
+
+export function Briefing({ store, session, onBegin }: BriefingProps) {
   const agent = currentAgent(session, store)
   const mission = nullArchiveMission()
+  const [start, setStart] = useState<StartState>({ status: 'idle' })
+
+  function begin(profile: AgentProfile) {
+    if (!onBegin || start.status === 'running') return
+    setStart({ status: 'running' })
+    // The whole test runs in one go and holds the page for a moment: let the "running" state paint first.
+    window.requestAnimationFrame(() =>
+      window.setTimeout(() => {
+        const failure = onBegin(profile)
+        if (failure !== null) setStart({ status: 'failed', message: failure })
+      }, 0),
+    )
+  }
   return (
     <article className="register briefing" aria-labelledby="briefing-title" data-testid="briefing">
       <header className="briefing__header">
@@ -123,12 +147,27 @@ export function Briefing({ store, session }: { readonly store: KeyValueStore | n
             <h2 className="briefing__heading" id="briefing-start">
               Begin
             </h2>
-            <button type="button" className="button button--primary" disabled aria-describedby="briefing-start-note" data-testid="begin-test">
-              Begin the test
+            <button
+              type="button"
+              className="button button--primary"
+              disabled={!onBegin || start.status === 'running'}
+              aria-busy={start.status === 'running' ? true : undefined}
+              aria-describedby="briefing-start-note"
+              onClick={() => begin(agent.profile)}
+              data-testid="begin-test"
+            >
+              {start.status === 'running' ? 'Running the test…' : 'Begin the test'}
             </button>
-            <p className="hint" id="briefing-start-note">
-              Running the test arrives in the next stage of this build. When it does, the test runs to the end first, and you then watch its recording.
+            <p className="hint" id="briefing-start-note" role={start.status === 'running' ? 'status' : undefined}>
+              {start.status === 'running'
+                ? 'The engine is running the whole test, start to finish. This takes a moment.'
+                : 'The engine runs the whole test to its end first, with the Redactor active. You then see its assessment and its recorded replay.'}
             </p>
+            {start.status === 'failed' && (
+              <p className="notice notice--warning" role="alert" data-testid="begin-failure">
+                {start.message}
+              </p>
+            )}
           </section>
         </>
       )}

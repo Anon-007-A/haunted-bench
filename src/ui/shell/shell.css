@@ -48,3 +48,17 @@
   outline: 2px solid var(--hb-accent);
   outline-offset: 2px;
 }
+
+/* Narrow screens: less side padding, so the assessment's skill cards (at least 22rem wide, see results.css) fit a
+   390px-wide screen inside the product shell. */
+@media (max-width: 30rem) {
+  .shell__header,
+  .shell__footer {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .shell__main {
+    padding: 1.5rem 1rem;
+  }
+}

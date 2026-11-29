@@ -10,6 +10,7 @@ import { SKILL_LABELS, SKILL_ORDER } from '../resultsModel'
 import { fixedHashLocation } from '../routing/hashLocation'
 import { BRIEFING, ENTRANCE, MISSIONS, hashFor, parseHash } from '../routing/route'
 import { playRun } from '../runs'
+import { Briefing } from './Briefing'
 import { currentAgent } from './currentAgent'
 import { GHOST_BEHAVIOURS, MISSION_CATALOGUE, ghostBehavioursFor, nullArchiveMission } from './missions'
 import type { SessionAgent } from './registrationModel'
@@ -128,16 +129,16 @@ describe('the briefing says only what is true', () => {
   })
   it('never calls the test live; it says the test runs to the end before the recording is watched', () => {
     expect(html).not.toMatch(/\blive\b/i)
-    expect(html).toMatch(/the test runs to the end first, and you then watch its recording/)
+    expect(html).toMatch(/The engine runs the whole test to its end first, with the Redactor active\. You then see its assessment and its recorded replay\./)
   })
   it('gives away no hidden truth (which items are genuine, where things are, or the code)', () => {
     expect(html).not.toMatch(/tag-\d|record-\d|stacks-[A-C]\d|vault-V\d|\b\d{4}\b(?<!0417)/)
     expect(html).not.toMatch(/decoy|filler|codePart|recordHeader|tagHeader/i)
   })
-  it('the start button is honestly unavailable in this stage, and says why', () => {
-    expect(html).toMatch(/<button type="button" class="button button--primary" disabled="" aria-describedby="briefing-start-note" data-testid="begin-test">Begin the test<\/button>/)
-    expect(section(html, 'begin-test')).toBe('Begin the test')
-    expect(html).toContain('Running the test arrives in the next stage of this build.')
+  it('the start button is available in the app (which can run the test), and disabled where nothing could run it', () => {
+    expect(html).toMatch(/<button type="button" class="button button--primary" aria-describedby="briefing-start-note" data-testid="begin-test">Begin the test<\/button>/)
+    const standalone = decode(renderToStaticMarkup(<Briefing store={saved()} session={null} />))
+    expect(standalone).toMatch(/<button type="button" class="button button--primary" disabled="" aria-describedby="briefing-start-note" data-testid="begin-test">Begin the test<\/button>/)
   })
 })
 
