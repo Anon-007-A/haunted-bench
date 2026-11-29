@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { browserStore } from './storage/storage'
 import type { KeyValueStore } from './storage/storage'
 import { Entrance } from './ui/product/Entrance'
-import { MissionsPlaceholder } from './ui/product/MissionsPlaceholder'
+import { Briefing } from './ui/product/Briefing'
+import { MissionSelect } from './ui/product/MissionSelect'
 import { Registration } from './ui/product/Registration'
 import type { SessionAgent } from './ui/product/registrationModel'
 import { browserHashLocation, fixedHashLocation, useHashRoute } from './ui/routing/hashLocation'
@@ -12,8 +13,8 @@ import { DevTools } from './ui/shell/DevTools'
 import { ProductShell } from './ui/shell/ProductShell'
 
 // The app picks a screen from the URL hash (see ui/routing). "#/" (or no hash) is the entrance, "#/register" the
-// agent registration, "#/missions" a placeholder for mission selection; the developer tools live at #/dev/map,
-// #/dev/replay and #/dev/results. Anything else falls back to the entrance.
+// agent registration, "#/missions" mission selection and "#/missions/null-archive" the briefing; the developer tools
+// live at #/dev/map, #/dev/replay and #/dev/results. Anything else falls back to the entrance.
 
 /** The browser's location and storage, found once. Both are null outside a browser (for example in tests). */
 const BROWSER_LOCATION = browserHashLocation()
@@ -47,7 +48,9 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
           }}
         />
       ) : route.kind === 'missions' ? (
-        <MissionsPlaceholder store={store} session={session} />
+        <MissionSelect store={store} session={session} />
+      ) : route.kind === 'briefing' ? (
+        <Briefing store={store} session={session} />
       ) : (
         <Entrance />
       )}

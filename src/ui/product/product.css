@@ -310,10 +310,6 @@
   overflow-wrap: anywhere;
 }
 
-.register .shell__placeholder {
-  margin-bottom: 1.25rem;
-}
-
 @media (max-width: 52rem) {
   .register__layout {
     grid-template-columns: minmax(0, 1fr);

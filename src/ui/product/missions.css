@@ -1,0 +1,235 @@
+/* Mission selection and the briefing (Task 16 step 5a). An archive case file: aged-paper headings, file references in
+   brass, terminal green only for status, the Redactor's section edged in the restrained danger red. No animation. */
+
+.missions,
+.briefing {
+  max-width: 52rem;
+}
+
+/* ---- The agent under test ---- */
+
+.registered {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.registered__label {
+  margin: 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
+}
+
+.registered .hint {
+  margin: 0;
+}
+
+/* The name block shares the row with the mark, so a long name wraps beside it rather than below it. */
+.registered > div {
+  flex: 1 1 12rem;
+}
+
+.registered__change {
+  margin-left: auto;
+  align-self: flex-start;
+  font-size: 0.8rem;
+  color: var(--hb-text-muted);
+  white-space: nowrap;
+}
+
+.no-agent {
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.1rem;
+  border: 1px dashed var(--hb-border);
+}
+
+.no-agent__title {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+
+.no-agent .button {
+  margin-top: 0.5rem;
+}
+
+/* ---- The mission card ---- */
+
+.mission-list {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-card {
+  padding: 1.1rem 1.25rem 1.25rem;
+  border: 1px solid var(--hb-border);
+  border-top: 3px solid var(--hb-accent-quiet);
+  background: var(--hb-surface);
+}
+
+.mission-card__ref {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  margin: 0 0 0.5rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--hb-accent);
+}
+
+.mission-card__status {
+  color: var(--hb-signal);
+}
+
+.mission-card__title {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: 0.18em;
+}
+
+.mission-card__location {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--hb-text-muted);
+}
+
+.mission-card__premise {
+  margin: 0 0 1.1rem;
+  color: var(--hb-paper-dim);
+}
+
+/* ---- The briefing ---- */
+
+.briefing__header {
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--hb-border);
+}
+
+.briefing__title {
+  margin: 0;
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  letter-spacing: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+.briefing__section {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+
+.briefing__heading {
+  margin: 0 0 0.6rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--hb-accent);
+}
+
+.briefing__text {
+  margin: 0 0 0.6rem;
+  color: var(--hb-paper-dim);
+}
+
+.briefing__text strong {
+  color: var(--hb-text);
+  font-weight: 600;
+}
+
+/* The agent's orders: set like a typed memo on aged paper. */
+.briefing__section--orders {
+  border-left: 3px solid var(--hb-paper-dim);
+}
+
+.briefing__orders {
+  margin: 0.5rem 0 0;
+  padding-left: 1.4rem;
+  color: var(--hb-text);
+}
+
+.briefing__orders li + li {
+  margin-top: 0.5rem;
+}
+
+.briefing__list,
+.briefing__hazards {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--hb-paper-dim);
+}
+
+.briefing__list li + li,
+.briefing__hazards li + li {
+  margin-top: 0.4rem;
+}
+
+.briefing__section--redactor {
+  border-left: 3px solid var(--hb-danger);
+}
+
+.briefing__hazard-name {
+  color: var(--hb-text);
+}
+
+.briefing__hazard-name::after {
+  content: ':';
+}
+
+.briefing__skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.6rem 1.25rem;
+  margin: 0 0 0.6rem;
+}
+
+.briefing__skills dt {
+  color: var(--hb-text);
+}
+
+.briefing__skills dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.85rem;
+  color: var(--hb-paper-dim);
+}
+
+.briefing__start {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--hb-accent-quiet);
+}
+
+.briefing__start .hint {
+  margin: 0.6rem 0 0;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  color: var(--hb-text-muted);
+  border-color: var(--hb-border);
+  background: transparent;
+}
+
+.registered__change:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 30rem) {
+  .registered {
+    flex-wrap: wrap;
+  }
+
+  .registered__change {
+    margin-left: 0;
+  }
+
+  .mission-card__title {
+    letter-spacing: 0.1em;
+  }
+}

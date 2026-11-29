@@ -262,17 +262,16 @@ describe('the app routes', () => {
     expect(html).toContain('value="Night Clerk"')
     expect(html).toContain('<a href="#/dev/map">Map inspector</a>')
   })
-  it('#/missions: the placeholder, with the agent of this visit, or the saved one, or none', () => {
+  it('#/missions: mission selection, with the agent of this visit, or the saved one, or none (details in missions.test.tsx)', () => {
     const fromSession = app('#/missions', new FakeStore(), { profile: PROFILE, saved: true })
-    expect(fromSession).toContain('data-testid="missions-placeholder"')
-    expect(fromSession).toContain('Mission selection is not built yet.')
+    expect(fromSession).toContain('data-testid="mission-select"')
     expect(fromSession).toContain('<p class="registered__name">Night Clerk</p>')
     expect(fromSession).not.toContain('data-testid="unsaved-note"')
     expect(app('#/missions', new FakeStore(), { profile: PROFILE, saved: false })).toContain('data-testid="unsaved-note"')
     expect(app('#/missions', withProfile())).toContain('<p class="registered__name">Night Clerk</p>')
     const none = app('#/missions', new FakeStore())
     expect(none).toContain('data-testid="no-agent"')
-    expect(none).toContain('<a class="button button--quiet" href="#/register">Register an agent</a>')
+    expect(none).toContain('<a class="button button--primary" href="#/register">Register an agent</a>')
     expect(app('#/missions', null)).toContain('data-testid="no-agent"')
   })
   it('the developer routes are unchanged', () => {
