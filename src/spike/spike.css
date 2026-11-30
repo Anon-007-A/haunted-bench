@@ -1,0 +1,60 @@
+/* The sprite spike page (development only). Every size and gap is a whole number of pixels, so no tile ever sits on a
+   fractional pixel and the pixel check compares exact positions. */
+.spike {
+  padding: 24px;
+  max-width: 960px;
+  line-height: 24px; /* whole-pixel lines: text above a tile never pushes it onto a fractional pixel */
+}
+
+.spike__title {
+  margin: 0 0 8px;
+  font-size: var(--text-xl);
+  line-height: 40px;
+}
+
+.spike__note {
+  margin: 0 0 16px;
+  color: var(--hb-text-muted);
+  font-size: var(--text-sm);
+}
+
+.spike__section {
+  margin: 0 0 24px;
+}
+
+.spike__section h2 {
+  margin: 0 0 8px;
+  font-size: var(--text-md);
+  line-height: 24px;
+  color: var(--hb-accent);
+}
+
+/* Fixed tracks: a label column and one column per scale, 64px rows (the 4× tile), so every tile starts on a whole pixel. */
+.spike__scales {
+  display: grid;
+  grid-template-columns: 64px repeat(4, 96px);
+  grid-template-rows: 24px repeat(3, 64px);
+  gap: 8px 16px;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+}
+
+.spike__label {
+  line-height: 24px;
+}
+
+.spike__cell {
+  display: block;
+  width: max-content;
+}
+
+.spike__patch {
+  display: grid;
+  width: max-content;
+}
+
+.spike__row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

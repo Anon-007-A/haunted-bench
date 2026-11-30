@@ -1,0 +1,13 @@
+/*
+  Sprites (visual stage V3): pixel art drawn at whole-number scales, never smoothed.
+
+  A 16 × 16 sprite is drawn at 16, 32, 48 or 64 CSS pixels (SpriteTile sets the width and height). Each source pixel
+  then covers a whole number of CSS pixels, and nearest-neighbour scaling keeps every edge hard. `crisp-edges` is the
+  older name; `pixelated` comes second, so browsers that know it use it.
+*/
+.sprite {
+  display: block;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  user-select: none;
+}
