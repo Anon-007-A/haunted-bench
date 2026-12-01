@@ -1,0 +1,36 @@
+/*
+  The Hooded Archive Courier (visual stage V4). A box the size of one frame, with the sheets stacked inside it and
+  offset by whole pixels to the frame wanted (CourierSprite sets the sizes and offsets). Pixel-art scaling is the
+  .sprite rule in sprites.css.
+*/
+.courier {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.courier__layer {
+  position: absolute;
+  max-width: none;
+}
+
+/* While the courier loads, or if a sheet fails: the agent's existing mark (its colour and symbol), centred in the
+   courier's box so nothing around it moves when the figure arrives. */
+.courier--fallback {
+  display: inline-grid;
+  place-items: center;
+}
+
+.courier--fallback .agent-mark {
+  --agent-size: calc(var(--courier-width) * 0.625);
+}
+
+/* For an unknown appearance (the neutral courier): a plain dashed outline, as the run header shows. */
+.courier__placeholder {
+  display: block;
+  width: calc(var(--courier-width) * 0.625);
+  height: calc(var(--courier-width) * 0.625);
+  border: 1px dashed var(--hb-text-muted);
+}

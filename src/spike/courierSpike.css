@@ -1,0 +1,64 @@
+/* The courier spike page (development only). Every size, gap and line is a whole number of pixels, so each courier
+   starts on a whole pixel and the browser check can compare exact positions. */
+.courier-spike {
+  padding: 24px;
+  line-height: 24px;
+}
+
+.courier-spike__title {
+  margin: 0 0 8px;
+  font-size: var(--text-xl);
+  line-height: 40px;
+}
+
+.courier-spike__note {
+  margin: 0 0 16px;
+  color: var(--hb-text-muted);
+  font-size: var(--text-sm);
+}
+
+.courier-spike__section {
+  margin: 0 0 24px;
+}
+
+.courier-spike__section h2 {
+  margin: 0 0 8px;
+  font-size: var(--text-md);
+  line-height: 24px;
+  color: var(--hb-accent);
+}
+
+/* The review panels: the simulation's darkness, or its cold stone floor. */
+.courier-spike__panel {
+  display: grid;
+  gap: 8px 16px;
+  width: max-content;
+  padding: 16px;
+  align-items: end;
+}
+
+.courier-spike__panel--void {
+  background: var(--sim-void);
+}
+
+.courier-spike__panel--stone {
+  background: var(--sim-stone);
+}
+
+.courier-spike__panel > span {
+  display: block;
+}
+
+.courier-spike__label {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  line-height: 24px;
+  color: var(--sim-text-muted);
+}
+
+.courier-spike__row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  margin-top: 8px;
+}
