@@ -147,3 +147,57 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- The courier on the map (the client's agent as the Hooded Archive Courier) ----
+
+   One tile measurement for the grid and the courier. The board's own tile size (replay.css, shared with the developer
+   replay and the results) is fluid and often fractional. Inside the recording's map it is rounded down to a whole CSS
+   pixel, and that one rounded value is what both the grid's tracks and the courier's position are computed from, so the
+   courier lands exactly on the grid. Rounding down only ever makes the map smaller, never wider than its box.
+   (The rounded value gets its own name first: a custom property cannot be defined from itself.) Browsers without
+   round() keep the fractional size for both, still aligned. */
+.recording__map {
+  position: relative;
+  width: max-content;
+  --recording-tile: round(down, var(--tile-size), 1px);
+}
+
+@supports (width: round(down, 1.5px, 1px)) {
+  .recording__map > * {
+    --tile-size: var(--recording-tile);
+  }
+}
+
+/* Bottom-centred on the agent's tile; the hood rises into the tile above. Kept inside the map, so it is never clipped
+   by the board and never makes it scroll. (The grid has a 1px border: hence the 1px and 2px.) */
+.recording-courier {
+  --courier-centre: calc((var(--tile-size) - 32px) / 2);
+  position: absolute;
+  z-index: 1;
+  left: clamp(0px, calc(1px + var(--agent-x) * var(--tile-size) + var(--courier-centre)), calc(2px + var(--grid-columns) * var(--tile-size) - 32px));
+  top: max(0px, calc(1px + (var(--agent-y) + 1) * var(--tile-size) - 48px));
+  line-height: 0;
+  pointer-events: none;
+}
+
+@supports (width: round(down, 1.5px, 1px)) {
+  .recording-courier {
+    --courier-centre: round(down, calc((var(--tile-size) - 32px) / 2), 1px);
+  }
+}
+
+/* The courier stands in for the plain circle; on phones (tiles of 10–16px) a 32 × 48 figure would cover several tiles,
+   so there the circle stays and the courier is not shown. */
+.recording__map .tile__marker--agent {
+  visibility: hidden;
+}
+
+@media (max-width: 30rem) {
+  .recording-courier {
+    display: none;
+  }
+
+  .recording__map .tile__marker--agent {
+    visibility: visible;
+  }
+}

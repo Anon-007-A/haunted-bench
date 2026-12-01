@@ -1,4 +1,5 @@
 import type { Replay } from '../../engine'
+import type { AgentLook } from '../../storage/agentProfile'
 import type { KeyValueStore } from '../../storage/storage'
 import { AgentViewGrid } from '../AgentViewGrid'
 import { PlaybackControls } from '../PlaybackControls'
@@ -8,6 +9,7 @@ import { BRIEFING, MISSIONS, RESULTS, hashFor } from '../routing/route'
 import { useReplayPlayback } from '../useReplayPlayback'
 import { feedBefore, feedForTurn, outcomeAt, redactorSoFar } from './missionFeed'
 import type { FeedTurn } from './missionFeed'
+import { RecordingCourier } from './RecordingCourier'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
 import type { SessionAgent } from './registrationModel'
 import type { PlayRun, ShownTest } from './testRun'
@@ -47,7 +49,7 @@ export function MissionRecording({ test, store, session, play, onRestored, initi
 
       {shown ? <TestHeader test={shown} store={store} session={session} page="recording" /> : <NothingToShow restore={restore} page="recording" />}
 
-      {shown && replay && <RecordingPlayer key={`${shown.origin}-${shown.reference.fingerprint}`} replay={replay} initialTurn={initialTurn ?? 0} autoplay={autoplay} />}
+      {shown && replay && <RecordingPlayer key={`${shown.origin}-${shown.reference.fingerprint}`} replay={replay} look={shown.agent.look} initialTurn={initialTurn ?? 0} autoplay={autoplay} />}
       {shown && !replay && (
         <div className="notice notice--warning" role="alert" data-testid="no-recording">
           <p>This test can be assessed, but its recording cannot be played back:</p>
@@ -76,8 +78,11 @@ export function MissionRecording({ test, store, session, play, onRestored, initi
   )
 }
 
-/** Plays one recorded test: controls, the agent's view, the feed, and the sealed outcome. */
-export function RecordingPlayer({ replay, initialTurn = 0, autoplay = true }: { readonly replay: Replay; readonly initialTurn?: number; readonly autoplay?: boolean }) {
+/**
+ * Plays one recorded test: controls, the agent's view, the feed, and the sealed outcome. The agent is drawn as the
+ * Hooded Archive Courier in the client's saved appearance (`look`); unknown (null, a restored run) draws the neutral one.
+ */
+export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay = true }: { readonly replay: Replay; readonly look?: AgentLook | null; readonly initialTurn?: number; readonly autoplay?: boolean }) {
   const [playback, dispatch] = useReplayPlayback(replay.lastTurn, initialTurn, { autoplay })
   const { turn } = playback
   const view = buildAgentView(replay, turn)
@@ -100,7 +105,10 @@ export function RecordingPlayer({ replay, initialTurn = 0, autoplay = true }: { 
           <h2 className="briefing__heading">What the agent saw</h2>
           <p className="hint">At the start of turn {turn}. Only what the agent itself could see: tiles it saw earlier are dimmed, and places it never saw are dark.</p>
           <div className="replay__board">
-            <AgentViewGrid view={view} />
+            <div className="recording__map" data-testid="recording-map">
+              <AgentViewGrid view={view} />
+              <RecordingCourier position={view.position} columns={view.width} look={look} />
+            </div>
           </div>
           <dl className="facts recording__facts">
             <dt>Carrying</dt>

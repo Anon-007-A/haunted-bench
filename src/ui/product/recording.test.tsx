@@ -14,7 +14,8 @@ import { outcomeLabel, reasonLabel } from '../resultsModel'
 import { fixedHashLocation } from '../routing/hashLocation'
 import { RECORDING, hashFor, parseHash } from '../routing/route'
 import { playRun, prepareRun } from '../runs'
-import { RecordingPlayer } from './MissionRecording'
+import { MissionRecording, RecordingPlayer } from './MissionRecording'
+import { buildAgentView } from '../agentViewModel'
 import { REDACTOR_VERBS, feedForTurn, outcomeAt, redactorSoFar } from './missionFeed'
 import { startTest } from './testRun'
 import type { CompletedTest } from './testRun'
@@ -326,5 +327,59 @@ describe('routes and the journey', () => {
     expect(page('#/dev/replay', null)).toContain('Run and replay')
     expect(page('#/dev/results', null)).toContain('Run and score')
     expect(page('#/dev/map', null)).toContain('class="tile-grid"')
+  })
+})
+
+describe('the courier on the recording', () => {
+  const LOOK = { colour: 'brass', symbol: 'triangle' } as const
+  const at = (replay: Replay, turn: number) => decode(renderToStaticMarkup(<RecordingPlayer replay={replay} look={LOOK} initialTurn={turn} autoplay={false} />))
+  const courierAt = (html: string) => html.match(/data-testid="recording-courier" data-x="(\d+)" data-y="(\d+)"/)?.slice(1, 3).map(Number) ?? null
+  const markerAt = (html: string) => html.match(/data-x="(\d+)" data-y="(\d+)" data-kind="[a-zA-Z]+"[^>]*data-marker="agent"/)?.slice(1, 3).map(Number) ?? null
+  const replay = replayOf(success)
+
+  it('stands on the tile the agent observed itself on, at the first, middle and last recorded turns', () => {
+    for (const turn of [1, Math.floor(replay.lastTurn / 2), replay.lastTurn]) {
+      const html = at(replay, turn)
+      const observed = buildAgentView(replay, turn).position
+      expect(observed, `turn ${turn}`).not.toBeNull()
+      expect(courierAt(html), `turn ${turn}`).toEqual([observed?.x, observed?.y])
+      expect(markerAt(html), `turn ${turn}: the circle marker is on the same tile`).toEqual([observed?.x, observed?.y])
+    }
+  })
+
+  it('before the first observation (turn 0) there is no courier', () => {
+    expect(at(replay, 0)).not.toContain('data-testid="recording-courier"')
+  })
+
+  it('wears the client’s saved appearance in a test completed this visit', () => {
+    // The recording opens on turn 0, before the first observation; turn 5 has the agent on the map.
+    const html = decode(renderToStaticMarkup(<MissionRecording test={completed()} store={new FakeStore()} session={null} initialTurn={5} autoplay={false} />))
+    expect(html).toMatch(/data-testid="recording-courier"[\s\S]*?data-colour="verdigris" data-symbol="diamond"/)
+  })
+
+  it('a restored run shows the neutral courier, never the current agent’s appearance', () => {
+    const store = new FakeStore()
+    saveAgentProfile(store, PROFILE)
+    saveLastRun(store, { seed: 7, personality: 'bold', ghost: true, fingerprint: hashLog(playRun(7, 'bold', true)), agentName: 'Earlier Agent' })
+    const html = decode(renderToStaticMarkup(<MissionRecording test={null} store={store} session={null} initialTurn={5} autoplay={false} />))
+    expect(html).toContain('data-origin="restored"')
+    const courier = html.slice(html.indexOf('data-testid="recording-courier"'))
+    expect(html).toContain('data-testid="recording-courier"')
+    expect(courier.slice(0, courier.indexOf('</span></span>'))).not.toMatch(/data-colour=|data-symbol=/)
+  })
+
+  it('the developer map, the developer replay and the results gain no courier', () => {
+    const test = completed()
+    for (const [hash, store, shown] of [['#/dev/map', null, undefined], ['#/dev/replay', null, undefined], ['#/dev/results', null, undefined], ['#/results', new FakeStore(), test]] as const) {
+      const html = page(hash, store, shown)
+      expect(html, hash).not.toContain('recording-courier')
+      expect(html, hash).not.toMatch(/class="courier/)
+    }
+    expect(decode(renderToStaticMarkup(<ReplayPlayer replay={replay} />))).not.toMatch(/recording-courier|class="courier/)
+  })
+
+  it('with the courier, the recording still gives nothing away', () => {
+    const html = at(replay, replay.lastTurn)
+    for (const secret of secretsOf(success, replay)) expect(html, secret).not.toContain(secret)
   })
 })
