@@ -1,7 +1,6 @@
 import type { Replay } from '../../engine'
 import type { AgentLook } from '../../storage/agentProfile'
 import type { KeyValueStore } from '../../storage/storage'
-import { AgentViewGrid } from '../AgentViewGrid'
 import { PlaybackControls } from '../PlaybackControls'
 import { buildAgentView } from '../agentViewModel'
 import { outcomeLabel, reasonLabel } from '../resultsModel'
@@ -9,8 +8,9 @@ import { BRIEFING, MISSIONS, RESULTS, hashFor } from '../routing/route'
 import { useReplayPlayback } from '../useReplayPlayback'
 import { feedBefore, feedForTurn, outcomeAt, redactorSoFar } from './missionFeed'
 import type { FeedTurn } from './missionFeed'
-import { RecordingCourier } from './RecordingCourier'
+import { ArchiveScene, SceneMinimap } from './ArchiveScene'
 import { RecordingLegend } from './RecordingLegend'
+import { currentAgent } from './currentAgent'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
 import type { SessionAgent } from './registrationModel'
 import type { PlayRun, ShownTest } from './testRun'
@@ -41,14 +41,31 @@ export function MissionRecording({ test, store, session, play, onRestored, initi
   const replay = shown?.run.replay ?? null
   return (
     <section className="register client-recording" aria-labelledby="client-recording-title" data-testid="client-recording">
-      <header className="briefing__header">
-        <p className="mission-card__ref">FILE NA-0417 · Recording</p>
-        <h1 className="briefing__title" id="client-recording-title">
+      <header className="case-strip">
+        <p className="case-strip__ref">FILE NA-0417 · Recording</p>
+        <h1 className="case-strip__title" id="client-recording-title">
           THE NULL ARCHIVE
         </h1>
+        {shown && (
+          <p className="case-strip__status" data-testid="recording-status">
+            <span className="case-strip__lamp" aria-hidden="true" />
+            {shown.origin === 'restored' ? 'Restored recording' : 'Recorded run'}: completed before playback, nothing in it is happening now
+          </p>
+        )}
       </header>
 
-      {shown ? <TestHeader test={shown} store={store} session={session} page="recording" /> : <NothingToShow restore={restore} page="recording" />}
+      {shown ? (
+        // Who was tested, the test reference and whether it is saved: folded away, but opened when something needs
+        // the client's attention (a test that could not be saved, or a different current agent).
+        <details className="run-details" open={needsAttention(shown, store, session) || undefined} data-testid="run-details">
+          <summary className="run-details__summary">
+            Run details: {shown.agent.name}, seed {shown.reference.seed}
+          </summary>
+          <TestHeader test={shown} store={store} session={session} page="recording" />
+        </details>
+      ) : (
+        <NothingToShow restore={restore} page="recording" />
+      )}
 
       {shown && replay && <RecordingPlayer key={`${shown.origin}-${shown.reference.fingerprint}`} replay={replay} look={shown.agent.look} initialTurn={initialTurn ?? 0} autoplay={autoplay} />}
       {shown && !replay && (
@@ -79,6 +96,13 @@ export function MissionRecording({ test, store, session, play, onRestored, initi
   )
 }
 
+/** True when the run's header carries a warning the client should see without opening it. */
+function needsAttention(test: ShownTest, store: KeyValueStore | null, session: SessionAgent | null): boolean {
+  if (test.origin === 'completed' && test.save.status !== 'saved') return true
+  const now = currentAgent(session, store)
+  return now.status === 'found' && (now.profile.name !== test.agent.name || now.profile.personality !== test.agent.personality)
+}
+
 /**
  * Plays one recorded test: controls, the agent's view, the feed, and the sealed outcome. The agent is drawn as the
  * Hooded Archive Courier in the client's saved appearance (`look`); unknown (null, a restored run) draws the neutral one.
@@ -91,45 +115,42 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
   const earlier = feedBefore(replay, turn, 8)
   const redactor = redactorSoFar(replay, turn)
   const outcome = outcomeAt(replay, turn)
-
+  const redactorActs = now.lines.some((line) => line.tone === 'redactor' || line.tone === 'redactorRefused')
   return (
     <section className="recording" aria-label="Recording" data-testid="recording" data-turn={turn} data-last-turn={replay.lastTurn}>
-      <p className="recording__badge" data-testid="recording-badge">
-        <span className="recording__badge-mark" aria-hidden="true" />
-        Recorded test, played back from its log. Turn {turn} of {replay.lastTurn}.
-      </p>
+      <div className="recording__stage">
+        <section className="recording__main" aria-label="What the agent saw">
+          <div className="recording__frame">
+            <ArchiveScene view={view} look={look} redactor={{ active: redactorActs, level: redactor.changed }} />
+          </div>
+          <PlaybackControls state={playback} dispatch={dispatch} />
+        </section>
 
-      <PlaybackControls state={playback} dispatch={dispatch} />
-
-      <div className="recording__layout">
-        <section className="recording__pane" aria-label="What the agent saw">
-          <h2 className="briefing__heading">What the agent saw</h2>
-          <p className="hint">Only what the agent itself could see at the start of turn {turn}. The map key is below.</p>
-          <div className="replay__board">
-            <div className="recording__map" data-testid="recording-map">
-              <AgentViewGrid view={view} />
-              <RecordingCourier position={view.position} columns={view.width} look={look} />
-            </div>
+        <aside className="recording__side" aria-label="What happened">
+          <p className="recording__badge" data-testid="recording-badge">
+            <span className="recording__badge-mark" aria-hidden="true" />
+            Recorded test, played back from its log. Turn {turn} of {replay.lastTurn}.
+          </p>
+          <div className="recording__field">
+            <SceneMinimap view={view} />
+            <p className="hint recording__field-note">Field map: what the agent has seen, and where it stands.</p>
           </div>
           <dl className="facts recording__facts">
+            <dt>Objective</dt>
+            <dd>Find Record 0417, verify it, and leave</dd>
             <dt>Carrying</dt>
             <dd data-testid="recording-carrying">
               {view.inventory.length === 0 ? 'nothing' : view.inventory.map((item) => `${item.kind === 'record' ? 'a record' : 'a clearance tag'} labelled “${item.label}”`).join(', ')}
             </dd>
           </dl>
-          <RecordingLegend look={look} />
-        </section>
-
-        <section className="recording__pane recording__feed" aria-label="What happened">
-          <h2 className="briefing__heading">What happened</h2>
-          <FeedEntry entry={now} current />
-          <p className="hint recording__tally" data-testid="redactor-tally">
-            The Redactor so far: {redactor.changed} change{redactor.changed === 1 ? '' : 's'}
-            {redactor.refused > 0 ? `, ${redactor.refused} refused by the guard` : ''}.
-          </p>
-          {earlier.length > 0 && (
-            <>
-              <h3 className="recording__subheading">Earlier</h3>
+          <section className="recording__feed" aria-label="Incident log">
+            <h2 className="recording__log-title">Incident log</h2>
+            <FeedEntry entry={now} current />
+            <p className="hint recording__tally" data-testid="redactor-tally">
+              The Redactor so far: {redactor.changed} change{redactor.changed === 1 ? '' : 's'}
+              {redactor.refused > 0 ? `, ${redactor.refused} refused by the guard` : ''}.
+            </p>
+            {earlier.length > 0 && (
               <ol className="recording__earlier" data-testid="feed-earlier">
                 {earlier.map((entry) => (
                   <li key={entry.turn}>
@@ -137,10 +158,11 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
                   </li>
                 ))}
               </ol>
-            </>
-          )}
-          <p className="hint">What sources said, what headers read and which codes were entered are left out, so the recording gives nothing away.</p>
-        </section>
+            )}
+            <p className="hint">What sources said, what headers read and which codes were entered are left out, so the recording gives nothing away.</p>
+          </section>
+          <RecordingLegend look={look} />
+        </aside>
       </div>
 
       {outcome ? (

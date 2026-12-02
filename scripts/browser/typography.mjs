@@ -46,7 +46,7 @@ const contrastProbe = `(() => {
 
 const typeProbe = `(() => {
   // Text inside a file reference (its status, for example) inherits the reference's capitals: counted as the reference.
-  const all = [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().width > 0 && !el.parentElement.closest('.mission-card__ref'))
+  const all = [...document.querySelectorAll('body *')].filter((el) => el.getBoundingClientRect().width > 0 && !el.parentElement.closest('.mission-card__ref, .case-strip__ref'))
   const caps = [...new Set(all.filter((el) => getComputedStyle(el).textTransform === 'uppercase').map((el) => String(el.className || el.tagName)))]
   const spaced = [...new Set(all.filter((el) => { const cs = getComputedStyle(el); return el.childNodes.length && parseFloat(cs.letterSpacing) > parseFloat(cs.fontSize) * 0.1 }).map((el) => String(el.className || el.tagName)))]
   const family = (sel) => { const el = document.querySelector(sel); return el ? getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g, '').trim() : null }
@@ -121,7 +121,7 @@ await runChecks(async (check) => {
       else check(`${name} at ${width}px: no horizontal overflow, nothing spills`, m.scrollW === m.vw && m.offscreen.length === 0 && m.spilled.length === 0, m)
       if (width === 1440 || width === 320) {
         const t = await p.eval(typeProbe)
-        check(`${name} at ${width}px: capitals by CSS only on file references; wide letter-spacing only on the company name and file references`, t.caps.every((c) => c.includes('mission-card__ref')) && t.spaced.every((c) => /shell__brand|entrance__title|dev-map__title|mission-card__ref/.test(c)), t)
+        check(`${name} at ${width}px: capitals by CSS only on file references; wide letter-spacing only on the company name and file references`, t.caps.every((c) => /mission-card__ref|case-strip__ref/.test(c)) && t.spaced.every((c) => /shell__brand|entrance__title|dev-map__title|mission-card__ref|case-strip__ref/.test(c)), t)
         const c = await p.eval(contrastProbe)
         lowest.push(...c.lowest.map((r) => ({ page: name, width, ...r })))
         check(`${name} at ${width}px: all ${c.count} text elements reach 4.5:1 against their background`, c.under45.length === 0, c.under45.slice(0, 6))

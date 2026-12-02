@@ -50,7 +50,7 @@ function Swatch({ model, sight = 'visible' }: { readonly model: CellModel; reado
 
 export function RecordingLegend({ look }: { readonly look: AgentLook | null }) {
   return (
-    <details className="recording-legend" open data-testid="recording-legend">
+    <details className="recording-legend" data-testid="recording-legend">
       <summary className="recording-legend__title">Map key</summary>
       <ul className="recording-legend__list">
         <li className="recording-legend__entry recording-legend__entry--agent">

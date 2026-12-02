@@ -245,7 +245,10 @@ export async function runChecks(body) {
 /** Layout measures of the page: horizontal overflow, and elements that spill out of their box. */
 export const layoutProbe = `(() => {
   const vw = document.documentElement.clientWidth
-  const offscreen = [...document.querySelectorAll('body *')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > vw + 1 || r.left < -1) }).map((el) => el.className || el.tagName).slice(0, 5)
+  // Inside a box that scrolls sideways (the recording's scene frame on a 320px phone), content past the edge is reached
+  // by scrolling that box; it is not page overflow (scrollW, below, still catches any page overflow).
+  const inScroller = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowX)) return true; return false }
+  const offscreen = [...document.querySelectorAll('body *')].filter((el) => !inScroller(el)).filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > vw + 1 || r.left < -1) }).map((el) => el.className || el.tagName).slice(0, 5)
   const spilled = [...document.querySelectorAll('main *')].filter((el) => { const p = el.parentElement; if (!p || getComputedStyle(p).overflow !== 'visible') return false; const r = el.getBoundingClientRect(), q = p.getBoundingClientRect(); return r.width > 0 && q.width > 0 && r.right > q.right + 1 }).map((el) => el.className || el.tagName).slice(0, 5)
   return { vw, scrollW: document.documentElement.scrollWidth, offscreen, spilled }
 })()`

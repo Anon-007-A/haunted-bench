@@ -33,20 +33,6 @@
   border: 1px solid var(--hb-signal);
 }
 
-.recording__layout {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-.recording__pane {
-  min-width: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--hb-border);
-  background: var(--hb-surface);
-}
-
 .recording__facts {
   margin-top: 0.4rem;
 }
@@ -142,70 +128,176 @@
   color: var(--hb-signal);
 }
 
-@media (max-width: 1100px) {
-  .recording__layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
+/* ---- The game viewport (visual reboot): the archive scene in a framed bezel with the playback rail under it, and the
+   field side panel (status, objective, incident log, map key) beside it. At 1440 × 900 the scene (960 × 672) takes
+   about 70% of the content width and everything that matters is in view on opening. ---- */
+.shell__main:has(> .client-recording) {
+  padding-top: 0.6rem;
 }
 
-/* ---- The courier on the map (the client's agent as the Hooded Archive Courier) ----
+.shell:has(.client-recording) > .shell__header {
+  padding-block: 0.5rem;
+}
 
-   One tile measurement for the grid and the courier. The board's own tile size (replay.css, shared with the developer
-   replay and the results) is fluid and often fractional. Inside the recording's map it is rounded down to a whole CSS
-   pixel, and that one rounded value is what both the grid's tracks and the courier's position are computed from, so the
-   courier lands exactly on the grid. Rounding down only ever makes the map smaller, never wider than its box.
-   (The rounded value gets its own name first: a custom property cannot be defined from itself.) Browsers without
-   round() keep the fractional size for both, still aligned. */
-.recording__map {
+.case-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.4rem;
+}
+
+.case-strip__ref {
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-ref);
+  text-transform: uppercase;
+  color: var(--hb-accent);
+}
+
+.case-strip__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-caps);
+}
+
+.case-strip__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0 auto;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-signal);
+}
+
+/* A still red "tape" lamp: the recording light. */
+.case-strip__lamp {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--hq-stamp-red);
+  box-shadow: 0 0 0 2px rgb(142 42 34 / 0.25);
+}
+
+.run-details {
+  margin: 0 0 0.5rem;
+  border: 1px solid var(--hb-border);
+  background-color: var(--hb-surface);
+}
+
+.run-details__summary {
+  padding: 0.3rem 0.75rem;
+  cursor: pointer;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-text-muted);
+}
+
+.run-details__summary:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+
+.run-details .run-origin {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+/* Grid items default to min-width: auto, which lets the side panel's text or a phone-width scene widen the whole
+   page; at 0 they take the space they are given, and the frame scrolls instead. */
+.recording > * {
+  min-width: 0;
+}
+
+.recording__stage {
+  display: grid;
+  grid-template-columns: max-content minmax(16rem, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.recording__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  align-content: start;
+  min-width: 0;
+}
+
+/* The scene's frame sets the column's width; the playback rail under it takes that width and does not widen it. */
+.recording__main > :not(.recording__frame) {
+  contain: inline-size;
+}
+
+/* The bezel: near-black, a tarnished brass edge, brass corners, a deep inner shadow. */
+.recording__frame {
   position: relative;
+  max-width: 100%;
   width: max-content;
-  --recording-tile: round(down, var(--tile-size), 1px);
+  overflow-x: auto;
+  padding: 10px;
+  border: 1px solid var(--hq-brass-dark);
+  background: #0a0908;
+  box-shadow:
+    inset 0 0 0 1px #000,
+    0 18px 40px -20px rgb(0 0 0 / 0.9);
 }
 
-@supports (width: round(down, 1.5px, 1px)) {
-  .recording__map > * {
-    --tile-size: var(--recording-tile);
-  }
-}
-
-/* Bottom-centred on the agent's tile; the hood rises into the tile above. Kept inside the map, so it is never clipped
-   by the board and never makes it scroll. (The grid has a 1px border: hence the 1px and 2px.) */
-.recording-courier {
-  --courier-centre: calc((var(--tile-size) - 32px) / 2);
+.recording__frame::before,
+.recording__frame::after {
+  content: '';
   position: absolute;
-  z-index: 1;
-  left: clamp(0px, calc(1px + var(--agent-x) * var(--tile-size) + var(--courier-centre)), calc(2px + var(--grid-columns) * var(--tile-size) - 32px));
-  top: max(0px, calc(1px + (var(--agent-y) + 1) * var(--tile-size) - 48px));
-  line-height: 0;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--hq-brass);
   pointer-events: none;
 }
 
-@supports (width: round(down, 1.5px, 1px)) {
-  .recording-courier {
-    --courier-centre: round(down, calc((var(--tile-size) - 32px) / 2), 1px);
-  }
+.recording__frame::before {
+  top: 3px;
+  left: 3px;
+  border-right: 0;
+  border-bottom: 0;
 }
 
-/* The courier stands in for the plain circle; on phones (tiles of 10–16px) a 32 × 48 figure would cover several tiles,
-   so there the circle stays and the courier is not shown. */
-.recording__map .tile__marker--agent {
-  visibility: hidden;
+.recording__frame::after {
+  right: 3px;
+  bottom: 3px;
+  border-left: 0;
+  border-top: 0;
 }
 
-@media (max-width: 30rem) {
-  .recording-courier {
-    display: none;
-  }
+/* The side panel takes the scene's height and no more: its log scrolls inside it. */
+.recording__side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: 0;
+  min-height: 100%;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--hb-border);
+  background-color: var(--hb-surface);
+}
 
-  .recording__map .tile__marker--agent {
-    visibility: visible;
-  }
+.recording__feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.recording__log-title {
+  margin: 0 0 0.4rem;
+  font-size: var(--text-md);
+  color: var(--hb-accent);
 }
 
 /* ---- The map key ---- */
 
 .recording-legend {
-  margin-top: 0.75rem;
+  margin-top: 0;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--hb-border);
   background-color: var(--hb-bg);
@@ -278,82 +370,43 @@
   }
 }
 
-/* ---- A compact first screen: the map and the courier in view without scrolling (a 1440 × 900 screen) ----
-   Only spacing and arrangement change; every line of the header stays, the disclosure first. */
-.shell__main:has(> .client-recording) {
-  padding-top: 0.75rem;
-}
 
-.shell:has(.client-recording) > .shell__header {
-  padding-block: 0.6rem;
-}
-
-.client-recording > .briefing__header {
-  margin-bottom: 0.5rem;
-  padding-bottom: 0.4rem;
-}
-
-.client-recording .run-origin {
-  margin-bottom: 0.5rem;
-}
-
-.client-recording .run-origin__line {
-  margin-bottom: 0.5rem;
-}
-
-.client-recording .recording {
-  gap: 0.5rem;
-}
-
-.client-recording .recording__pane {
-  padding-top: 0.5rem;
-}
-
-.client-recording .recording__badge {
-  padding: 0.3rem 0.75rem;
-}
-
-.client-recording .recording__pane > .briefing__heading {
-  margin-bottom: 0.3rem;
-}
-
-.client-recording .recording__pane > .hint {
-  margin: 0 0 0.5rem;
-}
-
-/* Wide screens: the agent on the left; the test reference and whether it is saved on the right, beside it. */
-@media (min-width: 64rem) {
-  .client-recording .run-origin {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0.4rem 1rem;
-    align-items: start;
+/* Below 60rem the side panel goes under the scene, at its natural height. */
+@media (max-width: 60rem) {
+  .recording__stage {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .client-recording .run-origin > * {
-    grid-column: 2;
-    margin: 0;
+  .recording__side {
+    height: auto;
+    min-height: 0;
   }
 
-  .client-recording .run-origin > .run-origin__line {
-    grid-column: 1 / -1;
+  .recording__feed {
+    overflow-y: visible;
   }
+}
 
-  .client-recording .run-origin > .registered {
-    grid-column: 1;
-    grid-row: 2 / span 3;
-    padding: 0.45rem 0.8rem;
-  }
+/* The field map beside a short note. */
+.recording__field {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
 
-  .client-recording .run-origin .notice {
-    padding: 0.35rem 0.7rem;
-  }
+.recording__field-note {
+  margin: 0;
+}
 
-  /* The agent's name, label and personality on one line. */
-  .client-recording .registered > div {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 0.75rem;
-  }
+/* A Redactor line in the incident log: stamped in rust (decoration only; the line's own words are unchanged). */
+.feed-line--redactor::before {
+  content: 'Redacted';
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--hq-stamp-red);
+  color: #d08f7d;
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-ref);
+  text-transform: uppercase;
 }

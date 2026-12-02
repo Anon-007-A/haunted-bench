@@ -66,16 +66,20 @@ await runChecks(async (check) => {
     await p.sleep(250)
     const key = await p.eval(`(() => {
       const legend = document.querySelector('[data-testid=recording-legend]')
+      const closedAtFirst = !legend.open
+      legend.querySelector('summary').click()
       const entries = [...legend.querySelectorAll('.recording-legend__entry')]
       const sizes = entries.map((e) => parseFloat(getComputedStyle(e).fontSize))
       const courier = getComputedStyle(legend.querySelector('.recording-legend__courier')).display
       const circle = getComputedStyle(legend.querySelector('.recording-legend__circle')).display
-      return { open: legend.open, entries: entries.length, smallestFont: Math.min(...sizes), courier, circle, swatches: legend.querySelectorAll('.recording-legend__swatch').length }
+      return { closedAtFirst, open: legend.open, entries: entries.length, smallestFont: Math.min(...sizes), courier, circle, swatches: legend.querySelectorAll('.recording-legend__swatch').length }
     })()`)
     const phone = width <= 480
-    check(`${width}px: the map key is open with all 16 entries, text at least 15px, and the agent shown as it is on the map (${phone ? 'the circle' : 'the courier'})`, key.open && key.entries === 16 && key.smallestFont >= 15 && (phone ? key.circle !== 'none' && key.courier === 'none' : key.courier !== 'none' && key.circle === 'none'), key)
+    check(`${width}px: the map key starts closed, opens with all 16 entries, text at least 15px, and the agent shown as it is on the map (${phone ? 'the circle' : 'the courier'})`, key.closedAtFirst && key.open && key.entries === 16 && key.smallestFont >= 15 && (phone ? key.circle !== 'none' && key.courier === 'none' : key.courier !== 'none' && key.circle === 'none'), key)
     const layout = await p.eval(layoutProbe)
     check(`#/recording at ${width}px with the map key: no horizontal overflow, nothing spills`, layout.scrollW === layout.vw && layout.offscreen.length === 0 && layout.spilled.length === 0, layout)
+    // Closed again, so the next width checks the key opening from closed too.
+    await p.eval(`document.querySelector('[data-testid=recording-legend]').open = false`)
   }
 
   // ---- The client results ----

@@ -1,0 +1,172 @@
+/*
+  The Null Archive scene (visual reboot): the recording's map drawn with the 16 × 16 archive atlas at a whole-number
+  scale. One tile size (--scene-tile) drives the grid, every atlas offset and the courier's position, so all of them
+  land on whole CSS pixels and nothing is resampled.
+    desktop  48px tiles (3×): the scene is exactly 960 × 672; the courier at 1× (32 × 48) stands inside its own tile
+             (at 2× its hood covered the square above, where the terminal, catalogue and ledger are read from)
+    tablet   32px tiles (2×): 640 × 448, the courier at 1× (below 84rem, so the side panel still fits beside it)
+    phone    16px tiles (1×): 320 × 224, the plain circle marks the agent (a 32 × 48 courier would cover several tiles)
+*/
+.scene {
+  --scene-tile: 48px;
+  --courier-w: 32px;
+  --courier-h: 48px;
+  position: relative;
+  width: calc(var(--scene-cols) * var(--scene-tile));
+  height: calc(var(--scene-rows) * var(--scene-tile));
+  overflow: hidden;
+  background: #050505;
+  line-height: 0;
+}
+
+.scene__grid {
+  display: grid;
+  grid-template-columns: repeat(var(--scene-cols), var(--scene-tile));
+  grid-template-rows: repeat(var(--scene-rows), var(--scene-tile));
+}
+
+.scene__tile,
+.scene__layer {
+  background-image: var(--atlas-url);
+  background-repeat: no-repeat;
+  background-size: calc(8 * var(--scene-tile)) calc(3 * var(--scene-tile));
+  background-position: calc(var(--atlas-x) * -1 * var(--scene-tile)) calc(var(--atlas-y) * -1 * var(--scene-tile));
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+.scene__tile {
+  position: relative;
+  width: var(--scene-tile);
+  height: var(--scene-tile);
+}
+
+.scene__layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* What the agent saw before but not now: terrain only, drained of colour. */
+.scene__tile--remembered {
+  filter: grayscale(0.7) brightness(0.55);
+}
+
+/* The lantern, in pixel-art steps rather than a smooth glow: warm and bright beside the courier, cooling and dimming
+   with distance. (Distance from the observed position only.) */
+.scene__tile--near {
+  filter: brightness(1.45) sepia(0.35) saturate(1.2);
+}
+
+.scene__tile--mid {
+  filter: brightness(1.05) sepia(0.15);
+}
+
+.scene__tile--far {
+  filter: brightness(0.72);
+}
+
+/* The Redactor's mood: the scene's edges darken to rust, faintly at first and more with every change so far; on a
+   turn when it acts, more strongly. Static: nothing moves, and nothing marks a tile. */
+.scene__mood {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 calc(24px + 96px * var(--redactor-level, 0)) rgb(142 52 45 / calc(0.1 + 0.25 * var(--redactor-level, 0))),
+    inset 0 0 64px rgb(0 0 0 / 0.55);
+}
+
+.scene--redactor .scene__mood {
+  box-shadow:
+    inset 0 0 160px rgb(142 52 45 / 0.55),
+    inset 0 0 0 3px rgb(142 52 45 / 0.6),
+    inset 0 0 64px rgb(0 0 0 / 0.55);
+}
+
+/* ---- The field map ---- */
+.minimap {
+  display: grid;
+  grid-template-columns: repeat(var(--scene-cols), 6px);
+  grid-template-rows: repeat(var(--scene-rows), 6px);
+  width: max-content;
+  padding: 4px;
+  border: 1px solid var(--hq-brass-dark);
+  background: #050505;
+}
+
+.minimap__cell--unseen {
+  background: #050505;
+}
+
+.minimap__cell--remembered {
+  background: #2d2f2b;
+}
+
+.minimap__cell--visible {
+  background: #6f7a63;
+}
+
+.minimap__cell--remembered.minimap__cell--solid {
+  background: #131412;
+}
+
+.minimap__cell--visible.minimap__cell--solid {
+  background: #2c2a24;
+}
+
+.minimap__cell--agent {
+  background: var(--sim-lamp);
+}
+
+/* The fallback (atlas not ready): the existing CSS tiles, at the scene's tile size. */
+.scene--fallback .tile-grid {
+  --tile-size: var(--scene-tile);
+  border: 0;
+}
+
+.scene .tile__marker--agent,
+.scene__agent-dot {
+  visibility: hidden;
+}
+
+.scene__agent-dot {
+  position: absolute;
+  inset: 25%;
+  border-radius: 50%;
+  background: var(--hb-paper);
+  box-shadow: 0 0 0 1px #050505;
+}
+
+/* The courier, bottom-centred on the observed tile; its hood rises into the tile above. Kept inside the scene. */
+.scene__courier {
+  position: absolute;
+  z-index: 2;
+  left: clamp(0px, calc(var(--agent-x) * var(--scene-tile) + (var(--scene-tile) - var(--courier-w)) / 2), calc(var(--scene-cols) * var(--scene-tile) - var(--courier-w)));
+  top: max(0px, calc((var(--agent-y) + 1) * var(--scene-tile) - var(--courier-h)));
+  pointer-events: none;
+}
+
+@media (max-width: 84rem) {
+  .scene {
+    --scene-tile: 32px;
+    --courier-w: 32px;
+    --courier-h: 48px;
+  }
+
+}
+
+@media (max-width: 30rem) {
+  .scene {
+    --scene-tile: 16px;
+  }
+
+  .scene__courier {
+    display: none;
+  }
+
+  .scene .tile__marker--agent,
+  .scene__agent-dot {
+    visibility: visible;
+  }
+}
