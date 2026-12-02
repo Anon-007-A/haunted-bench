@@ -1,21 +1,31 @@
 /*
   The Null Archive scene (visual reboot): the recording's map drawn with the 16 × 16 archive atlas at a whole-number
-  scale. One tile size (--scene-tile) drives the grid, every atlas offset and the courier's position, so all of them
-  land on whole CSS pixels and nothing is resampled.
+  scale. One tile size (--scene-tile) drives the grid, every atlas offset, the shading steps (--px, one source pixel),
+  the lights and the courier's position, so all of them land on whole CSS pixels and nothing is resampled.
     desktop  48px tiles (3×): the scene is exactly 960 × 672; the courier at 1× (32 × 48) stands inside its own tile
-             (at 2× its hood covered the square above, where the terminal, catalogue and ledger are read from)
+             (at 2× its hood covered the square above, where the terminal, catalogue and ledger are read from), made
+             easy to find by its lantern, a dark outline and a ground shadow instead
     tablet   32px tiles (2×): 640 × 448, the courier at 1× (below 84rem, so the side panel still fits beside it)
-    phone    16px tiles (1×): 320 × 224, the plain circle marks the agent (a 32 × 48 courier would cover several tiles)
+    phone    16px tiles (1×): 320 × 224, a plain dot marks the agent (a 32 × 48 courier would cover several tiles)
+
+  Layers, bottom to top: tiles (base, contact shadows, wear, pipes, props, items) · practical lights (screen) · the
+  lantern (overlay: warms what is lit, leaves the dark dark) · the falloff into darkness · the Redactor's mood · the
+  courier. Nothing here moves, except one short interference flicker on a Redactor turn, and only when the client has
+  not asked for reduced motion.
 */
 .scene {
   --scene-tile: 48px;
+  --px: calc(var(--scene-tile) / 16);
   --courier-w: 32px;
   --courier-h: 48px;
+  --lantern-x: calc((var(--agent-x, 0) + 0.5) * var(--scene-tile));
+  --lantern-y: calc((var(--agent-y, 0) + 0.45) * var(--scene-tile));
   position: relative;
   width: calc(var(--scene-cols) * var(--scene-tile));
   height: calc(var(--scene-rows) * var(--scene-tile));
   overflow: hidden;
-  background: #050505;
+  isolation: isolate;
+  background: #040506;
   line-height: 0;
 }
 
@@ -29,7 +39,7 @@
 .scene__layer {
   background-image: var(--atlas-url);
   background-repeat: no-repeat;
-  background-size: calc(8 * var(--scene-tile)) calc(3 * var(--scene-tile));
+  background-size: calc(8 * var(--scene-tile)) calc(6 * var(--scene-tile));
   background-position: calc(var(--atlas-x) * -1 * var(--scene-tile)) calc(var(--atlas-y) * -1 * var(--scene-tile));
   image-rendering: crisp-edges;
   image-rendering: pixelated;
@@ -46,77 +56,219 @@
   inset: 0;
 }
 
-/* What the agent saw before but not now: terrain only, drained of colour. */
-.scene__tile--remembered {
-  filter: grayscale(0.7) brightness(0.55);
+/* Contact shadows on walked-on ground, in whole source-pixel steps: under a wall, a bulkhead, shelving or a desk to
+   the north, and beside a wall to the west or east. */
+.scene__tile[data-shade]::before,
+.scene__tile[data-shade]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
-/* The lantern, in pixel-art steps rather than a smooth glow: warm and bright beside the courier, cooling and dimming
-   with distance. (Distance from the observed position only.) */
+.scene__tile[data-shade~='n']::before {
+  background: linear-gradient(
+    to bottom,
+    rgb(2 3 4 / 0.62) 0 calc(2 * var(--px)),
+    rgb(2 3 4 / 0.38) 0 calc(5 * var(--px)),
+    rgb(2 3 4 / 0.16) 0 calc(8 * var(--px)),
+    transparent 0
+  );
+}
+
+.scene__tile[data-shade]::after {
+  --sw: 0;
+  --se: 0;
+  background: linear-gradient(
+    to right,
+    rgb(2 3 4 / var(--sw)) 0 calc(2 * var(--px)),
+    rgb(2 3 4 / calc(var(--sw) * 0.45)) 0 calc(4 * var(--px)),
+    transparent 0 calc(100% - 2 * var(--px)),
+    rgb(2 3 4 / var(--se)) 0
+  );
+}
+
+.scene__tile[data-shade~='w']::after {
+  --sw: 0.5;
+}
+
+.scene__tile[data-shade~='e']::after {
+  --se: 0.35;
+}
+
+/* What the agent saw before but not now: terrain only, cold and drained, like a memory of the place. */
+.scene__tile--remembered {
+  filter: grayscale(0.45) sepia(0.2) hue-rotate(170deg) brightness(0.8);
+}
+
+/* In sight: stepped by distance from the observed position (the lantern pool above smooths the steps). */
 .scene__tile--near {
-  filter: brightness(1.45) sepia(0.35) saturate(1.2);
+  filter: brightness(1.18) saturate(1.05);
 }
 
 .scene__tile--mid {
-  filter: brightness(1.05) sepia(0.15);
+  filter: brightness(1.05);
 }
 
 .scene__tile--far {
-  filter: brightness(0.72);
+  filter: brightness(0.82) saturate(0.85);
+}
+
+/* ---- Light ---- */
+.scene__lights {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.scene__glow {
+  --r: calc(2.2 * var(--scene-tile));
+  position: absolute;
+  left: calc((var(--lx) + 0.5) * var(--scene-tile) - var(--r));
+  top: calc((var(--ly) + 0.4) * var(--scene-tile) - var(--r));
+  width: calc(2 * var(--r));
+  height: calc(2 * var(--r));
+  border-radius: 50%;
+}
+
+.scene__glow--green {
+  background: radial-gradient(closest-side, rgb(110 200 140 / 0.34), rgb(80 160 110 / 0.12) 55%, transparent);
+}
+
+.scene__glow--amber {
+  --r: calc(2.6 * var(--scene-tile));
+  background: radial-gradient(closest-side, rgb(240 170 80 / 0.4), rgb(220 140 60 / 0.14) 55%, transparent);
+}
+
+.scene__glow--tube {
+  --r: calc(2.4 * var(--scene-tile));
+  background: radial-gradient(closest-side, rgb(170 220 190 / 0.26), rgb(120 170 150 / 0.08) 60%, transparent);
+}
+
+.scene__glow--red {
+  background: radial-gradient(closest-side, rgb(200 60 45 / 0.42), rgb(160 40 30 / 0.14) 55%, transparent);
+}
+
+/* The courier's lantern: overlay blending warms and lifts the lit stone and steel while near-black stays black, so the
+   light never paints the unseen dark. A small halo sits behind the courier itself. */
+.scene__lantern {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  background: radial-gradient(
+    circle at var(--lantern-x) var(--lantern-y),
+    rgb(255 196 120 / 0.55),
+    rgb(255 176 96 / 0.3) calc(1.6 * var(--scene-tile)),
+    rgb(255 160 80 / 0.1) calc(3.6 * var(--scene-tile)),
+    transparent calc(5.5 * var(--scene-tile))
+  );
+}
+
+.scene__lantern::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle at var(--lantern-x) var(--lantern-y), rgb(255 190 110 / 0.2), transparent calc(1.3 * var(--scene-tile)));
+}
+
+/* The dark beyond the lantern: a falloff from the observed position, so the scene has a centre and an edge. */
+.scene__dark {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: rgb(3 4 6 / 0.3);
+}
+
+.scene__lantern ~ .scene__dark {
+  background: radial-gradient(
+    circle at var(--lantern-x) var(--lantern-y),
+    transparent calc(2.5 * var(--scene-tile)),
+    rgb(3 4 6 / 0.28) calc(5.5 * var(--scene-tile)),
+    rgb(3 4 6 / 0.55) calc(10 * var(--scene-tile))
+  );
 }
 
 /* The Redactor's mood: the scene's edges darken to rust, faintly at first and more with every change so far; on a
-   turn when it acts, more strongly. Static: nothing moves, and nothing marks a tile. */
+   turn when it acts, strongly, with a faint red cast. Nothing marks a tile. */
 .scene__mood {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   box-shadow:
-    inset 0 0 calc(24px + 96px * var(--redactor-level, 0)) rgb(142 52 45 / calc(0.1 + 0.25 * var(--redactor-level, 0))),
-    inset 0 0 64px rgb(0 0 0 / 0.55);
+    inset 0 0 calc(24px + 96px * var(--redactor-level, 0)) rgb(142 52 45 / calc(0.08 + 0.25 * var(--redactor-level, 0))),
+    inset 0 0 72px rgb(0 0 0 / 0.6);
 }
 
 .scene--redactor .scene__mood {
   box-shadow:
-    inset 0 0 160px rgb(142 52 45 / 0.55),
-    inset 0 0 0 3px rgb(142 52 45 / 0.6),
-    inset 0 0 64px rgb(0 0 0 / 0.55);
+    inset 0 0 90px rgb(150 44 34 / 0.4),
+    inset 0 0 0 2px rgb(150 44 34 / 0.5),
+    inset 0 0 72px rgb(0 0 0 / 0.6);
+}
+
+/* Interference on a Redactor turn: still red scan bands, and (motion allowed) one short flicker. */
+.scene__interference {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgb(170 50 40 / 0.045) 0 var(--px), transparent 0 calc(4 * var(--px)));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene__interference {
+    animation: scene-interference 0.7s steps(7, end) 1 both;
+  }
+}
+
+@keyframes scene-interference {
+  0% { opacity: 1; transform: translateX(calc(2 * var(--px))); }
+  30% { opacity: 0.4; transform: translateX(calc(-1 * var(--px))); }
+  60% { opacity: 0.9; transform: translateX(var(--px)); }
+  100% { opacity: 0.6; transform: none; }
 }
 
 /* ---- The field map ---- */
 .minimap {
   display: grid;
-  grid-template-columns: repeat(var(--scene-cols), 6px);
-  grid-template-rows: repeat(var(--scene-rows), 6px);
+  grid-template-columns: repeat(var(--scene-cols), 7px);
+  grid-template-rows: repeat(var(--scene-rows), 7px);
   width: max-content;
-  padding: 4px;
-  border: 1px solid var(--hq-brass-dark);
-  background: #050505;
-}
-
-.minimap__cell--unseen {
-  background: #050505;
+  padding: 5px;
+  border: 1px solid #2c3530;
+  background:
+    linear-gradient(rgb(120 170 140 / 0.05) 1px, transparent 1px) 5px 5px / 7px 7px,
+    linear-gradient(90deg, rgb(120 170 140 / 0.05) 1px, transparent 1px) 5px 5px / 7px 7px,
+    #060807;
+  box-shadow: inset 0 0 12px rgb(0 0 0 / 0.8);
 }
 
 .minimap__cell--remembered {
-  background: #2d2f2b;
+  background: #26302b;
 }
 
 .minimap__cell--visible {
-  background: #6f7a63;
+  background: #5f8b6d;
 }
 
 .minimap__cell--remembered.minimap__cell--solid {
-  background: #131412;
+  background: #111613;
 }
 
 .minimap__cell--visible.minimap__cell--solid {
-  background: #2c2a24;
+  background: #24322a;
 }
 
 .minimap__cell--agent {
   background: var(--sim-lamp);
+  box-shadow: 0 0 6px 1px rgb(217 154 69 / 0.8);
 }
 
 /* The fallback (atlas not ready): the existing CSS tiles, at the scene's tile size. */
@@ -132,28 +284,39 @@
 
 .scene__agent-dot {
   position: absolute;
+  z-index: 1;
   inset: 25%;
   border-radius: 50%;
   background: var(--hb-paper);
   box-shadow: 0 0 0 1px #050505;
 }
 
-/* The courier, bottom-centred on the observed tile; its hood rises into the tile above. Kept inside the scene. */
+/* The courier, bottom-centred on the observed tile, above every light and shadow so it is drawn exactly as its
+   sheets are. A one-pixel dark outline and a ground shadow part it from the floor. */
 .scene__courier {
   position: absolute;
   z-index: 2;
   left: clamp(0px, calc(var(--agent-x) * var(--scene-tile) + (var(--scene-tile) - var(--courier-w)) / 2), calc(var(--scene-cols) * var(--scene-tile) - var(--courier-w)));
   top: max(0px, calc((var(--agent-y) + 1) * var(--scene-tile) - var(--courier-h)));
   pointer-events: none;
+  filter: drop-shadow(1px 0 0 #030304) drop-shadow(-1px 0 0 #030304) drop-shadow(0 1px 0 #030304) drop-shadow(0 -1px 0 #030304);
+}
+
+.scene__courier::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: -2px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
 }
 
 @media (max-width: 84rem) {
   .scene {
     --scene-tile: 32px;
-    --courier-w: 32px;
-    --courier-h: 48px;
   }
-
 }
 
 @media (max-width: 30rem) {

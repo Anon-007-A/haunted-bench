@@ -128,11 +128,12 @@
   color: var(--hb-signal);
 }
 
-/* ---- The game viewport (visual reboot): the archive scene in a framed bezel with the playback rail under it, and the
-   field side panel (status, objective, incident log, map key) beside it. At 1440 × 900 the scene (960 × 672) takes
-   about 70% of the content width and everything that matters is in view on opening. ---- */
+/* ---- The game screen (visual reboot): one console, the archive scene behind dark glass in a gunmetal bezel with
+   the playback deck built into its foot, and beside it a slim field terminal (status, objective, field map, incident
+   log, map key) on a single surface, so the world stays the largest and brightest thing on the page. At 1440 × 900
+   the scene (960 × 672), the deck and the terminal are all in view on opening. ---- */
 .shell__main:has(> .client-recording) {
-  padding-top: 0.6rem;
+  padding-top: 0.5rem;
 }
 
 .shell:has(.client-recording) > .shell__header {
@@ -144,7 +145,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 1rem;
-  margin: 0 0 0.4rem;
+  margin: 0 0 0.35rem;
 }
 
 .case-strip__ref {
@@ -172,23 +173,23 @@
   color: var(--hb-signal);
 }
 
-/* A still red "tape" lamp: the recording light. */
+/* A still red "tape" lamp. */
 .case-strip__lamp {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
   background: var(--hq-stamp-red);
-  box-shadow: 0 0 0 2px rgb(142 42 34 / 0.25);
+  box-shadow: 0 0 0 2px rgb(142 42 34 / 0.25), 0 0 8px rgb(200 60 45 / 0.6);
 }
 
 .run-details {
   margin: 0 0 0.5rem;
-  border: 1px solid var(--hb-border);
-  background-color: var(--hb-surface);
+  border: 1px solid #262119;
+  background-color: rgb(16 14 11 / 0.8);
 }
 
 .run-details__summary {
-  padding: 0.3rem 0.75rem;
+  padding: 0.2rem 0.75rem;
   cursor: pointer;
   font-family: var(--font-data);
   font-size: var(--text-xs);
@@ -214,84 +215,271 @@
 .recording__stage {
   display: grid;
   grid-template-columns: max-content minmax(16rem, 1fr);
-  gap: 1rem;
+  gap: 0.9rem;
   align-items: stretch;
 }
 
+/* The console: a gunmetal bezel with four still rivets, warmed at the top edge. */
 .recording__main {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
+  gap: 8px;
   align-content: start;
   min-width: 0;
+  padding: 10px;
+  border: 1px solid #3b3226;
+  border-bottom-color: #1a1611;
+  border-radius: 3px;
+  background:
+    radial-gradient(circle, #6b5a3e 0 1.5px, transparent 2px) 4px 4px / 8px 8px no-repeat,
+    radial-gradient(circle, #6b5a3e 0 1.5px, transparent 2px) calc(100% - 4px) 4px / 8px 8px no-repeat,
+    radial-gradient(circle, #4a3f2c 0 1.5px, transparent 2px) 4px calc(100% - 4px) / 8px 8px no-repeat,
+    radial-gradient(circle, #4a3f2c 0 1.5px, transparent 2px) calc(100% - 4px) calc(100% - 4px) / 8px 8px no-repeat,
+    linear-gradient(#1b1813, #0e0d0b 40%, #0b0a09);
+  box-shadow:
+    inset 0 1px 0 rgb(255 230 180 / 0.07),
+    0 24px 60px -28px #000;
 }
 
-/* The scene's frame sets the column's width; the playback rail under it takes that width and does not widen it. */
-.recording__main > :not(.recording__frame) {
+/* On a Redactor turn the console itself answers: its edge goes to rust. */
+.recording__main--redactor {
+  border-color: #6d2a22;
+  box-shadow:
+    inset 0 1px 0 rgb(255 180 160 / 0.08),
+    0 0 28px -8px rgb(150 44 34 / 0.55),
+    0 24px 60px -28px #000;
+}
+
+/* The scene's frame sets the column's width; the deck under it takes that width and does not widen it. */
+.recording__main > :not(.recording__screen) {
   contain: inline-size;
 }
 
-/* The bezel: near-black, a tarnished brass edge, brass corners, a deep inner shadow. */
+.recording__screen {
+  position: relative;
+  min-width: 0;
+}
+
+/* Dark glass: a black lip around the scene. Scrolls sideways on the narrowest phones. */
 .recording__frame {
   position: relative;
   max-width: 100%;
   width: max-content;
   overflow-x: auto;
-  padding: 10px;
-  border: 1px solid var(--hq-brass-dark);
-  background: #0a0908;
-  box-shadow:
-    inset 0 0 0 1px #000,
-    0 18px 40px -20px rgb(0 0 0 / 0.9);
+  border: 1px solid #000;
+  background: #040506;
+  box-shadow: 0 0 0 1px #2a241b;
 }
 
-.recording__frame::before,
-.recording__frame::after {
-  content: '';
+/* The playback overlay, top edge of the screen, over the archive's outer wall. */
+.recording__overlay {
   position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--hq-brass);
+  top: 7px;
+  left: 12px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
   pointer-events: none;
+  font-family: var(--font-data);
+  font-size: 12px;
+  line-height: 1;
+  color: rgb(222 210 178 / 0.78);
+  text-shadow: 0 1px 0 #000, 0 0 6px #000, 0 0 2px #000;
 }
 
-.recording__frame::before {
-  top: 3px;
-  left: 3px;
-  border-right: 0;
-  border-bottom: 0;
+.recording__overlay-tag::first-letter {
+  color: #d46a55;
 }
 
-.recording__frame::after {
-  right: 3px;
-  bottom: 3px;
-  border-left: 0;
-  border-top: 0;
+.recording__overlay-alert {
+  margin-inline: auto;
+  color: #e8846d;
 }
 
-/* The side panel takes the scene's height and no more: its log scrolls inside it. */
+.recording__overlay-alert + .recording__overlay-turn {
+  margin-left: 0;
+}
+
+.recording__overlay-turn {
+  margin-left: auto;
+}
+
+/* ---- The deck: the playback controls built into the console ---- */
+.recording__deck .playback {
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.recording__deck .playback button,
+.recording__deck .playback select {
+  min-height: 2rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid #4a3f2e;
+  border-bottom-color: #0b0a08;
+  border-radius: 2px;
+  color: #ddcfa9;
+  background: linear-gradient(#2b261e, #18150f);
+  box-shadow: inset 0 1px 0 rgb(255 230 180 / 0.08), 0 1px 0 #000;
+}
+
+.recording__deck .playback button:hover:not(:disabled) {
+  border-color: #8a6c3a;
+  color: #f1e3bb;
+}
+
+.recording__deck .playback button[aria-pressed='true'] {
+  border-color: var(--hq-brass);
+  color: #f4d48c;
+  background: linear-gradient(#3a2f1e, #1d1912);
+}
+
+.recording__deck .playback__scrub input {
+  accent-color: var(--hq-brass);
+}
+
+.recording__deck .playback__turn {
+  color: #ddcfa9;
+}
+
+/* ---- The field terminal ---- */
 .recording__side {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.6rem;
   height: 0;
   min-height: 100%;
   min-width: 0;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--hb-border);
-  background-color: var(--hb-surface);
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #222a25;
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.014) 0 1px, transparent 1px 3px),
+    linear-gradient(#0d100f, #090b0a);
+  box-shadow: inset 0 0 40px rgb(0 0 0 / 0.75);
+}
+
+.recording__side .recording__badge {
+  padding: 0 0 0.55rem;
+  border: 0;
+  border-bottom: 1px solid #1d2520;
+  background: none;
+  font-size: var(--text-xs);
+}
+
+.recording__side .recording__badge-mark {
+  border-radius: 50%;
+  background: var(--hq-stamp-red);
+  border-color: #c05040;
+}
+
+.recording__facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+}
+
+.recording__facts dt {
+  color: var(--hb-text-muted);
+}
+
+.recording__facts dd {
+  margin: 0;
+  color: var(--hb-text);
+  overflow-wrap: anywhere;
+}
+
+.recording__field {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.recording__field-note {
+  margin: 0;
+  font-size: var(--text-xs);
 }
 
 .recording__feed {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  padding-top: 0.5rem;
+  border-top: 1px solid #1d2520;
+  scrollbar-color: #3a3328 transparent;
 }
 
 .recording__log-title {
   margin: 0 0 0.4rem;
-  font-size: var(--text-md);
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
   color: var(--hb-accent);
+}
+
+.recording__side .feed-turn {
+  padding: 0.2rem 0.55rem;
+  border-left-width: 2px;
+  border-left-color: #222b25;
+}
+
+.recording__side .feed-turn--current {
+  border-left-color: var(--sim-lamp);
+  background: rgb(217 154 69 / 0.07);
+}
+
+/* Older entries fade, like a log scrolling away. */
+.recording__earlier > li:nth-child(n + 3) {
+  opacity: 0.75;
+}
+
+.recording__earlier > li:nth-child(n + 5) {
+  opacity: 0.55;
+}
+
+.recording__side .recording-legend {
+  padding: 0.45rem 0 0;
+  border: 0;
+  border-top: 1px solid #1d2520;
+  background: none;
+}
+
+/* Below 60rem the terminal goes under the console, at its natural height. */
+@media (max-width: 60rem) {
+  .recording__stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recording__main {
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .recording__side {
+    height: auto;
+    min-height: 0;
+  }
+
+  .recording__feed {
+    overflow-y: visible;
+  }
+}
+
+/* Phones: the overlay would cover too much of a 224px-high scene. */
+@media (max-width: 30rem) {
+  .recording__overlay {
+    display: none;
+  }
+
+  .recording__main {
+    padding: 6px;
+  }
 }
 
 /* ---- The map key ---- */
@@ -370,33 +558,6 @@
   }
 }
 
-
-/* Below 60rem the side panel goes under the scene, at its natural height. */
-@media (max-width: 60rem) {
-  .recording__stage {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .recording__side {
-    height: auto;
-    min-height: 0;
-  }
-
-  .recording__feed {
-    overflow-y: visible;
-  }
-}
-
-/* The field map beside a short note. */
-.recording__field {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.recording__field-note {
-  margin: 0;
-}
 
 /* A Redactor line in the incident log: stamped in rust (decoration only; the line's own words are unchanged). */
 .feed-line--redactor::before {

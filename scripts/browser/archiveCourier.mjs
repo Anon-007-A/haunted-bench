@@ -143,8 +143,10 @@ await runChecks(async (check) => {
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
     await goTo(14)
     await p.sleep(300)
-    const moving = await p.eval(`document.querySelector('[data-testid=recording]').getAnimations({ subtree: true }).length`)
-    check(`prefers-reduced-motion: ${value}: nothing in the recording is animated`, moving === 0, moving)
+    // Turn 14 of this run is a Redactor turn: with motion allowed, its one short interference flicker may run once.
+    const moving = await p.eval(`document.querySelector('[data-testid=recording]').getAnimations({ subtree: true }).map((a) => { const t = a.effect.getComputedTiming(); return { target: String(a.effect.target?.className), iterations: t.iterations, duration: t.duration } })`)
+    if (value === 'reduce') check('prefers-reduced-motion: reduce: nothing in the recording is animated', moving.length === 0, moving)
+    else check('prefers-reduced-motion: no-preference: only the Redactor interference flickers, once, for under a second', moving.every((m) => m.target === 'scene__interference' && m.iterations === 1 && m.duration <= 1000), moving)
   }
   await p.send('Emulation.setEmulatedMedia', { features: [] })
 

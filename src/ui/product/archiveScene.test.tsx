@@ -127,6 +127,24 @@ describe('the archive scene', () => {
     expect(html.slice(html.indexOf('>') + 1)).not.toMatch(/redact/i)
   })
 
+  it('lights glow only from tiles in sight; wear and pipes never share a tile with a prop or an item', async () => {
+    const loader = await atlasLoader('ok')
+    let glows = 0
+    for (const turn of turns(replay).filter((t) => t % 5 === 0)) {
+      const view = buildAgentView(replay, turn)
+      const html = markup(<ArchiveScene view={view} look={null} loader={loader} />)
+      for (const m of html.matchAll(/class="scene__glow[^"]*" style="--lx:(\d+);--ly:(\d+)"/g)) {
+        glows += 1
+        expect(view.cells[Number(m[2]) * view.width + Number(m[1])]?.sight, `turn ${turn} glow at ${m[1]},${m[2]}`).toBe('visible')
+      }
+      for (const tile of html.matchAll(/<div class="scene__tile [^"]*"[^>]*>(.*?)<\/div>/g)) {
+        const layers = [...(tile[1] ?? '').matchAll(/data-layer="([a-z-]+)"/g)].map((l) => l[1] ?? '')
+        if (layers.some((l) => l.startsWith('decor-'))) expect(layers.filter((l) => /^(prop|item)-/.test(l)), `turn ${turn}`).toEqual([])
+      }
+    }
+    expect(glows, 'the sampled turns have lights in sight').toBeGreaterThan(0)
+  })
+
   it('the minimap gives each square the sight the agent view gives it, and marks only the observed position', () => {
     for (const turn of [0, 1, 40, replay.lastTurn]) {
       const view = buildAgentView(replay, turn)

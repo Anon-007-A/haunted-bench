@@ -119,11 +119,23 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
   return (
     <section className="recording" aria-label="Recording" data-testid="recording" data-turn={turn} data-last-turn={replay.lastTurn}>
       <div className="recording__stage">
-        <section className="recording__main" aria-label="What the agent saw">
-          <div className="recording__frame">
-            <ArchiveScene view={view} look={look} redactor={{ active: redactorActs, level: redactor.changed }} />
+        <section className={`recording__main${redactorActs ? ' recording__main--redactor' : ''}`} aria-label="What the agent saw">
+          <div className="recording__screen">
+            <div className="recording__frame">
+              <ArchiveScene view={view} look={look} redactor={{ active: redactorActs, level: redactor.changed }} />
+            </div>
+            {/* The playback overlay on the screen: decoration repeating what the controls and the log say. */}
+            <div className="recording__overlay" aria-hidden="true">
+              <span className="recording__overlay-tag">&#9654; PLAYBACK · NA-0417</span>
+              {redactorActs && <span className="recording__overlay-alert">SIGNAL INTERFERENCE</span>}
+              <span className="recording__overlay-turn">
+                T {String(turn).padStart(3, '0')}/{String(replay.lastTurn).padStart(3, '0')}
+              </span>
+            </div>
           </div>
-          <PlaybackControls state={playback} dispatch={dispatch} />
+          <div className="recording__deck">
+            <PlaybackControls state={playback} dispatch={dispatch} />
+          </div>
         </section>
 
         <aside className="recording__side" aria-label="What happened">
