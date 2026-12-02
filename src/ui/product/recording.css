@@ -214,7 +214,8 @@
 
 .recording__stage {
   display: grid;
-  grid-template-columns: max-content minmax(16rem, 1fr);
+  grid-template-columns: max-content minmax(16rem, 20rem);
+  justify-content: center;
   gap: 0.9rem;
   align-items: stretch;
 }
