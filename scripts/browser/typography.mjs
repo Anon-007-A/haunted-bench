@@ -93,7 +93,12 @@ await runChecks(async (check) => {
   check('the recording feed, its facts and the playback controls are IBM Plex Mono', (await fam('.feed-turn__lines')) === 'IBM Plex Mono' && (await fam('.facts')) === 'IBM Plex Mono' && (await fam('.playback button')) === 'IBM Plex Mono', [await fam('.feed-turn__lines'), await fam('.facts'), await fam('.playback button')])
   await p.open('#/results')
   await p.eval(`document.querySelectorAll('[aria-label=Results] details').forEach((d) => (d.open = true))`)
-  check('evidence, check ids, pills and the event list are IBM Plex Mono; skill names Courier Prime', (await fam('.evidence__item')) === 'IBM Plex Mono' && (await fam('.check__ids')) === 'IBM Plex Mono' && (await fam('.pill')) === 'IBM Plex Mono' && (await fam('.event')) === 'IBM Plex Mono' && (await fam('.skill__name')) === 'Courier Prime')
+  check('evidence, check ids and pills are IBM Plex Mono; skill names Courier Prime', (await fam('.evidence__item')) === 'IBM Plex Mono' && (await fam('.check__ids')) === 'IBM Plex Mono' && (await fam('.pill')) === 'IBM Plex Mono' && (await fam('.skill__name')) === 'Courier Prime')
+  // The event list is in the developer report only (the client results have no developer replay).
+  await p.open('#/dev/results')
+  await p.click(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Run and score')`)
+  await p.waitFor(`document.querySelector('.event')`)
+  check("the developer report's event list is IBM Plex Mono", (await fam('.event')) === 'IBM Plex Mono', await fam('.event'))
   await p.open('#/dev/map')
   for (const f of await fonts()) loaded.add(f)
   await fontRequests()

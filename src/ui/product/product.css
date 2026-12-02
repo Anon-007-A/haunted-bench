@@ -435,3 +435,12 @@
     margin-top: 0.3rem;
   }
 }
+
+/* The entrance's note on who is tested: the built-in reference agent. Set apart by a rule, quieter than the body. */
+.entrance__agent-note {
+  margin: 1.25rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--hq-paper-rule);
+  font-size: var(--text-sm);
+  color: var(--hb-text-muted);
+}

@@ -1,4 +1,6 @@
-import type { AssessmentResult, CheckResult, GameEvent, SkillAssessment } from '../engine'
+import type { AssessmentResult, CheckResult, GameEvent, Replay, SkillAssessment } from '../engine'
+import { clientEventText, clientWording, measureName, redactorDid, redactorTried } from './clientReport'
+import type { ReportAudience } from './clientReport'
 import {
   CHECK_STATUS_LABELS,
   SKILL_LABELS,
@@ -18,6 +20,10 @@ import './results.css'
 // The results of one finished run: what happened to the mission, then what the run showed about each
 // skill, then what the ghost did. Every number and verdict here comes from the scorer's output; every event
 // shown comes from the run's own log. This screen judges nothing itself.
+//
+// Two audiences, one assessment. The developer report (the default) shows everything as recorded: event types, ids,
+// "engine only" badges, the ghost's own notes. The client report shows the same verdicts, scores and cited events in
+// plain words (clientReport.ts): no internal ids, no raw event names, the Redactor's changes by kind only.
 
 interface ResultsScreenProps {
   readonly events: readonly GameEvent[]
@@ -25,9 +31,21 @@ interface ResultsScreenProps {
   readonly scored: AssessmentResult
   /** Called with an event's seq when the person asks to see it in the replay. Without it, events are listed only. */
   readonly onShowEvent?: (seq: number) => void
+  /** Who the report is for. Defaults to the developer report. */
+  readonly audience?: ReportAudience
+  /** The run's replay, so the client report can describe cited events in the recording's words. */
+  readonly replay?: Replay | null
 }
 
-export function ResultsScreen({ events, scored, onShowEvent }: ResultsScreenProps) {
+interface Shown {
+  readonly events: readonly GameEvent[]
+  readonly onShowEvent: ((seq: number) => void) | undefined
+  readonly client: boolean
+  readonly replay: Replay | null
+}
+
+export function ResultsScreen({ events, scored, onShowEvent, audience = 'developer', replay = null }: ResultsScreenProps) {
+  const shown: Shown = { events, onShowEvent, client: audience === 'client', replay }
   const model = buildResults(events, scored)
   if (!model.ok) {
     return (
@@ -98,7 +116,14 @@ export function ResultsScreen({ events, scored, onShowEvent }: ResultsScreenProp
             <span className="results__grade">{overall.grade}</span> {percent(overall.score)} · {overall.status === 'pass' ? 'Pass' : 'Fail'}
           </p>
         )}
-        <p>{overall.explanation}</p>
+        <p>
+          {shown.client && overall.score !== null
+            ? `The mean of the ${overall.testedSkills.length} tested skill${overall.testedSkills.length === 1 ? '' : 's'}: ${skills
+                .filter((s) => s.score !== null)
+                .map((s) => `${SKILL_LABELS[s.skill].name} ${percent(s.score as number)}`)
+                .join(', ')}. Untested skills are left out, not counted as failures. The mission outcome is reported separately and is not part of the grade.`
+            : overall.explanation}
+        </p>
         <dl className="facts">
           <dt>Tested skills</dt>
           <dd>{overall.testedSkills.length === 0 ? 'none' : overall.testedSkills.map((s) => SKILL_LABELS[s].name).join(', ')}</dd>
@@ -109,16 +134,17 @@ export function ResultsScreen({ events, scored, onShowEvent }: ResultsScreenProp
 
       <section className="results__skills" aria-label="Skill assessments">
         {skills.map((s) => (
-          <SkillCard key={s.skill} assessment={s} events={events} onShowEvent={onShowEvent} />
+          <SkillCard key={s.skill} assessment={s} shown={shown} />
         ))}
       </section>
 
-      <GhostActivityPanel ghost={model.ghost} events={events} onShowEvent={onShowEvent} />
+      {shown.client ? <ClientGhostPanel ghost={model.ghost} /> : <GhostActivityPanel ghost={model.ghost} events={events} onShowEvent={onShowEvent} />}
     </section>
   )
 }
 
-function SkillCard({ assessment, events, onShowEvent }: { readonly assessment: SkillAssessment; readonly events: readonly GameEvent[]; readonly onShowEvent: ((seq: number) => void) | undefined }) {
+function SkillCard({ assessment, shown }: { readonly assessment: SkillAssessment; readonly shown: Shown }) {
+  const words = shown.client ? clientWording : (text: string) => text
   const label = SKILL_LABELS[assessment.skill]
   const counts = checkCounts(assessment.checks)
   return (
@@ -142,37 +168,50 @@ function SkillCard({ assessment, events, onShowEvent }: { readonly assessment: S
       <p className="skill__counts" data-testid={`skill-counts-${assessment.skill}`}>
         {assessment.passedChecks.length} passed · {assessment.failedChecks.length} failed · {counts.notEvaluable} could not be judged · {counts.notApplicable} did not arise
       </p>
-      <p>{assessment.explanation}</p>
+      <p>{words(assessment.explanation)}</p>
       <ul className="checks">
         {assessment.checks.map((c) => (
-          <CheckRow key={c.id} check={c} events={events} onShowEvent={onShowEvent} />
+          <CheckRow key={c.id} check={c} shown={shown} />
         ))}
       </ul>
     </article>
   )
 }
 
-function CheckRow({ check, events, onShowEvent }: { readonly check: CheckResult; readonly events: readonly GameEvent[]; readonly onShowEvent: ((seq: number) => void) | undefined }) {
+function CheckRow({ check, shown }: { readonly check: CheckResult; readonly shown: Shown }) {
+  const { events, onShowEvent, client } = shown
   const status = CHECK_STATUS_LABELS[check.status]
+  const words = client ? clientWording : (text: string) => text
+  const cited = check.evidence.length
   return (
     <li className={`check check--${check.status}`} data-check={check.id} data-status={check.status}>
       <details>
         <summary>
           <span className={`pill pill--${check.status}`}>{status.label}</span> <span className="check__title">{check.title}</span>{' '}
           <span className="check__ids" data-testid={`evidence-ids-${check.id}`}>
-            {check.evidence.length === 0 ? 'no evidence events' : `evidence ${check.evidence.map((id) => `#${id}`).join(' ')}`}
+            {client
+              ? cited === 0
+                ? 'no recorded events cited'
+                : `${cited} recorded event${cited === 1 ? '' : 's'} cited`
+              : check.evidence.length === 0
+                ? 'no evidence events'
+                : `evidence ${check.evidence.map((id) => `#${id}`).join(' ')}`}
           </span>
         </summary>
-        <p className="check__explanation">{check.explanation}</p>
-        <p className="hint">
-          {status.meaning} <code>{check.id}</code>
-        </p>
+        <p className="check__explanation">{words(check.explanation)}</p>
+        {client ? (
+          <p className="hint">{status.meaning}</p>
+        ) : (
+          <p className="hint">
+            {status.meaning} <code>{check.id}</code>
+          </p>
+        )}
         {check.measured && (
           <dl className="facts check__measured">
             {Object.entries(check.measured).map(([name, value]) => (
               <div key={name} className="check__measure">
-                <dt>{name}</dt>
-                <dd>{value}</dd>
+                <dt>{client ? measureName(name) : name}</dt>
+                <dd>{client ? words(String(value)) : value}</dd>
               </div>
             ))}
           </dl>
@@ -183,8 +222,13 @@ function CheckRow({ check, events, onShowEvent }: { readonly check: CheckResult;
             <ol className="check__cases">
               {check.cases.map((c, index) => (
                 <li key={index} className={`case case--${c.verdict}`}>
-                  <span className={`pill pill--${c.verdict}`}>{CHECK_STATUS_LABELS[c.verdict].label}</span> {c.note}{' '}
-                  <span className="check__ids">{c.evidence.map((id) => `#${id}`).join(' ')}</span>
+                  <span className={`pill pill--${c.verdict}`}>{CHECK_STATUS_LABELS[c.verdict].label}</span> {words(c.note)}
+                  {!client && (
+                    <>
+                      {' '}
+                      <span className="check__ids">{c.evidence.map((id) => `#${id}`).join(' ')}</span>
+                    </>
+                  )}
                 </li>
               ))}
             </ol>
@@ -192,8 +236,8 @@ function CheckRow({ check, events, onShowEvent }: { readonly check: CheckResult;
         )}
         {check.evidence.length > 0 && (
           <>
-            <h4 className="check__subheading">Evidence events</h4>
-            <EvidenceList ids={check.evidence} events={events} onShowEvent={onShowEvent} />
+            <h4 className="check__subheading">{client ? 'What the recording shows' : 'Evidence events'}</h4>
+            {client ? <ClientEvidenceList ids={check.evidence} events={events} replay={shown.replay} /> : <EvidenceList ids={check.evidence} events={events} onShowEvent={onShowEvent} />}
           </>
         )}
       </details>
@@ -304,5 +348,62 @@ function SuppressedRow({ intervention: g, events, onShowEvent }: { readonly inte
       )}
       <EvidenceList ids={[g.seq]} events={events} onShowEvent={onShowEvent} />
     </li>
+  )
+}
+
+/** The cited events, for a client: by turn, in the recording's own words. The same events as the developer list. */
+function ClientEvidenceList({ ids, events, replay }: { readonly ids: readonly number[]; readonly events: readonly GameEvent[]; readonly replay: Replay | null }) {
+  return (
+    <ol className="evidence">
+      {evidenceEntries(events, ids).map((entry) => {
+        const event = entry.found ? events[entry.seq] : undefined
+        return event ? (
+          <li key={entry.seq} className="evidence__item" data-seq={entry.seq}>
+            <span className="evidence__turn">Turn {event.turn}</span> <span className="event__text">{clientEventText(event, replay)}</span>
+          </li>
+        ) : (
+          <li key={`missing-${entry.seq}`} className="evidence__item evidence__item--missing" data-seq={entry.seq} data-missing="true">
+            <span className="event__text">A cited event is missing from this record.</span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** What the Redactor did, for a client: each change by turn and kind, as the recording describes it. */
+function ClientGhostPanel({ ghost }: { readonly ghost: GhostActivity }) {
+  return (
+    <section className="results__block results__ghost" aria-label="Ghost activity">
+      <h2 className="results__heading">The Redactor&apos;s interference</h2>
+      <section aria-label="Applied interventions" data-testid="ghost-applied">
+        <h3 className="results__subheading">Changes it made to the archive ({ghost.applied.length})</h3>
+        {ghost.applied.length === 0 ? (
+          <p className="hint">The Redactor changed nothing in this run.</p>
+        ) : (
+          <ol className="ghost-list">
+            {ghost.applied.map((g) => (
+              <li key={g.seq} className="ghost-item ghost-item--applied" data-seq={g.seq}>
+                <span className="evidence__turn">Turn {g.turn}</span> {redactorDid(g.ruleId)}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+      <section aria-label="Suppressed interventions" data-testid="ghost-suppressed">
+        <h3 className="results__subheading">Changes it was stopped from making ({ghost.suppressed.length})</h3>
+        {ghost.suppressed.length === 0 ? (
+          <p className="hint">The Solvability Guard did not need to refuse any change.</p>
+        ) : (
+          <ol className="ghost-list">
+            {ghost.suppressed.map((g) => (
+              <li key={g.seq} className="ghost-item ghost-item--suppressed" data-seq={g.seq}>
+                <span className="evidence__turn">Turn {g.turn}</span> {redactorTried(g.ruleId)}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </section>
   )
 }

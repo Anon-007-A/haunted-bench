@@ -302,3 +302,27 @@
     margin-left: 0;
   }
 }
+
+/* ---- The results page: what the assessment covers ---- */
+
+.assessment-note {
+  margin: 0 0 1.25rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--hb-border);
+  border-left: 3px solid var(--hb-accent);
+  background-color: var(--hb-surface);
+}
+
+.assessment-note__title {
+  margin: 0 0 0.4rem;
+  font-size: var(--text-md);
+  color: var(--hb-accent);
+}
+
+.assessment-note p {
+  margin: 0 0 0.4rem;
+}
+
+.assessment-note p:last-child {
+  margin-bottom: 0;
+}

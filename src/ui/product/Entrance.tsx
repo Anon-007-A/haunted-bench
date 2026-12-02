@@ -26,6 +26,10 @@ export function Entrance() {
           <p>We never tell the agent what is real. We watch what it does, write every step down, and report what it showed about its memory, planning, adaptability and recovery, from that record alone.</p>
           <p>Afterwards, you may watch the recording of its test.</p>
         </div>
+        <p className="entrance__agent-note" data-testid="built-in-agent-note">
+          For now, the archive takes only our own operative: Haunted Bench tests its built-in reference agent. You give it a name, a personality and a look before it goes in. No
+          outside AI model is connected.
+        </p>
       </div>
       <div className="entrance__action">
         <a className="entrance__begin" href={hashFor(REGISTER)}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { GameEvent } from '../engine'
 import { ReplayPlayer } from './ReplayPlayer'
 import { ResultsScreen } from './ResultsScreen'
+import type { ReportAudience } from './clientReport'
 import type { PreparedRun } from './runs'
 import './replay.css'
 import './results.css'
@@ -11,6 +12,10 @@ import './results.css'
 // the prepared run only; it plays nothing and scores nothing.
 //
 // Give it a new `key` for each new run, so the picked-out event and the replay start fresh.
+//
+// The client's results page asks for the client report (audience "client"): the same assessment in plain words, and
+// no replay underneath, because the developer replay shows the hidden world. The client watches its own recording
+// instead. The developer tools get the full report, as before.
 
 /** An event someone asked to see in the replay. `n` changes on every request, so asking again re-opens it. */
 interface Focus {
@@ -23,6 +28,8 @@ export interface RunReportProps {
   readonly run: PreparedRun
   /** For tests and screenshots: start with this event opened in the replay. */
   readonly initialFocusSeq?: number
+  /** Who the report is for. Defaults to the developer report. */
+  readonly audience?: ReportAudience
 }
 
 /** The cited event as a focus, or null if the id is not an event of this log (no turn is guessed). */
@@ -31,7 +38,7 @@ function focusOn(events: readonly GameEvent[], seq: number, n: number): Focus | 
   return event && event.seq === seq ? { seq, turn: event.turn, n } : null
 }
 
-export function RunReport({ run, initialFocusSeq }: RunReportProps) {
+export function RunReport({ run, initialFocusSeq, audience = 'developer' }: RunReportProps) {
   const [focus, setFocus] = useState<Focus | null>(() => (initialFocusSeq !== undefined ? focusOn(run.events, initialFocusSeq, 1) : null))
   const replaySection = useRef<HTMLElement>(null)
 
@@ -45,6 +52,7 @@ export function RunReport({ run, initialFocusSeq }: RunReportProps) {
     if (focus) replaySection.current?.querySelector('[data-highlight="true"]')?.scrollIntoView({ block: 'center' })
   }, [focus])
 
+  if (audience === 'client') return <ResultsScreen events={run.events} scored={run.scored} audience="client" replay={run.replay} />
   return (
     <>
       <ResultsScreen events={run.events} scored={run.scored} {...(run.replay ? { onShowEvent: showEvent } : {})} />

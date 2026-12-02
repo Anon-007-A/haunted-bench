@@ -71,12 +71,15 @@ await runChecks(async (check) => {
   await p.eval('window.scrollTo(0, 0)')
   await p.shot('5b-01-results-completed-1440')
 
-  // The shared report still works: open an evidence event in the replay.
+  // The client report: the assessment in plain words, its cited events listed by turn, and no developer replay.
   await p.click(`document.querySelector('[data-check] summary')`)
-  await p.click(`document.querySelector('[data-check] details[open] .evidence__show')`)
-  await p.sleep(500)
-  const focus = await p.eval(`({ note: document.querySelector('[data-testid=replay-focus]')?.textContent, highlighted: document.querySelectorAll('#results-replay [data-highlight=true]').length })`)
-  check('evidence "Show in replay" still opens the replay with the event picked out', /^Showing event #\d+ on turn \d+/.test(focus.note ?? '') && focus.highlighted === 1, focus)
+  await p.sleep(200)
+  const clientReport = await p.eval(`(() => {
+    const open = document.querySelector('[data-check] details[open]')
+    const text = document.querySelector('[data-testid=client-results]').innerText
+    return { cited: open.querySelectorAll('.evidence__item').length, firstCited: open.querySelector('.evidence__item')?.innerText ?? null, replay: !!document.querySelector('#results-replay, .replay__pane--developer'), showButtons: document.querySelectorAll('.evidence__show').length, developerWords: (text.match(/engine only|Developer view|hidden truth|GhostIntervention|StateChanged|ObservationMade|tag-\\d|record-\\d|stacks-[A-C]\\d/g) ?? []), note: !!document.querySelector('[data-testid=assessment-note]') }
+  })()`)
+  check('the client report lists each check’s cited events by turn in plain words, with no developer replay, raw event names or internal ids', clientReport.cited > 0 && /^Turn \d+\s/.test(clientReport.firstCited ?? '') && !clientReport.replay && clientReport.showButtons === 0 && clientReport.developerWords.length === 0 && clientReport.note, clientReport)
 
   // ---- 2. Reload: restored, labelled as restored, appearance not claimed ----
   await p.open('#/results')
@@ -150,18 +153,18 @@ await runChecks(async (check) => {
     const open = await p.eval(layoutProbe)
     check(`#/results at ${width}px with every check opened: no overflow, nothing spills`, open.scrollW === open.vw && open.offscreen.length === 0 && open.spilled.length === 0, open)
     const boards = await p.eval(`[...document.querySelectorAll('.replay__board')].map((b) => ({ box: b.clientWidth, content: b.scrollWidth }))`)
-    check(`#/results at ${width}px: the replay maps fit their boxes (no sideways scrolling)`, boards.length === 2 && boards.every((b) => b.content <= b.box), boards)
+    check(`#/results at ${width}px: the client report has no developer replay (the client watches its recording instead)`, boards.length === 0, boards)
     if (width === 390 || width === 320) {
       await p.eval(`document.querySelectorAll('details').forEach((d) => (d.open = false)); window.scrollTo(0, 0)`)
       await p.shot(`5b-05-results-${width}`)
-      await p.eval(`document.querySelector('#results-replay').scrollIntoView({ block: 'start' })`)
-      await p.sleep(200)
-      await p.shot(`5b-06-replay-${width}`)
     }
   }
   await p.viewport(1440, 900)
 
   // ---- 7b. The report's replay controls on narrow screens: first, middle and last turn (the counter is longest last) ----
+  // The replay is in the developer report only now, so this is checked on #/dev/results (the same RunReport). That page
+  // has a known, earlier overflow of its input panels at 320px (see the V1 report), so here only the page width and the
+  // replay's own controls are required; anything spilling is reported.
   const controlsFit = () =>
     p.eval(`(() => {
       const vw = document.documentElement.clientWidth
@@ -180,12 +183,14 @@ await runChecks(async (check) => {
   }
   for (const [width, turns] of [[320, ['first', 'middle', 'last']], [375, ['last']], [390, ['last']]]) {
     await p.viewport(width, 900)
-    await p.open('#/results')
+    await p.open('#/dev/results')
+    await p.click(byText('button', 'Run and score'))
+    await p.waitFor(`document.querySelector('#results-replay .playback')`)
     for (const which of turns) {
       await reportTurn(which)
       const m = await p.eval(layoutProbe)
       const c = await controlsFit()
-      check(`#/results at ${width}px, report replay on its ${which} turn: no overflow, every control and the slider fully on screen`, m.scrollW === m.vw && m.offscreen.length === 0 && m.spilled.length === 0 && c.allOnScreen && c.sliderWidth >= 100, { ...m, ...c })
+      check(`#/dev/results at ${width}px, report replay on its ${which} turn: the page is no wider than the screen, every control and the slider fully on screen`, m.scrollW === m.vw && c.allOnScreen && c.sliderWidth >= 100, { ...m, ...c })
     }
     if (width === 320) {
       await p.eval(`document.querySelector('#results-replay .playback').scrollIntoView({ block: 'center' })`)
@@ -229,6 +234,14 @@ await runChecks(async (check) => {
   const d = await openPage()
   await d.open('#/dev/results')
   check('#/dev/results is unchanged', await d.eval(`!!document.querySelector('#results-seed') && !document.querySelector('[data-testid=client-results]')`))
+  // The developer report keeps its full diagnostics: "Show in replay" opens the replay with the event picked out.
+  await d.click(byText('button', 'Run and score'))
+  await d.waitFor(`document.querySelector('[aria-label=Results]')`)
+  await d.click(`document.querySelector('[data-check] summary')`)
+  await d.click(`document.querySelector('[data-check] details[open] .evidence__show')`)
+  await d.sleep(500)
+  const focus = await d.eval(`({ note: document.querySelector('[data-testid=replay-focus]')?.textContent, highlighted: document.querySelectorAll('#results-replay [data-highlight=true]').length, developer: !!document.querySelector('.replay__pane--developer'), engineOnly: document.body.innerText.includes('engine only') })`)
+  check('#/dev/results: evidence "Show in replay" still opens the replay with the event picked out, and the developer view is still there', /^Showing event #\d+ on turn \d+/.test(focus.note ?? '') && focus.highlighted === 1 && focus.developer && focus.engineOnly, focus)
   await d.open('#/dev/map')
   check('#/dev/map is unchanged', (await d.eval(`document.querySelectorAll('.tile').length`)) === 301)
   d.close()

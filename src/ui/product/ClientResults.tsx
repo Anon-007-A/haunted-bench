@@ -9,7 +9,9 @@ import './product.css'
 
 // The client's results page. It shows either the test run in this visit, or (after a reload, with nothing in memory)
 // the last test saved on this device, restored only if it reproduces exactly. The two are labelled differently and
-// never confused. The assessment itself is the shared RunReport, unchanged.
+// never confused. The assessment is the shared RunReport in its client form: the same verdicts, scores and cited events
+// as the developer report, in plain words, without the developer replay (which shows the hidden world).
+// A short note says what was assessed: the built-in reference agent, on this one seeded run.
 
 interface ClientResultsProps {
   /** The test run (or already restored) in this visit, if any. */
@@ -43,7 +45,22 @@ export function ClientResults({ test, store, session, play, onRestored }: Client
         </p>
       )}
 
-      {shown && <RunReport key={`${shown.origin}-${shown.reference.fingerprint}`} run={shown.run} />}
+      {shown && (
+        <section className="assessment-note" aria-labelledby="assessment-note-title" data-testid="assessment-note">
+          <h2 className="assessment-note__title" id="assessment-note-title">
+            What this assessment covers
+          </h2>
+          <p>
+            It grades Haunted Bench&apos;s built-in reference agent on this one seeded run of The Null Archive. Every verdict below rests on the recorded events it cites: what the agent saw,
+            did and was told while the Redactor worked against it.
+          </p>
+          <p className="hint">
+            The same evaluator is built to judge other agents once they can be connected; none can be yet. Tests with different personalities are runs of the same reference agent, not a
+            ranking of different agents.
+          </p>
+        </section>
+      )}
+      {shown && <RunReport key={`${shown.origin}-${shown.reference.fingerprint}`} run={shown.run} audience="client" />}
 
       <p className="register__actions">
         <a className="button button--quiet" href={hashFor(BRIEFING)} data-testid="new-test">

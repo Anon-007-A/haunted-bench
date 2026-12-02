@@ -55,7 +55,10 @@ export function Registration({ store, session, onRegistered }: RegistrationProps
         <h1 className="register__title" id={`${ids}-title`}>
           Register your agent
         </h1>
-        <p className="register__intro">Tell us who we are testing. You can change these details later.</p>
+        <p className="register__intro">
+          You are filing Haunted Bench&apos;s built-in reference agent for the archive: choose its name, personality and appearance. It is not your own GPT, Claude or other AI model; none is
+          connected. You can change these details later.
+        </p>
       </header>
 
       {start.notice && (

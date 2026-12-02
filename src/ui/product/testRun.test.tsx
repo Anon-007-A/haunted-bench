@@ -254,10 +254,13 @@ describe('the results page', () => {
     expect(html).toMatch(/data-testid="run-agent"[\s\S]*?agent-mark agent-mark--diamond agent-mark--small" style="--agent-colour:var\(--hb-agent-verdigris\)"/)
     expect(testId(html, 'test-reference')).toBe('Test reference: seed 42, Ghost Director on.')
     expect(testId(html, 'save-state')).toBe('Saved on this device. Reloading this page will restore this test.')
-    // The shared report, unchanged: results with evidence links, and the replay of the same run.
+    // The shared report in its client form: the full assessment with its cited events in plain words, and no developer
+    // replay (it shows the hidden world); the client watches its own recording instead.
     expect(html).toContain('aria-label="Results"')
-    expect(html).toContain('Show in replay')
-    expect(html).toContain('aria-label="Run replay"')
+    expect(html).toContain('What the recording shows')
+    expect(html).not.toContain('Show in replay')
+    expect(html).not.toContain('aria-label="Run replay"')
+    expect(html).toContain('data-testid="to-recording">Watch the recording</a>')
     expect(html).toContain(`${test.run.replay!.lastTurn} turns`)
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\blive\b/i) // the page's text (aria-live attributes are not text)
   })

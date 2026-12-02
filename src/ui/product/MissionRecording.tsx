@@ -10,6 +10,7 @@ import { useReplayPlayback } from '../useReplayPlayback'
 import { feedBefore, feedForTurn, outcomeAt, redactorSoFar } from './missionFeed'
 import type { FeedTurn } from './missionFeed'
 import { RecordingCourier } from './RecordingCourier'
+import { RecordingLegend } from './RecordingLegend'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
 import type { SessionAgent } from './registrationModel'
 import type { PlayRun, ShownTest } from './testRun'
@@ -103,7 +104,7 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
       <div className="recording__layout">
         <section className="recording__pane" aria-label="What the agent saw">
           <h2 className="briefing__heading">What the agent saw</h2>
-          <p className="hint">At the start of turn {turn}. Only what the agent itself could see: tiles it saw earlier are dimmed, and places it never saw are dark.</p>
+          <p className="hint">Only what the agent itself could see at the start of turn {turn}. The map key is below.</p>
           <div className="replay__board">
             <div className="recording__map" data-testid="recording-map">
               <AgentViewGrid view={view} />
@@ -116,6 +117,7 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
               {view.inventory.length === 0 ? 'nothing' : view.inventory.map((item) => `${item.kind === 'record' ? 'a record' : 'a clearance tag'} labelled “${item.label}”`).join(', ')}
             </dd>
           </dl>
+          <RecordingLegend look={look} />
         </section>
 
         <section className="recording__pane recording__feed" aria-label="What happened">

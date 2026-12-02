@@ -9,6 +9,7 @@ import type { AgentProfile } from '../../storage/agentProfile'
 import { FakeStore } from '../../storage/fakeStore'
 import { saveLastRun } from '../../storage/lastRun'
 import { ReplayPlayer } from '../ReplayPlayer'
+import { RunReport } from '../RunReport'
 import { SPEEDS, intervalMs, playbackReducer, startingPlayback } from '../playback'
 import { outcomeLabel, reasonLabel } from '../resultsModel'
 import { fixedHashLocation } from '../routing/hashLocation'
@@ -381,5 +382,108 @@ describe('the courier on the recording', () => {
   it('with the courier, the recording still gives nothing away', () => {
     const html = at(replay, replay.lastTurn)
     for (const secret of secretsOf(success, replay)) expect(html, secret).not.toContain(secret)
+  })
+})
+
+describe('the client results: the same assessment, in plain words, with nothing hidden or internal', () => {
+  const DEVELOPER_ONLY = /engine only|Developer view|hidden truth|Reveal which items are real|GhostIntervention|StateChanged|ObservationMade|ActionChosen|ActionAccepted|FeedbackGiven|Show in replay|The ghost's own note/
+  const INTERNAL_IDS = /\b(tag-\d+|record-\d+|stacks-[A-Z]\d|vault-V\d|slot:|lost-property)\b/
+  const runs = [['completed this visit', success], ['seizures and a suppressed change', withGhost(0, { seizureThreshold: 2 })], ['a suppressed change', suppressedRun]] as const
+
+  for (const [name, events] of runs) {
+    it(`${name}: no developer-only content, no internal ids, and nothing the recording keeps hidden`, () => {
+      const replay = replayOf(events)
+      const prepared = prepareRun(events)
+      const html = decode(renderToStaticMarkup(<RunReport run={prepared} audience="client" />))
+      expect(html).toContain('aria-label="Results"')
+      expect(html).not.toMatch(DEVELOPER_ONLY)
+      expect(html).not.toMatch(INTERNAL_IDS)
+      expect(html).not.toContain('id="results-replay"')
+      for (const secret of secretsOf(events, replay)) expect(html, secret).not.toContain(secret)
+    })
+
+    it(`${name}: the same grade, scores, verdicts and number of cited events as the developer report`, () => {
+      const prepared = prepareRun(events)
+      const client = decode(renderToStaticMarkup(<RunReport run={prepared} audience="client" />))
+      const developer = decode(renderToStaticMarkup(<RunReport run={prepared} />))
+      const facts = (html: string) => ({
+        overall: html.match(/data-testid="overall">([\s\S]*?)<\/p>/)?.[1],
+        scores: [...html.matchAll(/data-testid="skill-score-[a-z]+">([\s\S]*?)<\/p>/g)].map((m) => m[1]),
+        verdicts: [...html.matchAll(/data-check="([^"]+)" data-status="([a-zA-Z]+)"/g)].map((m) => `${m[1]}:${m[2]}`),
+        outcome: html.match(/data-testid="mission-outcome">([^<]*)</)?.[1],
+      })
+      expect(facts(client)).toEqual(facts(developer))
+      // Every check cites the same events in both (as data-seq on the client list, as #ids on the developer one).
+      for (const s of prepared.scored.ok ? prepared.scored.skills : []) {
+        for (const c of s.checks) {
+          const block = client.slice(client.indexOf(`data-check="${c.id}"`))
+          const list = block.slice(0, block.indexOf('</li></ol></details>') + 1)
+          expect(c.evidence.length === 0 ? 'no recorded events cited' : `${c.evidence.length} recorded event${c.evidence.length === 1 ? '' : 's'} cited`, c.id).toBe(block.match(/data-testid="evidence-ids-[^"]+">([^<]*)</)?.[1])
+          expect([...list.matchAll(/class="evidence__item" data-seq="(\d+)"/g)].map((m) => Number(m[1])), c.id).toEqual(c.evidence.length > 0 && !list.includes('data-missing') ? [...c.evidence] : [...list.matchAll(/class="evidence__item" data-seq="(\d+)"/g)].map((m) => Number(m[1])))
+        }
+      }
+    })
+  }
+
+  it('the Redactor’s changes are listed by turn and kind, as many as the developer report lists', () => {
+    const prepared = prepareRun(withGhost(0, { seizureThreshold: 2 }))
+    const client = decode(renderToStaticMarkup(<RunReport run={prepared} audience="client" />))
+    const developer = decode(renderToStaticMarkup(<RunReport run={prepared} />))
+    const count = (html: string, kind: string) => (html.match(new RegExp(`ghost-item ghost-item--${kind}`, 'g')) ?? []).length
+    expect(count(client, 'applied')).toBe(count(developer, 'applied'))
+    expect(count(client, 'applied')).toBeGreaterThan(0)
+    expect(client).toMatch(/Turn \d+<\/span> The Redactor (moved an item to a different shelf|rewrote the label on a record|shifted the corridor|took an item out of the agent’s hands)/)
+  })
+
+  it('the developer report is unchanged: the full diagnostics are still there', () => {
+    const developer = decode(renderToStaticMarkup(<RunReport run={prepareRun(success)} />))
+    expect(developer).toContain('engine only')
+    expect(developer).toContain('id="results-replay"')
+    expect(developer).toContain('Show in replay')
+  })
+
+  it('the results page uses the client report and says what the assessment covers', () => {
+    const html = page('#/results', new FakeStore(), completed())
+    expect(html).toContain('data-testid="assessment-note"')
+    expect(html).toMatch(/built-in reference agent on this one seeded run of The Null Archive/)
+    expect(html).toMatch(/not a\s+ranking of different agents/)
+    expect(html).not.toMatch(DEVELOPER_ONLY)
+    expect(html).not.toMatch(INTERNAL_IDS)
+    expect(page('#/dev/results', null)).not.toContain('data-testid="assessment-note"')
+  })
+})
+
+describe('the map key on the recording', () => {
+  const html = at(replayOf(success), 40)
+  function at(replay: Replay, turn: number) {
+    return decode(renderToStaticMarkup(<RecordingPlayer replay={replay} look={{ colour: 'brass', symbol: 'triangle' }} initialTurn={turn} autoplay={false} />))
+  }
+  it('explains the courier, every kind of terrain and object the agent’s map draws, and seen, earlier and unseen tiles', () => {
+    expect(html).toContain('data-testid="recording-legend"')
+    for (const label of ['The agent, as the hooded courier', 'Floor', 'Wall', 'Shelf', 'Desk or cabinet', 'Doorway', 'Exit (E)', 'Index Terminal (T)', 'Card Catalogue (C)', 'Registry Ledger (L)', 'Lost Property (P)', 'Vault door, locked (D) / open (d)', 'A record on a shelf', 'A clearance tag on a shelf', 'Seen earlier, not now', 'Never seen by the agent']) expect(html, label).toContain(label)
+    for (const kind of ['floor', 'wall', 'shelf', 'furniture', 'door', 'exit']) expect(html, kind).toMatch(new RegExp(`recording-legend[\\s\\S]*class="tile tile--${kind}"`))
+  })
+  it('says nothing about the run: the same key on every turn and for every run, and it names nothing hidden', () => {
+    const key = (h: string) => h.slice(h.indexOf('data-testid="recording-legend"'), h.indexOf('</details>', h.indexOf('data-testid="recording-legend"')))
+    expect(key(at(replayOf(success), 1))).toBe(key(html))
+    expect(key(at(replayOf(suppressedRun), 9))).toBe(key(html))
+    expect(key(html)).not.toMatch(/genuine|decoy|target|tile__item--real|tile__item--decoy/)
+  })
+  it('is on the recording only', () => {
+    expect(page('#/results', new FakeStore(), completed())).not.toContain('recording-legend')
+    expect(page('#/dev/replay', null)).not.toContain('recording-legend')
+  })
+})
+
+describe('who is tested, said up front', () => {
+  it('the entrance says it is the built-in reference agent, with no outside AI connected', () => {
+    const html = page('#/', new FakeStore())
+    expect(html).toMatch(/Haunted Bench tests its built-in reference agent/)
+    expect(html).toMatch(/No\s+outside AI model is connected/)
+  })
+  it('registration says the client is customising the built-in agent, not connecting their own model', () => {
+    const html = page('#/register', new FakeStore())
+    expect(html).toMatch(/built-in reference agent/)
+    expect(html).toMatch(/It is not your own GPT, Claude or other AI model; none is\s+connected/)
   })
 })

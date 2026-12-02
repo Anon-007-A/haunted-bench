@@ -201,3 +201,159 @@
     visibility: visible;
   }
 }
+
+/* ---- The map key ---- */
+
+.recording-legend {
+  margin-top: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--hb-border);
+  background-color: var(--hb-bg);
+}
+
+.recording-legend__title {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--hb-accent);
+}
+
+.recording-legend__title:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+
+.recording-legend__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 0.35rem 1rem;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+}
+
+.recording-legend__entry {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.recording-legend__entry--agent {
+  grid-column: 1 / -1;
+}
+
+/* Each swatch is one map tile, drawn by the map's own tile code at a fixed 24px. */
+.recording-legend__swatch {
+  --tile-size: 24px;
+  flex: none;
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.recording-legend__swatch > .tile,
+.recording-legend__swatch .agent-cell {
+  width: 24px;
+  height: 24px;
+}
+
+.recording-legend__courier {
+  flex: none;
+  line-height: 0;
+}
+
+.recording-legend__circle {
+  display: none;
+}
+
+@media (max-width: 30rem) {
+  .recording-legend__courier {
+    display: none;
+  }
+
+  .recording-legend__circle {
+    display: block;
+  }
+}
+
+/* ---- A compact first screen: the map and the courier in view without scrolling (a 1440 × 900 screen) ----
+   Only spacing and arrangement change; every line of the header stays, the disclosure first. */
+.shell__main:has(> .client-recording) {
+  padding-top: 0.75rem;
+}
+
+.shell:has(.client-recording) > .shell__header {
+  padding-block: 0.6rem;
+}
+
+.client-recording > .briefing__header {
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.4rem;
+}
+
+.client-recording .run-origin {
+  margin-bottom: 0.5rem;
+}
+
+.client-recording .run-origin__line {
+  margin-bottom: 0.5rem;
+}
+
+.client-recording .recording {
+  gap: 0.5rem;
+}
+
+.client-recording .recording__pane {
+  padding-top: 0.5rem;
+}
+
+.client-recording .recording__badge {
+  padding: 0.3rem 0.75rem;
+}
+
+.client-recording .recording__pane > .briefing__heading {
+  margin-bottom: 0.3rem;
+}
+
+.client-recording .recording__pane > .hint {
+  margin: 0 0 0.5rem;
+}
+
+/* Wide screens: the agent on the left; the test reference and whether it is saved on the right, beside it. */
+@media (min-width: 64rem) {
+  .client-recording .run-origin {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.4rem 1rem;
+    align-items: start;
+  }
+
+  .client-recording .run-origin > * {
+    grid-column: 2;
+    margin: 0;
+  }
+
+  .client-recording .run-origin > .run-origin__line {
+    grid-column: 1 / -1;
+  }
+
+  .client-recording .run-origin > .registered {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    padding: 0.45rem 0.8rem;
+  }
+
+  .client-recording .run-origin .notice {
+    padding: 0.35rem 0.7rem;
+  }
+
+  /* The agent's name, label and personality on one line. */
+  .client-recording .registered > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.75rem;
+  }
+}
