@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { PersonalityId } from '../../engine'
 import type { AgentColour, AgentSymbol } from '../../storage/agentProfile'
+import { CourierSprite } from '../sprites/CourierSprite'
 import { COLOUR_LABELS, SYMBOL_LABELS, colourValue } from './agentLooks'
 import { PERSONALITY_INFO } from './personalityInfo'
 import './agentLooks.css'
@@ -18,14 +19,14 @@ interface AgentPreviewProps {
   readonly symbol: AgentSymbol
 }
 
-/** The registration card: how the agent will be filed, updated as the form changes. */
+/** The operative's identity card: the courier in its chosen coat and pin, and how it will be filed, updated as the form changes. */
 export function AgentPreview({ name, personality, colour, symbol }: AgentPreviewProps) {
   const shownName = name.trim()
   return (
     <figure className="agent-card" data-testid="agent-preview" data-colour={colour} data-symbol={symbol} data-personality={personality} aria-label="Preview of your agent">
-      <p className="agent-card__heading">Registration card</p>
-      <div className="agent-card__portrait">
-        <AgentMark colour={colour} symbol={symbol} />
+      <p className="agent-card__heading">Operative identity card</p>
+      <div className="agent-card__portrait agent-card__portrait--courier">
+        <CourierSprite look={{ colour, symbol }} scale={3} />
       </div>
       <figcaption>
         <dl className="agent-card__facts">
@@ -48,7 +49,7 @@ export function AgentPreview({ name, personality, colour, symbol }: AgentPreview
         </span>
         <span className="agent-card__tile" />
       </div>
-      <p className="agent-card__note">On the archive floor plan. Placeholder shapes; illustrated agents arrive later.</p>
+      <p className="agent-card__note">Its plain mark, shown wherever the courier itself is not drawn.</p>
     </figure>
   )
 }

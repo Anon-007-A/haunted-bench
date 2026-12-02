@@ -61,13 +61,12 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
     if (route.kind !== 'dev' && typeof window !== 'undefined') window.scrollTo(0, 0)
   }, [route.kind])
 
-  /** Runs a whole test for this agent. Returns null once it has completed and its recording is open, or why it could not run. */
-  function beginTest(profile: AgentProfile): string | null {
+  /** Runs a whole test for this agent. Returns why it could not run, or, once it has completed, how to open its recording. */
+  function beginTest(profile: AgentProfile): string | (() => void) {
     const started = beginClientTest(store, profile, random)
     if (!started.ok) return started.message
     setTest(started.test)
-    location.push(RECORDING)
-    return null
+    return () => location.push(RECORDING)
   }
 
   if (route.kind === 'dev') return <DevTools tool={route.tool} />

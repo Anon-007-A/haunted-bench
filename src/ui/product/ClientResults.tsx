@@ -2,6 +2,7 @@ import type { KeyValueStore } from '../../storage/storage'
 import { RunReport } from '../RunReport'
 import { BRIEFING, MISSIONS, RECORDING, hashFor } from '../routing/route'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
+import { ReturnToHq } from './ReturnToHq'
 import type { SessionAgent } from './registrationModel'
 import type { PlayRun, ShownTest } from './testRun'
 import './missions.css'
@@ -35,6 +36,7 @@ export function ClientResults({ test, store, session, play, onRestored }: Client
         </h1>
       </header>
 
+      {shown && <ReturnToHq test={shown} />}
       {shown ? <TestHeader test={shown} store={store} session={session} page="results" /> : <NothingToShow restore={restore} page="results" />}
 
       {shown && (

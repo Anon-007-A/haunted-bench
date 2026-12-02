@@ -127,7 +127,12 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
             {/* The playback overlay on the screen: decoration repeating what the controls and the log say. */}
             <div className="recording__overlay" aria-hidden="true">
               <span className="recording__overlay-tag">&#9654; PLAYBACK · NA-0417</span>
-              {redactorActs && <span className="recording__overlay-alert">SIGNAL INTERFERENCE</span>}
+              {redactorActs && (
+                <span className="recording__overlay-alert">
+                  <span className="recording__overlay-lamp" />
+                  SIGNAL INTERFERENCE
+                </span>
+              )}
               <span className="recording__overlay-turn">
                 T {String(turn).padStart(3, '0')}/{String(replay.lastTurn).padStart(3, '0')}
               </span>

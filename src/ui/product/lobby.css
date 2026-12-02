@@ -1,0 +1,668 @@
+/*
+  The night reception (the game experience pass). The room is one 320 × 144 pixel-art picture in two layers (behind
+  and in front of the registrar), drawn at a whole-number scale (--s: CSS pixels per art pixel), so every layer, light,
+  hotspot and the registrar line up on the same pixels:
+    wide     3 × → 960 × 432, the dialogue box over the foot of the room, like a game's
+    tablet   2 × → 640 × 288, the dialogue box under the room
+    phone    1 × → 320 × 144, the plaque's words above the room
+  Motion (the failing strip light, the call lamp, dust in the light, the registrar's blink and speech) runs only when
+  the client has not asked for reduced motion.
+*/
+.lobby,
+.entrance.lobby {
+  --s: 3px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: none;
+  grid-template-rows: none;
+  justify-items: center;
+  gap: 1rem;
+  max-width: calc(320 * 3px + 2rem);
+  margin: 0 auto;
+}
+
+.shell__main:has(> .lobby) {
+  padding-top: 0.75rem;
+}
+
+.lobby__paper,
+.lobby__paper .entrance__agent-note {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.lobby__paper .entrance__agent-note {
+  padding-top: 0.5rem;
+}
+
+.lobby__stage {
+  position: relative;
+  width: calc(320 * var(--s));
+  height: calc(144 * var(--s));
+  border: 1px solid #000;
+  box-shadow: 0 0 0 1px #2a241b, 0 30px 70px -30px #000;
+}
+
+.lobby__room,
+.lobby__room > span {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lobby__room {
+  overflow: hidden;
+  background: #07080a;
+}
+
+.lobby__layer,
+.lobby__registrar,
+.dialogue__portrait {
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+
+.lobby__layer--back {
+  background-image: var(--hq-back);
+  background-size: 100% 100%;
+}
+
+.lobby__layer--front {
+  background-image: var(--hq-front);
+  background-size: 100% 100%;
+}
+
+.lobby__room > .lobby__registrar {
+  inset: auto;
+  left: calc(152 * var(--s));
+  top: calc(54 * var(--s));
+  width: calc(32 * var(--s));
+  height: calc(48 * var(--s));
+  background-image: var(--hq-registrar);
+  background-size: calc(96 * var(--s)) calc(48 * var(--s));
+  background-position: 0 0;
+}
+
+/* ---- Light ---- */
+.lobby__light {
+  mix-blend-mode: screen;
+}
+
+.lobby__light--strip {
+  background: radial-gradient(ellipse 22% 70% at 50% 2%, rgb(170 230 195 / 0.2), rgb(120 180 150 / 0.06) 60%, transparent);
+}
+
+.lobby__light--strip-failing {
+  background: radial-gradient(ellipse 16% 60% at 17.5% 2%, rgb(170 230 195 / 0.16), transparent 70%);
+}
+
+.lobby__light--crt {
+  background: radial-gradient(circle at 39.7% 52%, rgb(110 210 150 / 0.22), transparent 9%);
+}
+
+.lobby__light--lamp {
+  background:
+    radial-gradient(ellipse 9% 22% at 68.3% 62%, rgb(255 190 100 / 0.32), transparent),
+    radial-gradient(ellipse 14% 8% at 66% 66%, rgb(255 180 90 / 0.2), transparent);
+}
+
+.lobby__light--call {
+  background: radial-gradient(circle at 25.3% 38.8%, rgb(220 60 40 / 0.55), transparent 2%);
+}
+
+.lobby__room > .lobby__vignette {
+  background:
+    radial-gradient(ellipse 70% 85% at 52% 45%, transparent 55%, rgb(3 4 5 / 0.75)),
+    linear-gradient(transparent 80%, rgb(3 4 5 / 0.5));
+}
+
+/* Dust in the strip light: a few motes, each one art pixel. */
+.lobby__room > .lobby__dust {
+  inset: auto;
+  left: calc(150 * var(--s));
+  top: calc(20 * var(--s));
+  width: var(--s);
+  height: var(--s);
+  background: rgb(220 230 210 / 0.35);
+  box-shadow:
+    calc(8 * var(--s)) calc(14 * var(--s)) rgb(220 230 210 / 0.25),
+    calc(-12 * var(--s)) calc(30 * var(--s)) rgb(220 230 210 / 0.3),
+    calc(20 * var(--s)) calc(40 * var(--s)) rgb(220 230 210 / 0.2),
+    calc(-4 * var(--s)) calc(52 * var(--s)) rgb(220 230 210 / 0.25),
+    calc(14 * var(--s)) calc(64 * var(--s)) rgb(220 230 210 / 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lobby__light--strip-failing {
+    animation: lobby-failing 7s steps(1, end) infinite;
+  }
+
+  .lobby__light--call {
+    animation: lobby-call 2.4s steps(1, end) infinite;
+  }
+
+  .lobby__room > .lobby__dust {
+    animation: lobby-dust 14s linear infinite;
+  }
+
+  .lobby__room > .lobby__registrar {
+    animation: lobby-blink 5.5s steps(1, end) infinite;
+  }
+
+  .lobby__room > .lobby__registrar--speaking {
+    animation: lobby-speak 0.36s steps(1, end) infinite;
+  }
+
+  .dialogue__portrait--speaking {
+    animation: portrait-speak 0.36s steps(1, end) infinite;
+  }
+
+  .dialogue__caret {
+    animation: caret 0.8s steps(1, end) infinite;
+  }
+}
+
+@keyframes lobby-failing {
+  0%, 61%, 64%, 66%, 100% { opacity: 1; }
+  62%, 65% { opacity: 0.15; }
+  63% { opacity: 0.6; }
+}
+
+@keyframes lobby-call {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+@keyframes lobby-dust {
+  0% { transform: translate(0, 0); opacity: 0.6; }
+  50% { transform: translate(calc(3 * var(--s)), calc(6 * var(--s))); opacity: 1; }
+  100% { transform: translate(0, calc(12 * var(--s))); opacity: 0.6; }
+}
+
+@keyframes lobby-blink {
+  0%, 100% { background-position: 0 0; }
+  95% { background-position: calc(-32 * var(--s)) 0; }
+  97% { background-position: 0 0; }
+}
+
+@keyframes lobby-speak {
+  0% { background-position: calc(-64 * var(--s)) 0; }
+  50% { background-position: 0 0; }
+}
+
+@keyframes portrait-speak {
+  0% { background-position: calc(-70 * var(--p)) calc(-2 * var(--p)); }
+  50% { background-position: calc(-6 * var(--p)) calc(-2 * var(--p)); }
+}
+
+@keyframes caret {
+  50% { opacity: 0; }
+}
+
+/* ---- The company plaque and the nameplate (page text over the art) ---- */
+.lobby__plaque {
+  position: absolute;
+  left: calc(126 * var(--s));
+  top: calc(24 * var(--s));
+  width: calc(70 * var(--s));
+  height: calc(14 * var(--s));
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-align: center;
+}
+
+.lobby .entrance__title {
+  margin: 0;
+  font-size: calc(5 * var(--s));
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: #e3c27d;
+  text-shadow: 0 1px 0 #000, 0 0 10px rgb(217 154 69 / 0.35);
+}
+
+.lobby__plaque-sub {
+  margin: calc(1 * var(--s)) 0 0;
+  font-family: var(--font-data);
+  font-size: calc(3 * var(--s));
+  line-height: 1;
+  color: #b89a62;
+}
+
+.lobby__nameplate {
+  position: absolute;
+  left: calc(151 * var(--s));
+  top: calc(114 * var(--s));
+  width: calc(38 * var(--s));
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: calc(3 * var(--s));
+  line-height: calc(5 * var(--s));
+  text-align: center;
+  color: #e6d3a3;
+  pointer-events: none;
+}
+
+/* ---- Things in the room ---- */
+.lobby__hotspots {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(320 * var(--s));
+  height: calc(144 * var(--s));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.lobby__hotspots li {
+  pointer-events: auto;
+}
+
+.lobby__hotspot {
+  --x: 0;
+  --y: 0;
+  --w: 10;
+  --h: 10;
+  position: absolute;
+  left: calc(var(--x) * var(--s));
+  top: calc(var(--y) * var(--s));
+  width: calc(var(--w) * var(--s));
+  height: calc(var(--h) * var(--s));
+  padding: 0;
+  border: 1px dashed transparent;
+  background: none;
+  cursor: pointer;
+}
+
+.lobby__hotspot:hover {
+  border-color: rgb(227 194 125 / 0.7);
+  background: rgb(227 194 125 / 0.06);
+}
+
+.lobby__hotspot:focus-visible {
+  background: rgb(227 194 125 / 0.06);
+  outline: 2px solid #e3c27d;
+  outline-offset: 0;
+}
+
+.lobby__hotspot-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  padding: 0.15rem 0.45rem;
+  border: 1px solid #5d4826;
+  background: #0d0b09;
+  color: #ecdcb0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  display: none;
+  pointer-events: none;
+}
+
+.lobby__hotspot:hover .lobby__hotspot-label,
+.lobby__hotspot:focus-visible .lobby__hotspot-label {
+  display: block;
+}
+
+.lobby__hotspot--registrar { --x: 155; --y: 55; --w: 26; --h: 36; }
+.lobby__hotspot--file { --x: 150; --y: 85; --w: 18; --h: 8; }
+.lobby__hotspot--terminal { --x: 111; --y: 61; --w: 32; --h: 30; }
+.lobby__hotspot--lift { --x: 14; --y: 9; --w: 72; --h: 93; }
+.lobby__hotspot--clock { --x: 213; --y: 19; --w: 17; --h: 17; }
+.lobby__hotspot--notice { --x: 239; --y: 29; --w: 42; --h: 34; }
+.lobby__hotspot--door { --x: 287; --y: 21; --w: 32; --h: 81; }
+
+/* ---- The dialogue box ---- */
+.dialogue {
+  --p: 4px;
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.6rem;
+  z-index: 2;
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #6b5a3e;
+  border-radius: 3px;
+  background: linear-gradient(rgb(14 12 10 / 0.96), rgb(8 7 6 / 0.97));
+  box-shadow: inset 0 0 0 1px #000, inset 0 1px 0 rgb(255 230 180 / 0.08), 0 12px 30px -10px #000;
+}
+
+.dialogue__portrait {
+  flex: none;
+  width: calc(20 * var(--p));
+  height: calc(22 * var(--p));
+  border: 1px solid #5d4826;
+  background-color: #10140f;
+  background-image: var(--hq-registrar);
+  background-size: calc(96 * var(--p)) calc(48 * var(--p));
+  background-position: calc(-6 * var(--p)) calc(-2 * var(--p));
+  box-shadow: inset 0 0 18px rgb(0 0 0 / 0.8);
+}
+
+.dialogue__body {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.dialogue__speaker {
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  color: #d2a95c;
+}
+
+.dialogue--narrator .dialogue__speaker {
+  color: #8fb39b;
+}
+
+.dialogue__text {
+  margin: 0;
+  min-height: 1.45em;
+  font-size: var(--text-md);
+  line-height: 1.45;
+  color: #efe3c4;
+  cursor: default;
+}
+
+.dialogue--narrator .dialogue__text {
+  font-style: italic;
+  color: #d9d2bd;
+}
+
+.dialogue__whole {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dialogue__caret {
+  display: inline-block;
+  width: 0.55em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: #d2a95c;
+}
+
+.dialogue__next,
+.dialogue__choice {
+  justify-self: start;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid #4a3f2e;
+  border-radius: 2px;
+  background: linear-gradient(#251f17, #15120d);
+  color: #ecdcb0;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.dialogue__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dialogue__choice {
+  display: inline-block;
+}
+
+.dialogue__choice::before {
+  content: '› ';
+  color: #d2a95c;
+}
+
+.dialogue__next:hover,
+.dialogue__choice:hover,
+.dialogue__next:focus-visible,
+.dialogue__choice:focus-visible {
+  border-color: #d2a95c;
+  color: #fff3cf;
+  outline: 2px solid rgb(210 169 92 / 0.5);
+  outline-offset: 1px;
+}
+
+/* ---- The visitor notice, under the room ---- */
+.lobby__notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(14rem, 1fr);
+  gap: 1rem;
+  width: 100%;
+  max-width: calc(320 * 3px);
+  align-items: start;
+}
+
+.lobby__paper {
+  margin: 0;
+  padding: 0.9rem 1.1rem;
+}
+
+.lobby__paper p {
+  margin: 0 0 0.5rem;
+}
+
+.lobby__paper .entrance__lede {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.lobby__paper .entrance__agent-note {
+  margin: 0;
+}
+
+.lobby__way-in {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+
+.lobby__motto {
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  color: var(--hb-text-muted);
+}
+
+.lobby .entrance__fineprint {
+  grid-area: auto;
+  margin: 0;
+}
+
+@media (max-width: 62rem) {
+  .lobby,
+  .entrance.lobby {
+    --s: 2px;
+  }
+
+  .dialogue {
+    --p: 4px;
+    position: static;
+    width: calc(320 * var(--s));
+    max-width: 100%;
+    margin-top: 0.75rem;
+  }
+
+  .lobby__stage {
+    height: auto;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .lobby__room {
+    position: relative;
+    height: calc(144 * var(--s));
+    border: 1px solid #000;
+  }
+
+  .lobby__notice {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: calc(320 * var(--s));
+  }
+
+  .lobby__nameplate {
+    display: none;
+  }
+}
+
+@media (max-width: 42rem) {
+  .lobby,
+  .entrance.lobby {
+    --s: 1px;
+  }
+
+  .dialogue {
+    --p: 3px;
+    width: auto;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .lobby__plaque {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-bottom: 0.5rem;
+  }
+
+  .lobby .entrance__title {
+    font-size: 1.5rem;
+  }
+
+  .lobby__plaque-sub {
+    font-size: var(--text-xs);
+  }
+
+  .lobby__notice {
+    max-width: none;
+  }
+
+  .lobby__hotspot-label {
+    display: none;
+  }
+}
+
+/* ---- Back at the reception (the results page): a window on the counter, the registrar's words beside it ---- */
+.return {
+  --s: 2px;
+  display: flex;
+  gap: 1.25rem;
+  align-items: center;
+  margin: 0 0 1.25rem;
+  padding: 0.75rem;
+  border: 1px solid #3b3226;
+  border-radius: 3px;
+  background: linear-gradient(#15120e, #0c0b09);
+}
+
+.return__window {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  width: calc(150 * var(--s));
+  height: calc(72 * var(--s));
+  overflow: hidden;
+  border: 1px solid #000;
+}
+
+.return__room {
+  position: absolute;
+  left: calc(-95 * var(--s));
+  top: calc(-34 * var(--s));
+  width: calc(320 * var(--s));
+  height: calc(144 * var(--s));
+}
+
+.return__room > span {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.return__room > .lobby__registrar {
+  inset: auto;
+  left: calc(152 * var(--s));
+  top: calc(54 * var(--s));
+  width: calc(32 * var(--s));
+  height: calc(48 * var(--s));
+  background-image: var(--hq-registrar);
+  background-size: calc(96 * var(--s)) calc(48 * var(--s));
+}
+
+.return__words {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.return__line {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.45;
+  color: #efe3c4;
+}
+
+.return__home {
+  justify-self: start;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  color: #d2a95c;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .return {
+    animation: return-in 1.2s ease-out backwards;
+  }
+
+  .return__room > .lobby__registrar--speaking {
+    animation: lobby-speak 0.36s steps(1, end) infinite;
+  }
+}
+
+@keyframes return-in {
+  from { filter: brightness(0); }
+}
+
+@media (max-width: 42rem) {
+  .return {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* The narrowest phones: the 1× room is wider than the page's column, so it scrolls sideways inside its own box. */
+@media (max-width: 24rem) {
+  .lobby__stage {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .return {
+    --s: 1px;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

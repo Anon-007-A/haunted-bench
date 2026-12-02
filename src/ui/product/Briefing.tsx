@@ -4,6 +4,7 @@ import type { KeyValueStore } from '../../storage/storage'
 import { MISSIONS, hashFor } from '../routing/route'
 import { AgentBadge, NoAgent } from './AgentBadge'
 import { currentAgent } from './currentAgent'
+import { DispatchSequence } from './DispatchSequence'
 import { nullArchiveMission } from './missions'
 import { PERSONALITY_INFO } from './personalityInfo'
 import type { SessionAgent } from './registrationModel'
@@ -18,11 +19,18 @@ import './product.css'
 interface BriefingProps {
   readonly store: KeyValueStore | null
   readonly session: SessionAgent | null
-  /** Runs the test for this agent. Returns null once it has completed (the app moves on), or why it could not run. */
-  readonly onBegin?: (profile: AgentProfile) => string | null
+  /**
+   * Runs the test for this agent. Returns why it could not run, or, once it has completed, how to open its recording
+   * (called when the dispatch sequence ends or is skipped).
+   */
+  readonly onBegin?: (profile: AgentProfile) => string | (() => void)
 }
 
-type StartState = { readonly status: 'idle' } | { readonly status: 'running' } | { readonly status: 'failed'; readonly message: string }
+type StartState =
+  | { readonly status: 'idle' }
+  | { readonly status: 'running' }
+  | { readonly status: 'failed'; readonly message: string }
+  | { readonly status: 'dispatching'; readonly profile: AgentProfile; readonly open: () => void }
 
 export function Briefing({ store, session, onBegin }: BriefingProps) {
   const agent = currentAgent(session, store)
@@ -30,13 +38,14 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
   const [start, setStart] = useState<StartState>({ status: 'idle' })
 
   function begin(profile: AgentProfile) {
-    if (!onBegin || start.status === 'running') return
+    if (!onBegin || start.status === 'running' || start.status === 'dispatching') return
     setStart({ status: 'running' })
     // The whole test runs in one go and holds the page for a moment: let the "running" state paint first.
     window.requestAnimationFrame(() =>
       window.setTimeout(() => {
-        const failure = onBegin(profile)
-        if (failure !== null) setStart({ status: 'failed', message: failure })
+        const result = onBegin(profile)
+        if (typeof result === 'string') setStart({ status: 'failed', message: result })
+        else setStart({ status: 'dispatching', profile, open: result })
       }, 0),
     )
   }
@@ -154,8 +163,8 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
             <button
               type="button"
               className="button button--primary"
-              disabled={!onBegin || start.status === 'running'}
-              aria-busy={start.status === 'running' ? true : undefined}
+              disabled={!onBegin || start.status === 'running' || start.status === 'dispatching'}
+              aria-busy={start.status === 'running' || start.status === 'dispatching' ? true : undefined}
               aria-describedby="briefing-start-note"
               onClick={() => begin(agent.profile)}
               data-testid="begin-test"
@@ -176,6 +185,7 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
         </>
       )}
 
+      {start.status === 'dispatching' && <DispatchSequence profile={start.profile} onDone={start.open} />}
       <p className="register__actions">
         <a className="register__back" href={hashFor(MISSIONS)}>
           Back to missions

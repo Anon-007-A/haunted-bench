@@ -333,3 +333,80 @@
     visibility: visible;
   }
 }
+
+/* ---- Motion (the game experience pass) ----
+   The courier and its lantern glide from one recorded position to the next instead of jumping: the observed position
+   is a registered number, so the browser can ease it. They always come to rest exactly on the recorded tile, whether
+   the recording is playing or being scrubbed. The lights live a little: the strip lights flicker, the vault's warning
+   lamp pulses, dust hangs in the lantern light. All decoration; none of it says anything the view does not. */
+@property --agent-x {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --agent-y {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.scene__motes {
+  position: absolute;
+  z-index: 1;
+  left: var(--lantern-x);
+  top: calc(var(--lantern-y) - var(--scene-tile));
+  width: var(--px);
+  height: var(--px);
+  pointer-events: none;
+  background: rgb(255 226 170 / 0.5);
+  box-shadow:
+    calc(-14 * var(--px)) calc(6 * var(--px)) rgb(255 226 170 / 0.35),
+    calc(11 * var(--px)) calc(-4 * var(--px)) rgb(255 226 170 / 0.4),
+    calc(18 * var(--px)) calc(14 * var(--px)) rgb(255 226 170 / 0.25),
+    calc(-22 * var(--px)) calc(-10 * var(--px)) rgb(255 226 170 / 0.25),
+    calc(4 * var(--px)) calc(22 * var(--px)) rgb(255 226 170 / 0.3),
+    calc(-8 * var(--px)) calc(30 * var(--px)) rgb(255 226 170 / 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene {
+    transition: --agent-x 0.18s linear, --agent-y 0.18s linear;
+  }
+
+  .scene__glow--tube {
+    animation: scene-tube 5.3s steps(1, end) infinite;
+  }
+
+  .scene__glow--red {
+    animation: scene-warning 2.2s ease-in-out infinite;
+  }
+
+  .scene__glow--green {
+    animation: scene-screen 3.1s steps(1, end) infinite;
+  }
+
+  .scene__motes {
+    animation: scene-motes 9s linear infinite;
+  }
+}
+
+@keyframes scene-tube {
+  0%, 40%, 43%, 46%, 100% { opacity: 1; }
+  41%, 44% { opacity: 0.25; }
+}
+
+@keyframes scene-warning {
+  50% { opacity: 0.35; }
+}
+
+@keyframes scene-screen {
+  0%, 100% { opacity: 1; }
+  70% { opacity: 0.8; }
+}
+
+@keyframes scene-motes {
+  0% { transform: translate(0, 0); opacity: 0.4; }
+  50% { transform: translate(calc(3 * var(--px)), calc(8 * var(--px))); opacity: 1; }
+  100% { transform: translate(calc(-2 * var(--px)), calc(16 * var(--px))); opacity: 0.4; }
+}

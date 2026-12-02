@@ -168,6 +168,7 @@ export function ArchiveScene({ view, look, redactor = { active: false, level: 0 
         </div>
       )}
       {ready && position && <span className="scene__lantern" aria-hidden="true" />}
+      {ready && position && <span className="scene__motes" aria-hidden="true" />}
       <span className="scene__dark" aria-hidden="true" />
       <span className="scene__mood" aria-hidden="true" />
       {redactor.active && <span className="scene__interference" aria-hidden="true" />}

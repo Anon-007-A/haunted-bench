@@ -143,10 +143,16 @@ await runChecks(async (check) => {
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
     await goTo(14)
     await p.sleep(300)
-    // Turn 14 of this run is a Redactor turn: with motion allowed, its one short interference flicker may run once.
+    // Turn 14 of this run is a Redactor turn: with motion allowed, its interference flickers once and its warning lamp
+    // blinks; the ambient lights (tube flicker, the terminal, the vault lamp), the dust in the lantern light and the
+    // glide between positions are decoration and may run. Nothing else moves.
     const moving = await p.eval(`document.querySelector('[data-testid=recording]').getAnimations({ subtree: true }).map((a) => { const t = a.effect.getComputedTiming(); return { target: String(a.effect.target?.className), iterations: t.iterations, duration: t.duration } })`)
     if (value === 'reduce') check('prefers-reduced-motion: reduce: nothing in the recording is animated', moving.length === 0, moving)
-    else check('prefers-reduced-motion: no-preference: only the Redactor interference flickers, once, for under a second', moving.every((m) => m.target === 'scene__interference' && m.iterations === 1 && m.duration <= 1000), moving)
+    else {
+      const AMBIENT = /^(scene__glow scene__glow--(tube|green|red)|scene__motes|recording__overlay-lamp)$/
+      const ONCE = /^(scene__interference|recording__overlay-alert|recording__screen|scene( |$))/
+      check('prefers-reduced-motion: no-preference: only the ambient lights and dust loop; the interference, arrival and glide run once, briefly', moving.every((m) => AMBIENT.test(m.target) || (ONCE.test(m.target) && m.iterations === 1 && m.duration <= 2000)), moving)
+    }
   }
   await p.send('Emulation.setEmulatedMedia', { features: [] })
 

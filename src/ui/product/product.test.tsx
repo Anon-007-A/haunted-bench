@@ -248,9 +248,10 @@ describe('the agent preview', () => {
     expect(testId(html, 'preview-name')).toBe('Lamp')
     expect(testId(html, 'preview-personality')).toBe('Bold')
     expect(testId(html, 'preview-look')).toBe('Rust triangle')
-    expect(html.match(/agent-mark--triangle/g)).toHaveLength(2) // the portrait and the floor-plan tile
-    expect(html.match(/--agent-colour:var\(--hb-agent-rust\)/g)).toHaveLength(2) // both drawn in the chosen colour
-    expect(html).not.toMatch(/--hb-agent-(?!rust)/)
+    // The portrait is the courier in the chosen coat and pin; the floor-plan tile is its mark, in the same look.
+    expect(html).toMatch(/class="agent-card__portrait[^"]*"><span class="courier[^"]*"[^>]*data-colour="rust" data-symbol="triangle"/)
+    expect(html.match(/agent-mark--triangle/g)?.length).toBeGreaterThanOrEqual(1)
+    expect(html).not.toMatch(/--hb-agent-(?!rust)|data-colour="(?!rust)|data-symbol="(?!triangle)/)
   })
 })
 
