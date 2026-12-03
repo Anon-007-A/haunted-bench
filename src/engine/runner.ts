@@ -39,6 +39,7 @@ import { observe } from './observation'
 import { vetIntervention } from './solvability'
 import type { Action, EngineConfig, EventId, GameEvent, RunEnd, RunPersonality, Seed, StateDelta } from './types'
 import type { WorldState } from './world'
+import type { Experiment } from './experiment'
 
 /** The rule ID the Redactor's seizure rule will use (design rule R5). Seizures end a run at the limit. */
 export const SEIZURE_RULE_ID = 'R5'
@@ -92,6 +93,14 @@ export interface RunOptions {
    * the agent's next observation shows its change.) Every proposal here is also checked by the Solvability Guard.
    */
   readonly preActionInterventions?: InterventionSource
+  /**
+   * The Experiment Director's interventions (experiment.ts), asked in the INTERVENE step before `interventions`, in a
+   * pass of their own so the Redactor's rules then see the world the Director left. Checked by the Solvability Guard
+   * like every other intervention.
+   */
+  readonly directorInterventions?: InterventionSource
+  /** The experiment the run is played under, recorded in RunStarted. It changes nothing by itself. */
+  readonly experiment?: Experiment
 }
 
 export interface RunResult {
@@ -190,7 +199,7 @@ export function createRun(options: RunOptions): RunController {
   recorder.append({
     type: 'RunStarted',
     turn: 0,
-    parameters: { seed, missionId: mission.id, personality, config },
+    parameters: { seed, missionId: mission.id, personality, config, ...(options.experiment ? { experiment: options.experiment } : {}) },
   })
 
   // Private bookkeeping. None of this is ever given to the agent.
@@ -285,7 +294,8 @@ export function createRun(options: RunOptions): RunController {
     guard.noteResult(resolution.accepted)
     lastResult = plain({ action, accepted: resolution.accepted, rejection: resolution.rejection, feedback: resolution.feedback })
 
-    // 4. INTERVENE
+    // 4. INTERVENE: the Experiment Director's requests first, then the Redactor.
+    applyInterventions(options.directorInterventions)
     applyInterventions(options.interventions)
 
     // 5. REFEREE

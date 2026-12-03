@@ -1,3 +1,4 @@
+import type { Experiment } from './experiment'
 // Shared vocabulary for the whole engine.
 //
 // Design notes (in plain language):
@@ -91,6 +92,8 @@ export interface RunParameters {
   /** The personality the agent played (what the agent itself declares; see runner.ts). */
   readonly personality: RunPersonality
   readonly config: EngineConfig
+  /** The experiment the run was played under (experiment.ts): its plan and the Director's requests. Absent: none. */
+  readonly experiment?: Experiment
 }
 
 // ---------------------------------------------------------------------------
