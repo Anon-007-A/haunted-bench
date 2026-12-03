@@ -1,6 +1,7 @@
 import { DevMap } from '../DevMap'
 import { RunResults } from '../RunResults'
 import { RunViewer } from '../RunViewer'
+import { LiveSpike } from '../LiveSpike'
 import { DEV_TOOLS, DEV_TOOL_LABELS, hashFor } from '../routing/route'
 import type { DevTool } from '../routing/route'
 import '../replay.css'
@@ -22,7 +23,7 @@ export function DevTools({ tool }: { readonly tool: DevTool }) {
           Leave developer tools
         </a>
       </nav>
-      {tool === 'map' ? <DevMap /> : tool === 'replay' ? <RunViewer /> : <RunResults />}
+      {tool === 'map' ? <DevMap /> : tool === 'replay' ? <RunViewer /> : tool === 'live' ? <LiveSpike /> : <RunResults />}
     </>
   )
 }

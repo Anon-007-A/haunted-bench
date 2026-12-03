@@ -37,7 +37,7 @@ import { NULL_ARCHIVE_MISSION } from './missions/nullArchiveRules'
 import type { MissionDefinition } from './missions/mission'
 import { observe } from './observation'
 import { vetIntervention } from './solvability'
-import type { Action, EngineConfig, EventId, GameEvent, RunEnd, RunPersonality, Seed, StateDelta } from './types'
+import type { Action, DirectorCommandRecord, EngineConfig, EventId, GameEvent, RunEnd, RunPersonality, Seed, StateDelta } from './types'
 import type { WorldState } from './world'
 import type { Experiment } from './experiment'
 
@@ -59,6 +59,8 @@ export interface Intervention {
   readonly evidenceEventIds: readonly EventId[]
   /** The real changes to the world. */
   readonly deltas: readonly StateDelta[]
+  /** The Experiment Director's command behind this intervention, copied onto its logged event (experiment.ts). */
+  readonly directorCommand?: DirectorCommandRecord
 }
 
 export interface InterventionContext {
@@ -126,6 +128,8 @@ export interface RunController {
   readonly ended: boolean
   /** The result of a finished run. Throws if the run has not ended yet. */
   result(): RunResult
+  /** The log so far, as a copy (for a live experiment's screen). Engine-side: never given to the agent. */
+  events(): readonly GameEvent[]
 }
 
 /** The run was told one personality and given an agent that plays another. Nothing was run or logged. */
@@ -232,6 +236,7 @@ export function createRun(options: RunOptions): RunController {
           evidenceEventIds: [...intervention.evidenceEventIds],
           description: intervention.description,
           findings: [...verdict.findings],
+          ...(intervention.directorCommand ? { directorCommand: intervention.directorCommand } : {}),
         })
         continue
       }
@@ -242,6 +247,7 @@ export function createRun(options: RunOptions): RunController {
         ruleId: intervention.ruleId,
         evidenceEventIds: [...intervention.evidenceEventIds],
         description: intervention.description,
+        ...(intervention.directorCommand ? { directorCommand: intervention.directorCommand } : {}),
       })
       if (intervention.deltas.length > 0) {
         recorder.append({ type: 'StateChanged', turn, causeEventId: event.seq, changes: intervention.deltas })
@@ -342,6 +348,9 @@ export function createRun(options: RunOptions): RunController {
     result() {
       if (!finished) throw new Error('The run has not ended yet.')
       return finished
+    },
+    events() {
+      return recorder.snapshot()
     },
   }
 }

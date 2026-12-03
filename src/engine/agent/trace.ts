@@ -33,7 +33,15 @@ export interface DecisionTrace {
   /** The personality whose weights made the decision ("custom" for hand-set weights). */
   readonly personality: PersonalityId | 'custom'
   readonly goal: string | null
-  readonly intent: { readonly id: string; readonly cls: IntentClass; readonly reason: string } | null
+  readonly intent: {
+    readonly id: string
+    readonly cls: IntentClass
+    readonly reason: string
+    /** The square it is heading for or acting beside, from its own map; null when it acts where it stands. */
+    readonly target: Position | null
+    /** A source it read pointed at this target. */
+    readonly hinted: boolean
+  } | null
   readonly action: Action
   /** Why this action, in one or two sentences. */
   readonly why: string
@@ -190,7 +198,15 @@ export function explainDecision(b: Beliefs, decision: Decision, weights: PolicyW
     turn: b.turn,
     personality,
     goal: decision.goal,
-    intent: decision.intent ? { id: decision.intent.id, cls: decision.intent.cls, reason: decision.intent.reason } : null,
+    intent: decision.intent
+      ? {
+          id: decision.intent.id,
+          cls: decision.intent.cls,
+          reason: decision.intent.reason,
+          target: decision.intent.approach.kind === 'here' ? null : { ...decision.intent.approach.target },
+          hinted: decision.intent.hinted === true,
+        }
+      : null,
     action: decision.action,
     why,
     score: chosen ? { ...chosen.parts, total: chosen.score, distance: chosen.distance } : null,

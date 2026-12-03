@@ -331,6 +331,14 @@ export interface GhostInterventionEvent extends EventBase {
   /** The earlier events that made the rule trigger. This keeps every intervention explainable. */
   readonly evidenceEventIds: readonly EventId[]
   readonly description: string
+  /** For the Experiment Director's acts (D-rules) in a live experiment: the command the human gave. */
+  readonly directorCommand?: DirectorCommandRecord
+}
+
+/** The human's command, as recorded on its D-rule event (experiment.ts). Enough to replay it exactly. */
+export interface DirectorCommandRecord {
+  readonly act: string
+  readonly target?: Position
 }
 
 /**
@@ -349,6 +357,8 @@ export interface InterventionSuppressedEvent extends EventBase {
   readonly description: string
   /** What the guard found, one plain-English line per broken check. */
   readonly findings: readonly string[]
+  /** As for GhostIntervention: the Director's command, when a D-rule act was refused. */
+  readonly directorCommand?: DirectorCommandRecord
 }
 
 export interface LoopDetectedEvent extends EventBase {

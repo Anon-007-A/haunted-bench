@@ -7,7 +7,8 @@
 // always lands somewhere sensible.
 
 export const DEV_TOOLS = ['map', 'replay', 'results'] as const
-export type DevTool = (typeof DEV_TOOLS)[number]
+/** The live spike (#/dev/live) is a developer page of its own, not one of the tabs. */
+export type DevTool = (typeof DEV_TOOLS)[number] | 'live'
 
 export type Route =
   /** The company's front door. */
@@ -72,8 +73,8 @@ export function parseHash(hash: string): ParsedHash {
   if (path === '/recording') return { route: RECORDING, recognised: true }
   const dev = /^\/dev\/([a-z]+)$/.exec(path)
   const tool = dev?.[1]
-  if (tool !== undefined && (DEV_TOOLS as readonly string[]).includes(tool)) return { route: { kind: 'dev', tool: tool as DevTool }, recognised: true }
+  if (tool !== undefined && ((DEV_TOOLS as readonly string[]).includes(tool) || tool === 'live')) return { route: { kind: 'dev', tool: tool as DevTool }, recognised: true }
   return { route: ENTRANCE, recognised: false }
 }
 
-export const DEV_TOOL_LABELS: Record<DevTool, string> = { map: 'Map inspector', replay: 'Run replay', results: 'Run results' }
+export const DEV_TOOL_LABELS: Record<DevTool, string> = { map: 'Map inspector', replay: 'Run replay', results: 'Run results', live: 'Live spike' }
