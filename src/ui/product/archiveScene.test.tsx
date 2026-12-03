@@ -151,7 +151,8 @@ describe('the archive scene', () => {
         expect(entry?.sight, `turn ${turn} ${layer} at ${x},${y}`).not.toBe('unseen')
         if (layer.startsWith('item-')) { items += 1; expect(entry?.sight).toBe('visible'); expect(entry?.cell?.slot?.item).toBeDefined() }
         if (layer.startsWith('prop-')) { props += 1; expect(entry?.sight).toBe('visible'); expect(entry?.cell?.marker).toBeTruthy() }
-        if (/-open$/.test(layer)) expect(view.cells.some((c) => c.sight === 'visible' && c.cell?.marker === 'vaultDoorOpen')).toBe(true)
+        // The vault door is drawn open only when seen open now (or with the agent standing in its doorway).
+        if (/-open$/.test(layer)) expect(view.cells.some((c) => c.sight === 'visible' && (c.cell?.marker === 'vaultDoorOpen' || (c.cell?.kind === 'door' && c.cell?.marker === 'agent')))).toBe(true)
       }
     }
     expect(items, 'the sampled turns show items on shelves').toBeGreaterThan(0)
@@ -240,6 +241,22 @@ describe('the archive scene', () => {
     expect(card(r.lastTurn)).toBe('escaped:Out')
     const takenTurns = turns(r).filter((t) => t % 3 === 0 && card(t)?.startsWith('taken:'))
     for (const t of takenTurns) expect(buildAgentView(r, t).inventory.length, `turn ${t}`).toBeGreaterThan(0)
+  })
+
+  it('moments: the vault door seen opening, the climb out on a passed test’s last turn, the lantern out on a failed one', () => {
+    const momentOf = (r: Replay, turn: number) => markup(<RecordingPlayer replay={r} initialTurn={turn} autoplay={false} />).match(/data-moment="([a-zA-Z]+)"/)?.[1] ?? null
+    const openings = turns(replay).filter((t) => t > 400 && t < 420 && momentOf(replay, t) === 'vaultOpening')
+    expect(openings).toHaveLength(1)
+    const t = openings[0] ?? 0
+    const seen = (view: AgentView, marker: string) => view.cells.some((c) => c.sight === 'visible' && c.cell?.marker === marker)
+    expect(seen(buildAgentView(replay, t - 1), 'vaultDoorLocked') && seen(buildAgentView(replay, t), 'vaultDoorOpen')).toBe(true)
+    expect(momentOf(replay, replay.lastTurn)).toBe('escaping')
+    expect(momentOf(replay, replay.lastTurn - 1)).not.toBe('escaping')
+    // Seed 12 (neutral, every rule on) reaches the third seizure on the 48 x 32 archive (personalityRuns.test.ts).
+    const failed = replayOf(12)
+    expect(failed.end?.outcome).toBe('failure')
+    expect(momentOf(failed, failed.lastTurn)).toBe('lost')
+    expect(momentOf(failed, failed.lastTurn - 1)).toBeNull()
   })
 
   it('the minimap gives each square the sight the agent view gives it, and marks only the observed position', () => {

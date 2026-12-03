@@ -135,9 +135,11 @@ function shadeOf(view: AgentView, f: SquareFacts): string {
   return [casts(0, -1) && 'n', casts(-1, 0) && 'w'].filter(Boolean).join(' ')
 }
 
-/** A short card over the scene: the room just entered, an item just taken, the way out. */
+export type SceneMoment = 'vaultOpening' | 'escaping' | 'lost'
+
+/** A short card over the scene: the room just entered, an item just taken, the vault opened, the way out, the end. */
 export interface SceneCaption {
-  readonly kind: 'room' | 'taken' | 'escaped'
+  readonly kind: 'room' | 'taken' | 'opened' | 'escaped' | 'lost'
   readonly title: string
   readonly line: string
 }
@@ -155,15 +157,25 @@ interface ArchiveSceneProps {
   readonly redactor?: { readonly active: boolean; readonly level: number }
   /** A card to show over the scene this turn, worked out by the recording from the view and the feed. */
   readonly caption?: SceneCaption | null
+  /**
+   * A moment the scene plays, worked out by the recording from the agent's own views and the sealed ending:
+   * the vault door seen opening, the courier climbing out on the last turn of a passed test, or the lantern going out on
+   * the last turn of one that did not pass.
+   */
+  readonly moment?: SceneMoment | null
   /** Where the Redactor is glimpsed this turn (redactorPresence.ts: tied to its logged changes, placed from the view). */
   readonly presence?: { readonly x: number; readonly y: number; readonly phase: 'appear' | 'watch' | 'leave'; readonly since: number } | null
+  /** Called with a square when the client clicks one the agent has seen (the inspection card); none: not clickable. */
+  readonly onSquare?: (x: number, y: number) => void
+  /** The square being inspected, outlined. */
+  readonly inspected?: Point | null
   /** The loader for the sheets. Defaults to the shared one (tests pass their own). */
   readonly loader?: SpriteLoader<WorldSheet>
 }
 
 const tileVars = (x: number, y: number) => ({ '--x': x, '--y': y })
 
-export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, loader = worldLoader }: ArchiveSceneProps) {
+export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, moment = null, onSquare, inspected = null, loader = worldLoader }: ArchiveSceneProps) {
   const sheets = [useSpriteStatus<WorldSheet>('ground', loader), useSpriteStatus<WorldSheet>('objects', loader), useSpriteStatus<WorldSheet>('redactor', loader)]
   const ready = sheets.every((status) => status === 'ready')
   const position = view.position
@@ -213,6 +225,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
             data-room={facts.theme ?? undefined}
             data-cell={base}
             data-shade={shade || undefined}
+            data-inspected={inspected && inspected.x === x && inspected.y === y ? '' : undefined}
           />,
         )
         const thing = standingCell(view, facts)
@@ -220,6 +233,9 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
         // Tall things in the row just south of the courier, beside or under it, stand in front of it.
         if (thing && position && y === position.y + 1 && Math.abs(x - position.x) <= 1 && FRONT.test(thing.cell))
           standing.push(<span key={`f${entry.key}`} className={`scene__thing scene__thing--${entry.sight} scene__thing--front`} style={{ ...tileVars(x, y), ...cellVars(thing.cell) } as CSSProperties} data-layer={thing.cell} data-front="" />)
+        // The vault door seen opening: the shut door is drawn over the open one and rolls aside.
+        if (thing && moment === 'vaultOpening' && thing.cell.startsWith('vault-') && thing.cell.endsWith('-open'))
+          standing.push(<span key={`d${entry.key}`} className="scene__thing scene__thing--visible scene__thing--door-rolling" style={{ ...tileVars(x, y), ...cellVars(thing.cell.replace(/-open$/, '') as ObjectCell), zIndex: y * 10 + 4 } as CSSProperties} data-layer="door-rolling" />)
         const item = itemCell(facts)
         if (item) standing.push(<span key={`i${entry.key}`} className="scene__thing scene__thing--visible scene__thing--item" style={{ ...tileVars(x, y), ...cellVars(item.cell), '--lift': item.lift ?? 0, zIndex: y * 10 + 4 } as CSSProperties} data-layer={item.cell} />)
       }
@@ -237,7 +253,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
 
   return (
     <div
-      className={`scene${ready ? '' : ' scene--fallback'}${redactor.active ? ' scene--redactor' : ''}`}
+      className={`scene${ready ? '' : ' scene--fallback'}${redactor.active ? ' scene--redactor' : ''}${moment ? ` scene--${moment}` : ''}`}
       style={style}
       role="group"
       aria-label={`The archive as the agent saw it at the start of turn ${view.turn}: ${view.visibleCount} squares in sight, ${view.rememberedCount} seen earlier${zone ? `, in ${ROOM_TITLES[zone].title}` : ''}`}
@@ -247,8 +263,21 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
       data-remembered={view.rememberedCount}
       data-redactor={redactor.active ? 'active' : undefined}
       data-zone={zone ?? undefined}
+      data-moment={moment ?? undefined}
     >
-      <div className="scene__world" data-testid="scene-world">
+      <div
+        className="scene__world"
+        data-testid="scene-world"
+        data-clickable={onSquare ? '' : undefined}
+        onClick={
+          onSquare
+            ? (event) => {
+                const tile = (event.target as HTMLElement).closest('.scene__tile') as HTMLElement | null
+                if (tile) onSquare(Number(tile.dataset.x), Number(tile.dataset.y))
+              }
+            : undefined
+        }
+      >
         {ready ? (
           <>
             <div className="scene__ground">{ground}</div>

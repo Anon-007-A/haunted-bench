@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Replay } from '../../engine'
 import type { AgentLook } from '../../storage/agentProfile'
 import type { KeyValueStore } from '../../storage/storage'
@@ -10,11 +10,12 @@ import { useReplayPlayback } from '../useReplayPlayback'
 import { feedBefore, feedForTurn, outcomeAt, redactorSoFar } from './missionFeed'
 import type { FeedTurn } from './missionFeed'
 import { ArchiveScene, SceneMinimap } from './ArchiveScene'
-import type { SceneCaption } from './ArchiveScene'
+import type { SceneCaption, SceneMoment } from './ArchiveScene'
 import { ROOM_TITLES, zoneOf } from './archiveRooms'
 import type { AgentView } from '../agentViewModel'
 import { RecordingLegend } from './RecordingLegend'
 import { glimpseStarts, presenceAt } from './redactorPresence'
+import { describeSquare, recordingMoments } from './recordingMoments'
 import { currentAgent } from './currentAgent'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
 import type { SessionAgent } from './registrationModel'
@@ -123,15 +124,43 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
   const redactorActs = now.lines.some((line) => line.tone === 'redactor' || line.tone === 'redactorRefused')
   const recent = [view, ...[1, 2, 3].map((back) => (turn - back >= 0 ? buildAgentView(replay, turn - back) : null))]
   const starts = useMemo(() => glimpseStarts(replay), [replay])
+  const moments = useMemo(() => recordingMoments(replay), [replay])
+  const [inspected, setInspected] = useState<{ x: number; y: number } | null>(null)
+  const [mapOpen, setMapOpen] = useState(false)
+  const inspection = inspected ? describeSquare(view.cells[inspected.y * view.width + inspected.x] ?? { key: '', x: 0, y: 0, sight: 'unseen', cell: null }) : null
+  const nextMoment = moments.find((m) => m.turn > turn)
+  const jump = (to: number) => { dispatch({ type: 'pause' }); dispatch({ type: 'seek', turn: to }) }
   const presence = presenceAt(replay, turn, starts)
-  const caption = turn === replay.lastTurn && outcome?.end?.outcome === 'success' ? ESCAPED : captionFor(recent)
+  const ended = turn === replay.lastTurn && outcome?.end ? outcome.end.outcome : null
+  const opening = doorSeenOpening(view, recent[1] ?? null)
+  const moment: SceneMoment | null = ended === 'success' ? 'escaping' : ended ? 'lost' : opening ? 'vaultOpening' : null
+  const caption = ended === 'success' ? ESCAPED : ended ? LOST : opening ? OPENED : captionFor(recent)
   return (
     <section className="recording" aria-label="Recording" data-testid="recording" data-turn={turn} data-last-turn={replay.lastTurn}>
       <div className="recording__stage">
         <section className={`recording__main${redactorActs ? ' recording__main--redactor' : ''}`} aria-label="What the agent saw">
           <div className="recording__screen">
             <div className="recording__frame">
-              <ArchiveScene view={view} look={look} previous={recent[1]?.position ?? null} redactor={{ active: redactorActs, level: redactor.changed }} caption={caption} presence={presence} />
+              <ArchiveScene view={view} look={look} previous={recent[1]?.position ?? null} redactor={{ active: redactorActs, level: redactor.changed }} caption={caption} presence={presence} moment={moment} inspected={inspection ? inspected : null} onSquare={(x, y) => setInspected((was) => (was && was.x === x && was.y === y ? null : { x, y }))} />
+              {mapOpen && (
+                <div className="recording__mapview" data-testid="mapview">
+                  <p className="recording__mapview-title">Discovered so far</p>
+                  <SceneMinimap view={view} />
+                </div>
+              )}
+              {inspection && (
+                <div className="recording__inspect" data-testid="inspection" role="status">
+                  <p className="recording__inspect-title">{inspection.title}</p>
+                  {inspection.lines.map((line) => (
+                    <p key={line} className="recording__inspect-line">
+                      {line}
+                    </p>
+                  ))}
+                  <button type="button" className="recording__inspect-close" onClick={() => setInspected(null)}>
+                    Close
+                  </button>
+                </div>
+              )}
             </div>
             {/* The playback overlay on the screen: decoration repeating what the controls and the log say. */}
             <div className="recording__overlay" aria-hidden="true">
@@ -149,6 +178,25 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
           </div>
           <div className="recording__deck">
             <PlaybackControls state={playback} dispatch={dispatch} />
+            <div className="recording__tools" role="group" aria-label="Spectator tools">
+              <label className="recording__moments">
+                <select value="" aria-label="Jump to a moment" onChange={(event) => event.target.value !== '' && jump(Number(event.target.value))} data-testid="moments">
+                  <option value="">Moments…</option>
+                  {moments.map((m) => (
+                    <option key={`${m.turn}-${m.kind}-${m.label}`} value={m.turn}>
+                      T {String(m.turn).padStart(3, '0')} · {m.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={() => nextMoment && jump(nextMoment.turn)} disabled={!nextMoment} data-testid="next-moment">
+                Next moment
+              </button>
+              <button type="button" aria-pressed={mapOpen} onClick={() => setMapOpen((open) => !open)} data-testid="map-toggle">
+                {mapOpen ? 'Hide map' : 'Discovered map'}
+              </button>
+            </div>
+            <p className="hint recording__tools-note">Click a square the agent has seen to inspect it.</p>
           </div>
         </section>
 
@@ -218,6 +266,15 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
 const roomAt = (view: AgentView | null) => (view?.position ? zoneOf(view.position.x, view.position.y) : null)
 
 const ESCAPED: SceneCaption = { kind: 'escaped', title: 'Out', line: 'Up the service stairwell, out of the Null Archive.' }
+const LOST: SceneCaption = { kind: 'lost', title: 'The recording ends', line: 'The courier did not get out with the record.' }
+const OPENED: SceneCaption = { kind: 'opened', title: 'The vault opens', line: 'The bolts draw back. Something inside has been waiting.' }
+
+/** The vault door seen shut on the turn before and seen open now: the moment it opens, from the agent's own views. */
+function doorSeenOpening(now: AgentView, before: AgentView | null): boolean {
+  if (!before) return false
+  const marker = (view: AgentView, wanted: string) => view.cells.some((c) => c.sight === 'visible' && c.cell?.marker === wanted)
+  return marker(now, 'vaultDoorOpen') && marker(before, 'vaultDoorLocked')
+}
 
 /** What happened between two consecutive views that earns a card: a new room walked into, or an item picked up. */
 function eventBetween(now: AgentView, before: AgentView | null): SceneCaption | null {

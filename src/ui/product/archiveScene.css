@@ -57,6 +57,9 @@
   position: absolute;
   inset: 0;
 }
+.scene__standing {
+  pointer-events: none;
+}
 .scene__tile,
 .scene__thing {
   position: absolute;
@@ -100,6 +103,15 @@
 /* A standing thing in front of the courier, drawn again over it. */
 .scene__thing--front {
   z-index: 2600 !important;
+}
+/* The square the client is inspecting. */
+.scene__tile[data-inspected] {
+  outline: 2px solid #e8c27a;
+  outline-offset: -2px;
+  z-index: 1;
+}
+.scene__world[data-clickable] .scene__tile {
+  cursor: zoom-in;
 }
 /* What the agent saw before but not now: cold and drained, like a memory of the place. */
 .scene__tile--remembered,
@@ -194,6 +206,25 @@
   image-rendering: pixelated;
   filter: brightness(0.78) drop-shadow(0 0 2px rgb(10 10 10)) drop-shadow(0 0 14px rgb(150 40 30 / 0.55));
 }
+/* ---- Moments ---- */
+/* The courier climbs the stair out: a passed test's last turn. The way out burns green. */
+.scene--escaping .scene__courier {
+  opacity: 0;
+}
+.scene--escaping .scene__glow--green {
+  --a: 0.55;
+}
+/* A test that did not pass: on its last turn the lantern gutters and the dark closes in. */
+.scene--lost .scene__dark {
+  background: rgb(2 3 6 / 0.88);
+}
+.scene--lost .scene__courier {
+  filter: grayscale(0.7) brightness(0.6);
+}
+/* The vault door seen opening: the shut door rolls aside over the open one, and the room shakes once. */
+.scene__thing--door-rolling {
+  opacity: 0;
+}
 /* ---- The caption card: a room entered, an item taken, the way out ---- */
 .scene__caption {
   position: absolute;
@@ -225,12 +256,15 @@
 .scene__caption--escaped {
   border-left-color: #9fd4a8;
 }
-.scene__caption--escaped {
+.scene__caption--escaped,
+.scene__caption--lost {
   left: 50%;
   bottom: 50%;
   transform: translate(-50%, 50%);
   text-align: center;
 }
+.scene__caption--opened,
+.scene__caption--lost,
 .scene[data-zone='restrictedVault'] .scene__caption--room {
   border-left-color: #d0533f;
 }
@@ -337,8 +371,21 @@
   .scene__caption {
     animation: scene-caption 1.9s ease-out 1 both;
   }
-  .scene__caption--escaped {
+  .scene__caption--escaped,
+  .scene__caption--lost {
     animation: none;
+  }
+  .scene--escaping .scene__courier {
+    animation: scene-climb 1.6s ease-in 1 both;
+  }
+  .scene--lost .scene__dark {
+    animation: scene-gutter 1.4s steps(1, end) 1 both;
+  }
+  .scene__thing--door-rolling {
+    animation: scene-door 1.6s ease-in 1 both;
+  }
+  .scene--vaultOpening .scene__world {
+    animation: scene-shake 0.5s steps(5, end) 1 both;
   }
 }
 @keyframes scene-flicker {
@@ -378,6 +425,28 @@
   45% { opacity: 0.1; }
   55% { opacity: 0.9; }
   100% { background-position: calc(-144px * var(--s)) 0; opacity: 0; }
+}
+@keyframes scene-climb {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes scene-gutter {
+  0% { background: rgb(2 3 6 / 0.6); }
+  20% { background: rgb(2 3 6 / 0.85); }
+  30% { background: rgb(2 3 6 / 0.65); }
+  45%, 100% { background: rgb(2 3 6 / 0.88); }
+}
+@keyframes scene-door {
+  0% { opacity: 1; transform: none; }
+  25% { opacity: 1; transform: translateX(calc(2px * var(--s))); }
+  100% { opacity: 0; transform: translateX(calc(-30px * var(--s))); }
+}
+@keyframes scene-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translate(3px, 0); }
+  40% { transform: translate(-3px, 1px); }
+  60% { transform: translate(2px, -1px); }
+  80% { transform: translate(-1px, 0); }
 }
 @keyframes scene-caption {
   0% { opacity: 0; transform: translateY(6px); }

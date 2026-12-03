@@ -15,9 +15,12 @@ Built for Kiroween 2026.
 3. **Read the file.** FILE NA-0417, THE NULL ARCHIVE: the orders given to the operative word for word, the Redactor's
    behaviours, how the test ends and what is assessed.
 4. **Dispatch it.** The card is stamped, the archive lift goes down, and the mission's title comes up out of the dark.
-5. **Watch the recording.** The operative explores the archive on its own, lantern in hand, while the Redactor moves
-   records, rewrites labels, shuts corridors and takes things out of its hands. Play, pause, step, scrub and change
-   speed; follow the incident log and the field map.
+5. **Watch the recording.** The operative explores a 48 × 32 archive of nine rooms on its own, lantern in hand: the
+   Intake Hall, the Index Hall, the long aisles of the Stacks, Lost Property, the Forgotten Wing with its shifting
+   corridor, the Records Hall, the Registry Office, the Restricted Vault and the Service Exit. A camera follows it; tall
+   shelving blocks its sight. The Redactor moves records, rewrites labels, shuts corridors and takes things out of its
+   hands. Play, pause, step, scrub, change speed, jump to the important moments, open the discovered map, and click a
+   square the operative has seen to inspect it.
 6. **Return to the reception** for the forensic report: the outcome, a grade, four skill scores (memory, planning,
    adaptability, recovery), and the recorded events every verdict cites.
 
@@ -29,6 +32,10 @@ Built for Kiroween 2026.
   Director") intervening by its rules, and writes an event log. The same seed and temperament give the same run.
 - **The recording is played back from that log.** It is not live: the test has finished before playback starts. It
   shows only what the operative observed; nothing hidden from it (which record is genuine, codes, headers) is shown.
+- **The Redactor's figure is presentation.** The Redactor acts through the engine's rules, and every change it makes is
+  in the log. The tall paper-faced figure the recording glimpses is not a creature in the simulation: it appears only
+  on the turn of a real change, or when the operative next walks into the place the change concerns, and only where the
+  operative could see. It never shows which item, shelf or route changed.
 - **The assessment is computed from the event log alone.** The conversation at the reception is narrative: nothing
   you choose there changes a test.
 - **Nothing is sent anywhere.** Your operative's details and the reference to your last test stay in this browser

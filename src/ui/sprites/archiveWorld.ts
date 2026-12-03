@@ -182,7 +182,8 @@ function vaultDoorSeenOpen(view: AgentView, f: SquareFacts): boolean {
   for (let dx = -2; dx <= 2; dx++) {
     if (f.dressing(dx, 0) !== 'D') continue
     const door = view.cells[f.y * view.width + f.x + dx]
-    return door?.sight === 'visible' && door.cell?.marker === 'vaultDoorOpen'
+    // Standing on the door's square, the agent is in the open doorway.
+    return door?.sight === 'visible' && (door.cell?.marker === 'vaultDoorOpen' || door.cell?.marker === 'agent')
   }
   return false
 }

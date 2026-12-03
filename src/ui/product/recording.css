@@ -615,3 +615,94 @@
   50% { transform: translateX(-3px); }
   100% { transform: none; }
 }
+
+/* ---- Spectator tools: moments to jump to, the discovered map, the inspection card ---- */
+.recording__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+}
+.recording__tools select,
+.recording__tools button {
+  font: inherit;
+  min-height: 2rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid #4a3f2c;
+  background: #15120d;
+  color: var(--hb-text);
+}
+.recording__moments {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 22rem;
+}
+.recording__tools select {
+  width: 100%;
+}
+.recording__tools button[aria-pressed='true'] {
+  border-color: #d2a95c;
+}
+.recording__tools button:disabled {
+  opacity: 0.5;
+}
+.recording__tools-note {
+  margin: 0.35rem 0 0;
+  font-size: var(--text-xs);
+}
+.recording__mapview,
+.recording__inspect {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid #4a3f2c;
+  background: rgb(8 7 5 / 0.92);
+  font-family: var(--font-data);
+  line-height: 1.35;
+}
+.recording__mapview {
+  top: 12px;
+  right: 12px;
+  padding: 0.5rem;
+}
+.recording__mapview .minimap {
+  grid-template-columns: repeat(var(--scene-cols), 8px);
+  grid-template-rows: repeat(var(--scene-rows), 8px);
+}
+.recording__mapview-title {
+  margin: 0 0 0.35rem;
+  font-size: var(--text-xs);
+  color: #c9bd9e;
+}
+.recording__inspect {
+  right: 12px;
+  bottom: 12px;
+  max-width: min(20rem, calc(100% - 24px));
+  padding: 0.55rem 0.8rem;
+}
+.recording__inspect-title {
+  margin: 0;
+  font-weight: 700;
+  color: #efe3c4;
+}
+.recording__inspect-line {
+  margin: 0.15rem 0 0;
+  font-size: var(--text-xs);
+  color: #c9bd9e;
+}
+.recording__inspect-close {
+  margin-top: 0.4rem;
+  font: inherit;
+  font-size: var(--text-xs);
+  border: 1px solid #4a3f2c;
+  background: transparent;
+  color: var(--hb-text);
+}
+@media (max-width: 36rem) {
+  .recording__mapview .minimap {
+    grid-template-columns: repeat(var(--scene-cols), 5px);
+    grid-template-rows: repeat(var(--scene-rows), 5px);
+  }
+}
