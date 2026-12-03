@@ -54,7 +54,8 @@ export function MissionRecording({ test, store, session, play, onRestored, onDir
   const replay = shown?.run.replay ?? null
   // After an intervention the recording carries on from the turn it was made on.
   const [resumeTurn, setResumeTurn] = useState<number | null>(null)
-  const director = shown && replay && onDirected ? directorFor(shown, replay, (act, turn) => {
+  // A mission played on the mission screen already had its acts; the old one-intervention console is for other tests.
+  const director = shown && replay && onDirected && !shown.reference.commands ? directorFor(shown, replay, (act, turn) => {
     const result = interveneInTest(store, shown, { turn, act }, play)
     if (!result.ok) return result.message
     setResumeTurn(turn)

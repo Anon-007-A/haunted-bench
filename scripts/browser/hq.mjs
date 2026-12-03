@@ -9,7 +9,7 @@
 // compared byte for byte with those of an older build, to show that V2 left them unchanged.
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
-import { $, byText, layoutProbe, openPage, runChecks, SHOTS } from './cdp.mjs'
+import { $, byText, layoutProbe, openPage, runChecks, SHOTS, finishMission } from './cdp.mjs'
 
 const TAG = process.env.HB_TAG ?? 'v2'
 const CAPTURE_ONLY = process.env.HB_MODE === 'capture'
@@ -98,7 +98,7 @@ await runChecks(async (check) => {
   await p.open('#/missions/null-archive')
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
 
   // ---- Screenshots of every page at every width ----
   for (const width of WIDTHS) {
@@ -204,7 +204,7 @@ await runChecks(async (check) => {
   check('"Change agent" opens registration', (await hash()) === '#/register')
   await p.open('#/missions/null-archive')
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
   check('"Deploy the agent" still runs the test and opens its recording', (await hash()) === '#/recording')
   await p.open('#/')
   await p.click(`[...document.querySelectorAll('.shell__footer a')].find((a) => a.textContent === 'Map inspector')`)

@@ -9,12 +9,18 @@ import { MissionRecording } from './ui/product/MissionRecording'
 import { MissionSelect } from './ui/product/MissionSelect'
 import { Registration } from './ui/product/Registration'
 import type { SessionAgent } from './ui/product/registrationModel'
-import { beginClientTest, experimentReference } from './ui/product/testRun'
-import type { Experiment } from './engine'
+import { browserRandom, experimentReference, finishLiveTest, freshSeed } from './ui/product/testRun'
+import { commandsOf, hashLog } from './engine'
+import type { Experiment, GameEvent, TimedCommand } from './engine'
+import { LiveMission } from './ui/product/LiveMission'
+import { LiveSession } from './ui/product/liveSession'
+import type { MissionInput } from './ui/product/liveSession'
+import { clearMissionInProgress, loadMissionInProgress, saveMissionInProgress } from './storage/missionInProgress'
+import type { RunAgent } from './ui/product/testRun'
 import type { RandomSource, ShownTest } from './ui/product/testRun'
 import { browserHashLocation, fixedHashLocation, useHashRoute } from './ui/routing/hashLocation'
 import type { HashLocation } from './ui/routing/hashLocation'
-import { MISSIONS, RECORDING } from './ui/routing/route'
+import { BRIEFING, MISSION, MISSIONS, RECORDING, RESULTS, hashFor } from './ui/routing/route'
 import { DevTools } from './ui/shell/DevTools'
 import { ProductShell } from './ui/shell/ProductShell'
 
@@ -26,6 +32,25 @@ import { ProductShell } from './ui/shell/ProductShell'
 /** The browser's location and storage, found once. Both are null outside a browser (for example in tests). */
 const BROWSER_LOCATION = browserHashLocation()
 const BROWSER_STORE = typeof window === 'undefined' ? null : browserStore()
+
+interface MissionState {
+  readonly input: MissionInput
+  readonly agent: RunAgent
+  readonly resume: { readonly commands: readonly TimedCommand[]; readonly turn: number; readonly prefixHash: string } | null
+  readonly key: number
+}
+
+/** A mission left on this device: it carries on where it was. */
+function missionFromStore(store: KeyValueStore | null): MissionState | null {
+  const saved = loadMissionInProgress(store)
+  if (!saved) return null
+  return {
+    input: { seed: saved.seed, personality: saved.personality, plan: saved.plan },
+    agent: { name: saved.agentName, personality: saved.personality, look: saved.look },
+    resume: { commands: saved.commands, turn: saved.turn, prefixHash: saved.prefixHash },
+    key: saved.seed,
+  }
+}
 
 export interface AppProps {
   /** Where to read the route from. Defaults to the browser's address bar; tests pass a fixed or fake one. */
@@ -63,12 +88,38 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
   }, [route.kind])
 
   /** Runs a whole test for this agent. Returns why it could not run, or, once it has completed, how to open its recording. */
+  // The mission being played on the mission screen: started from the briefing, or found on this device after a reload.
+  const [mission, setMission] = useState<MissionState | null>(() => missionFromStore(store))
+  /** Sends the agent in: a fresh secure seed and the experiment's plan; the mission screen then plays it. */
   function beginTest(profile: AgentProfile, experiment: Experiment): string | { readonly open: () => void; readonly reference: string } {
-    const started = beginClientTest(store, profile, random, undefined, experiment)
-    if (!started.ok) return started.message
-    setTest(started.test)
-    return { open: () => location.push(RECORDING), reference: experimentReference(started.test.reference.seed) }
+    const seed = freshSeed(random === undefined ? browserRandom() : random)
+    if (!seed.ok) return seed.message
+    const input = { seed: seed.seed, personality: profile.personality, plan: experiment.plan }
+    const agent = { name: profile.name, personality: profile.personality, look: profile.look }
+    const fresh = LiveSession.start(input).progress()
+    saveMissionInProgress(store, { seed: input.seed, personality: input.personality, agentName: agent.name, look: agent.look, plan: input.plan, ...fresh })
+    setMission({ input, agent, resume: null, key: seed.seed })
+    return { open: () => location.push(MISSION), reference: experimentReference(seed.seed) }
   }
+  const missionDone = useCallback(
+    (events: readonly GameEvent[]) => {
+      if (!mission) return
+      const finished = finishLiveTest(store, mission.agent, mission.input.seed, mission.input.plan, events)
+      if (finished.ok) setTest(finished.test)
+      clearMissionInProgress(store)
+      // Coming back to the mission screen (browser back) shows this mission ended, not a fresh run.
+      const last = events[events.length - 1]
+      setMission({ ...mission, resume: { commands: commandsOf(events), turn: last?.turn ?? 0, prefixHash: hashLog(events) } })
+    },
+    [mission, store],
+  )
+  const missionProgress = useCallback(
+    (progress: ReturnType<LiveSession['progress']>) => {
+      if (!mission) return
+      saveMissionInProgress(store, { seed: mission.input.seed, personality: mission.input.personality, agentName: mission.agent.name, look: mission.agent.look, plan: mission.input.plan, ...progress })
+    },
+    [mission, store],
+  )
 
   if (route.kind === 'dev') return <DevTools tool={route.tool} />
   return (
@@ -86,6 +137,30 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
         <MissionSelect store={store} session={session} />
       ) : route.kind === 'briefing' ? (
         <Briefing store={store} session={session} onBegin={beginTest} />
+      ) : route.kind === 'mission' ? (
+        mission ? (
+          <LiveMission
+            key={mission.key}
+            input={mission.input}
+            agentName={mission.agent.name}
+            look={mission.agent.look}
+            resume={mission.resume}
+            onProgress={missionProgress}
+            onFinished={missionDone}
+            recordingHref={hashFor(RECORDING)}
+            resultsHref={hashFor(RESULTS)}
+          />
+        ) : (
+          <section className="register" data-testid="no-mission">
+            <h1 className="briefing__title">No mission under way</h1>
+            <p>There is no mission in progress on this device. Prepare one from the briefing.</p>
+            <p className="register__actions">
+              <a className="button button--primary" href={hashFor(BRIEFING)}>
+                Go to the briefing
+              </a>
+            </p>
+          </section>
+        )
       ) : route.kind === 'recording' ? (
         <MissionRecording test={test} store={store} session={session} onRestored={keepRestored} onDirected={setTest} />
       ) : route.kind === 'results' ? (

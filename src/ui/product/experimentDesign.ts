@@ -1,4 +1,4 @@
-import { DIRECTOR_TOKENS, EXPERIMENT_RULES, STANDARD_PLAN, VISION_RADIUS } from '../../engine'
+import { EXPERIMENT_RULES, STANDARD_PLAN, VISION_RADIUS } from '../../engine'
 import type { DirectorAct, ExperimentPlan, ExperimentRuleId, Intensity, Lighting } from '../../engine'
 import { GHOST_BEHAVIOURS } from './missions'
 
@@ -94,4 +94,4 @@ export const DIRECTOR_ACTS: Readonly<Record<DirectorAct, { readonly name: string
   },
 }
 
-export const DIRECTOR_TOKEN_LINE = `You hold ${DIRECTOR_TOKENS === 1 ? 'one intervention' : `${DIRECTOR_TOKENS} interventions`}. During the recording you may shuffle the Stacks or shift the corridor, once, at the moment you choose. Use it early or keep it for later: once spent, it is spent.`
+export const DIRECTOR_TOKEN_LINE = 'During the mission you are the Redactor: you may shuffle a shelf the agent can see, shift the corridor, and take what it carries, each once, at the moments you choose.'

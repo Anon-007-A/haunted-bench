@@ -455,3 +455,29 @@
   80% { opacity: 1; }
   100% { opacity: 0.85; }
 }
+/* A square the client may choose for an act: outlined in the Redactor's red over everything, pulsing gently. */
+.scene__aim {
+  position: absolute;
+  z-index: 2450;
+  left: calc(var(--x) * var(--t));
+  top: calc(var(--y) * var(--t));
+  width: var(--t);
+  height: var(--t);
+  box-sizing: border-box;
+  border: 3px dashed #e0604a;
+  background: rgb(208 83 63 / 0.14);
+  cursor: crosshair;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene__aim {
+    animation: scene-aim 1.2s ease-in-out infinite;
+  }
+}
+@keyframes scene-aim {
+  50% { border-color: rgb(224 96 74 / 0.45); }
+}
+.scene__aim[data-chosen] {
+  border-style: solid;
+  background: rgb(208 83 63 / 0.3);
+  animation: none;
+}

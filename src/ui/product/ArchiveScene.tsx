@@ -169,13 +169,15 @@ interface ArchiveSceneProps {
   readonly onSquare?: (x: number, y: number) => void
   /** The square being inspected, outlined. */
   readonly inspected?: Point | null
+  /** Squares the client may choose right now (the shelves an act can be aimed at), marked; keys are "x,y". */
+  readonly aims?: ReadonlySet<string> | null
   /** The loader for the sheets. Defaults to the shared one (tests pass their own). */
   readonly loader?: SpriteLoader<WorldSheet>
 }
 
 const tileVars = (x: number, y: number) => ({ '--x': x, '--y': y })
 
-export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, moment = null, onSquare, inspected = null, loader = worldLoader }: ArchiveSceneProps) {
+export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, moment = null, onSquare, inspected = null, aims = null, loader = worldLoader }: ArchiveSceneProps) {
   const sheets = [useSpriteStatus<WorldSheet>('ground', loader), useSpriteStatus<WorldSheet>('objects', loader), useSpriteStatus<WorldSheet>('redactor', loader)]
   const ready = sheets.every((status) => status === 'ready')
   const position = view.position
@@ -226,6 +228,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
             data-cell={base}
             data-shade={shade || undefined}
             data-inspected={inspected && inspected.x === x && inspected.y === y ? '' : undefined}
+            data-aim={aims?.has(entry.key) ? '' : undefined}
           />,
         )
         const thing = standingCell(view, facts)
@@ -272,7 +275,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
         onClick={
           onSquare
             ? (event) => {
-                const tile = (event.target as HTMLElement).closest('.scene__tile') as HTMLElement | null
+                const tile = (event.target as HTMLElement).closest('.scene__tile, .scene__aim') as HTMLElement | null
                 if (tile) onSquare(Number(tile.dataset.x), Number(tile.dataset.y))
               }
             : undefined
@@ -298,6 +301,12 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
               )}
             </div>
             <span className="scene__dark" style={darkStyle} aria-hidden="true" />
+            {aims &&
+              [...aims].map((key) => {
+                const [x, y] = key.split(',').map(Number)
+                const chosen = inspected !== null && inspected.x === x && inspected.y === y
+                return <span key={`aim-${key}`} className="scene__aim" style={tileVars(x ?? 0, y ?? 0) as CSSProperties} data-x={x} data-y={y} data-chosen={chosen ? '' : undefined} data-testid="scene-aim" />
+              })}
             <div className="scene__lights" aria-hidden="true">
               {lights.map((light, i) => (
                 <span

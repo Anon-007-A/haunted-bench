@@ -108,7 +108,7 @@ export function ExperimentDesigner({ plan, onChange, disabled = false }: Experim
           </ul>
         </div>
         <div className="lab__read lab__read--token">
-          <h3 className="lab__read-title">Your intervention</h3>
+          <h3 className="lab__read-title">Your acts</h3>
           <p className="lab__token">
             <span className="lab__token-mark" aria-hidden="true" />
             {DIRECTOR_TOKEN_LINE}

@@ -67,70 +67,85 @@ function discoveryLine(facts: AgentFacingTurn): string | null {
   }
 }
 
+export interface PointTracker {
+  /** The decision point on this turn, if any. Call once per turn, in order, from turn 1. */
+  advance(replay: Replay, traces: ReadonlyMap<number, IntentTrace>, turn: number): DecisionPoint | null
+}
+
+/** Finds decision points turn by turn, so a live screen can ask about each new turn without going over the run again. */
+export function createPointTracker(): PointTracker {
+  const visited = new Set<ZoneId>()
+  let previous: { cls: string | null; target: string | null; goal: string | null } = { cls: null, target: null, goal: null }
+  let lastMajor = -Infinity
+  let carried: readonly string[] = []
+  return {
+    advance(replay, traces, turn) {
+      const facts = agentFacingTurn(replay, turn)
+      const kinds: PointKind[] = []
+      const lines: string[] = []
+      const at = facts.observation?.agentPosition
+      const zone = at ? zoneOf(at.x, at.y) : null
+      if (zone && !visited.has(zone)) {
+        visited.add(zone)
+        if (turn > 1 || zone !== 'intakeHall') {
+          kinds.push('room')
+          lines.push(`Entered ${ROOM_TITLES[zone].title} for the first time.`)
+        }
+      }
+      // What it carries, by its own observation: a loss is an item gone that it did not put down itself.
+      const now = (facts.observation?.inventory ?? []).map((item) => item.id)
+      const before = agentFacingTurn(replay, turn - 1)
+      const dropped = before.action?.kind === 'drop' && before.answer === 'accepted' ? [before.action.itemId] : []
+      if (turn > 1 && carried.some((id) => !now.includes(id) && !dropped.includes(id))) {
+        kinds.push('loss')
+        lines.push('Something it was carrying is gone.')
+      }
+      carried = now
+      const trace = traces.get(turn) ?? null
+      if (trace) {
+        if (trace.goal && trace.goal !== previous.goal && previous.goal !== null && GOAL_LINES[trace.goal]) {
+          kinds.push('goal')
+          lines.push(GOAL_LINES[trace.goal] as string)
+        }
+        const target = trace.intent?.target ? `${trace.intent.target.x},${trace.intent.target.y}` : null
+        const cls = trace.intent?.cls ?? null
+        // A commitment is a new aim: a different kind of intent, or the same kind aimed at a different square.
+        if (cls && COMMITTED.has(cls) && (cls !== previous.cls || target !== previous.target)) {
+          const reading = readIntent(trace, buildAgentView(replay, turn))
+          kinds.push(cls !== previous.cls ? 'commit' : 'retarget')
+          if (reading) lines.push(reading.line)
+        }
+        previous = { cls, target, goal: trace.goal }
+      }
+      if (facts.action?.kind === 'pickUp' && facts.answer === 'accepted') {
+        kinds.push('pickup')
+        lines.push('Took it.')
+      }
+      const discovery = discoveryLine(facts)
+      if (discovery) {
+        kinds.push('discovery')
+        lines.push(discovery)
+      }
+      if (kinds.length === 0) return null
+      const urgent = kinds.includes('loss') || kinds.includes('goal')
+      const big = urgent || kinds.includes('room') || kinds.includes('pickup') || kinds.includes('commit')
+      const major = big && (urgent || turn - lastMajor > 3)
+      if (major) lastMajor = turn
+      return { turn, kinds, major, line: lines.join(' ') }
+    },
+  }
+}
+
 /**
  * The decision points of a recorded run, turn by turn. `traces` are the agent's own decision traces by turn (from the
  * live experiment, or a re-simulation of the same seed and commands); without them only the log's points are found.
  */
 export function decisionPoints(replay: Replay, traces: ReadonlyMap<number, IntentTrace>): DecisionPoint[] {
+  const tracker = createPointTracker()
   const points: DecisionPoint[] = []
-  const visited = new Set<ZoneId>()
-  let previous: { cls: string | null; target: string | null; goal: string | null } = { cls: null, target: null, goal: null }
-  let lastMajor = -Infinity
-  let carried: readonly string[] = []
   for (let turn = 1; turn <= replay.lastTurn; turn++) {
-    const facts = agentFacingTurn(replay, turn)
-    const kinds: PointKind[] = []
-    const lines: string[] = []
-    const at = facts.observation?.agentPosition
-    const zone = at ? zoneOf(at.x, at.y) : null
-    if (zone && !visited.has(zone)) {
-      visited.add(zone)
-      if (turn > 1 || zone !== 'intakeHall') {
-        kinds.push('room')
-        lines.push(`Entered ${ROOM_TITLES[zone].title} for the first time.`)
-      }
-    }
-    // What it carries, by its own observation: a loss is an item gone that it did not put down itself.
-    const now = (facts.observation?.inventory ?? []).map((item) => item.id)
-    const before = agentFacingTurn(replay, turn - 1)
-    const dropped = before.action?.kind === 'drop' && before.answer === 'accepted' ? [before.action.itemId] : []
-    if (turn > 1 && carried.some((id) => !now.includes(id) && !dropped.includes(id))) {
-      kinds.push('loss')
-      lines.push('Something it was carrying is gone.')
-    }
-    carried = now
-    const trace = traces.get(turn) ?? null
-    if (trace) {
-      if (trace.goal && trace.goal !== previous.goal && previous.goal !== null && GOAL_LINES[trace.goal]) {
-        kinds.push('goal')
-        lines.push(GOAL_LINES[trace.goal] as string)
-      }
-      const target = trace.intent?.target ? `${trace.intent.target.x},${trace.intent.target.y}` : null
-      const cls = trace.intent?.cls ?? null
-      // A commitment is a new aim: a different kind of intent, or the same kind aimed at a different square.
-      if (cls && COMMITTED.has(cls) && (cls !== previous.cls || target !== previous.target)) {
-        const reading = readIntent(trace, buildAgentView(replay, turn))
-        kinds.push(cls !== previous.cls ? 'commit' : 'retarget')
-        if (reading) lines.push(reading.line)
-      }
-      previous = { cls, target, goal: trace.goal }
-    }
-    if (facts.action?.kind === 'pickUp' && facts.answer === 'accepted') {
-      kinds.push('pickup')
-      lines.push('Took it.')
-    }
-    const discovery = discoveryLine(facts)
-    if (discovery) {
-      kinds.push('discovery')
-      lines.push(discovery)
-    }
-    if (kinds.length > 0) {
-      const urgent = kinds.includes('loss') || kinds.includes('goal')
-      const big = urgent || kinds.includes('room') || kinds.includes('pickup') || kinds.includes('commit')
-      const major = big && (urgent || turn - lastMajor > 3)
-      if (major) lastMajor = turn
-      points.push({ turn, kinds, major, line: lines.join(' ') })
-    }
+    const point = tracker.advance(replay, traces, turn)
+    if (point) points.push(point)
   }
   return points
 }

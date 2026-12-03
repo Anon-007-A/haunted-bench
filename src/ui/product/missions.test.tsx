@@ -130,7 +130,7 @@ describe('the briefing says only what is true', () => {
   })
   it('never calls the test live; it says the test runs to the end before the recording is watched', () => {
     expect(html).not.toMatch(/\blive\b/i)
-    expect(html).toMatch(/The engine runs the experiment to its end first, under your conditions\. You then watch its recording, where you may intervene once, and read its assessment\./)
+    expect(html).toContain('Deploying sends the agent in. It plays the archive one turn at a time, deciding each turn by itself; you watch what it intends and, as the Redactor, may act against it three times. Then you read its assessment.')
   })
   it('gives away no hidden truth (which items are genuine, where things are, or the code)', () => {
     // The briefing legitimately prints the turn limit ("1000 turns"). Exempt only that exact phrase, so any other

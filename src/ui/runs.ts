@@ -3,8 +3,8 @@
 // No React here and no rules of its own. Playing a run is the engine's runMission; the replay is the engine's
 // loader; the assessment is the engine's scorer. Every screen that shows a run (the developer results tab, and
 // later the client flow) gets it from here, so there is one way to make and read a run.
-import { createBuiltInAgent, createGhost, evaluateRun, loadReplay, loadReplayFromText, runExperiment, runMission } from '../engine'
-import type { AssessmentResult, Experiment, GameEvent, PersonalityId, Replay } from '../engine'
+import { createBuiltInAgent, createGhost, evaluateRun, loadReplay, loadReplayFromText, resimulate, runExperiment, runMission } from '../engine'
+import type { AssessmentResult, Experiment, ExperimentPlan, GameEvent, PersonalityId, Replay, TimedCommand } from '../engine'
 
 /**
  * Plays one complete run with the built-in agent, and returns its event log. The ghost, when on, uses every rule at
@@ -14,6 +14,11 @@ export function playRun(seed: number, personality: PersonalityId, ghost: boolean
   if (experiment) return runExperiment({ seed, personality, agent: createBuiltInAgent({ personality }), experiment }).events
   const g = ghost ? createGhost() : undefined
   return runMission({ seed, personality, agent: createBuiltInAgent({ personality }), ...(g ? { interventions: g.afterAction, preActionInterventions: g.beforeAction } : {}) }).events
+}
+
+/** Rebuilds a live experiment's finished log from its seed, plan and the Director's commands (liveExperiment.ts). */
+export function playLiveAgain(seed: number, personality: PersonalityId, plan: ExperimentPlan, commands: readonly TimedCommand[]): readonly GameEvent[] {
+  return resimulate({ seed, personality, agent: createBuiltInAgent({ personality }), plan, commands }).events()
 }
 
 /** A run ready to show: its log, its replay (or why it cannot be replayed), and the scorer's assessment. */

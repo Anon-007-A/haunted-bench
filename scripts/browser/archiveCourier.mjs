@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decodePng } from '../sprites/png.mjs'
-import { $, layoutProbe, openPage, runChecks } from './cdp.mjs'
+import { $, layoutProbe, openPage, runChecks, finishMission } from './cdp.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const AGENT_KEY = 'haunted-bench:agent'
@@ -81,7 +81,7 @@ await runChecks(async (check) => {
   await p.open('#/missions/null-archive')
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
   await p.sleep(300)
 
   const inView = (b, m) => b.x >= 0 && b.y >= 0 && b.right <= m.vw && b.bottom <= m.vh
@@ -248,7 +248,7 @@ await runChecks(async (check) => {
   await p.send('Network.setBlockedURLs', { urls: ['*sprites/courier/body-verdigris.png'] })
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
   await goTo(5)
   await p.waitFor(`document.querySelector('[data-testid=recording-courier] .courier')?.dataset.courier === 'fallback' && !!document.querySelector('[data-testid=recording-courier] .agent-mark')`, 10000)
   await p.sleep(800)
@@ -267,7 +267,7 @@ await runChecks(async (check) => {
   await p.send('Network.setBlockedURLs', { urls: ['*sprites/archive/ground.png'] })
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
   await goTo(5)
   await p.waitFor(`document.querySelector('[data-testid=recording-map]')?.dataset.atlas === 'fallback'`, 10000)
   await p.sleep(800)

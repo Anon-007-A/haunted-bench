@@ -253,3 +253,15 @@ export const layoutProbe = `(() => {
   const spilled = [...document.querySelectorAll('main *')].filter((el) => { const p = el.parentElement; if (!p || getComputedStyle(p).overflow !== 'visible') return false; const r = el.getBoundingClientRect(), q = p.getBoundingClientRect(); return r.width > 0 && q.width > 0 && r.right > q.right + 1 }).map((el) => el.className || el.tagName).slice(0, 5)
   return { vw, scrollW: document.documentElement.scrollWidth, offscreen, spilled }
 })()`
+
+/**
+ * Since the mission screen (Task 4), "Deploy the agent" opens #/mission, where the agent plays a turn at a time. For
+ * checks that need a completed recording: let it run to the end without acting, then open its recording.
+ */
+export async function finishMission(p) {
+  await p.waitFor(`location.hash === '#/mission' && !!document.querySelector('[data-testid=run-to-end]')`, 60000)
+  await p.click(`document.querySelector('[data-testid=run-to-end]')`)
+  await p.waitFor(`document.querySelector('[data-testid=live-mission]')?.dataset.ended === 'true'`, 60000)
+  await p.click(`document.querySelector('[data-testid=to-recording]')`)
+  await p.waitFor(`location.hash === '#/recording' && !!document.querySelector('[data-testid=recording]')`, 30000)
+}

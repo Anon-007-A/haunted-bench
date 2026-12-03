@@ -9,13 +9,13 @@
 //
 // Only the last-run reference is ever stored (storage/lastRun.ts): seed, personality, ghost setting, the experiment
 // (its plan and the Director's requests), fingerprint and agent name. A failed save leaves the previously saved reference as it was.
-import { DIRECTOR_TOKENS, MAX_SEED, STANDARD_PLAN } from '../../engine'
-import type { DirectorRequest, Experiment, GameEvent, PersonalityId } from '../../engine'
+import { DIRECTOR_TOKENS, MAX_SEED, STANDARD_PLAN, commandsOf } from '../../engine'
+import type { DirectorRequest, Experiment, ExperimentPlan, GameEvent, PersonalityId } from '../../engine'
 import { checkRegeneratedRun, lastRunFor, loadLastRun, saveLastRun } from '../../storage/lastRun'
 import type { LastRun, LastRunSave } from '../../storage/lastRun'
 import type { AgentLook, AgentProfile } from '../../storage/agentProfile'
 import type { KeyValueStore, RecordProblem } from '../../storage/storage'
-import { playRun, prepareRun } from '../runs'
+import { playLiveAgain, playRun, prepareRun } from '../runs'
 import type { PreparedRun } from '../runs'
 
 /** How a run is played: the shared playRun unless a test substitutes one (for example to make it fail). */
@@ -154,6 +154,22 @@ export function interveneInTest(store: KeyValueStore | null, shown: ShownTest, r
   return runAndSave(store, shown.agent, shown.reference.seed, play, { plan: experiment.plan, requests: [...experiment.requests, request] })
 }
 
+/**
+ * A live experiment that has just finished on the mission screen: kept and saved like any completed test. The saved
+ * reference holds the seed, the plan and the Director's commands, so a reload rebuilds the very same run.
+ */
+export function finishLiveTest(store: KeyValueStore | null, agent: RunAgent, seed: number, plan: ExperimentPlan, events: readonly GameEvent[]): StartResult {
+  let run: PreparedRun
+  try {
+    run = prepareRun(events)
+  } catch (error) {
+    return { ok: false, message: `The experiment's record could not be read, so nothing was saved. (${describe(error)})` }
+  }
+  const reference = lastRunFor(events, { seed, personality: agent.personality, ghost: CLIENT_GHOST, agentName: agent.name, experiment: { plan, requests: [] }, commands: commandsOf(events) })
+  const saved = saveLastRun(store, reference)
+  return { ok: true, test: { origin: 'completed', run, reference, agent, save: saved.ok ? { status: 'saved' } : { status: 'notSaved', message: lastRunSaveFailureText(saved.problem) } } }
+}
+
 /** What "Begin the test" does: a fresh secure seed, then the whole test. Nothing is run or saved without a secure seed. */
 export function beginClientTest(store: KeyValueStore | null, profile: AgentProfile, random?: RandomSource | null, play: PlayRun = playRun, experiment?: Experiment): StartResult {
   const seed = freshSeed(random === undefined ? browserRandom() : random)
@@ -190,7 +206,11 @@ export function restoreLastRun(store: KeyValueStore | null, play: PlayRun = play
   const reference = load.lastRun
   let events: readonly GameEvent[]
   try {
-    events = reference.experiment ? play(reference.seed, reference.personality, reference.ghost, reference.experiment) : play(reference.seed, reference.personality, reference.ghost)
+    events = reference.commands
+      ? playLiveAgain(reference.seed, reference.personality, reference.experiment?.plan ?? STANDARD_PLAN, reference.commands)
+      : reference.experiment
+        ? play(reference.seed, reference.personality, reference.ghost, reference.experiment)
+        : play(reference.seed, reference.personality, reference.ghost)
   } catch (error) {
     return { status: 'failed', reference, message: describe(error) }
   }

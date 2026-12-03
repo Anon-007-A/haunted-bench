@@ -1,6 +1,6 @@
 // Browser check for the recorded mission playback (Task 16 step 5c). See cdp.mjs for how to run it.
 // It starts from an empty browser store, registers an agent, runs a test, and clears the store again at the end.
-import { $, byText, layoutProbe, openPage, runChecks } from './cdp.mjs'
+import { $, byText, layoutProbe, openPage, runChecks, finishMission } from './cdp.mjs'
 
 const AGENT_KEY = 'haunted-bench:agent'
 const RUN_KEY = 'haunted-bench:last-run'
@@ -66,7 +66,7 @@ await runChecks(async (check) => {
   await p.open('#/missions/null-archive')
   await p.eval('window.__noReload = true')
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
   const startTurn = await turn()
   check('"Deploy the agent" runs the test and opens its recording, without a page reload', (await hash()) === '#/recording' && (await p.eval('window.__noReload === true')))
   const seed = Number((await p.eval(`document.querySelector('[data-testid=test-reference]').textContent`)).match(/seed (\d+)/)[1])

@@ -6,7 +6,7 @@
 //   - the recording's first screen at 1440 × 900 shows the whole archive map and the courier, without scrolling;
 //   - the recording has a map key, readable, on wide screens and phones, with no overflow at any width;
 //   - the client results say what the assessment covers and show no developer-only content, at every width.
-import { $, layoutProbe, openPage, runChecks } from './cdp.mjs'
+import { $, layoutProbe, openPage, runChecks, finishMission } from './cdp.mjs'
 
 const AGENT_KEY = 'haunted-bench:agent'
 const PROFILE = { version: 1, name: 'Night Clerk', personality: 'methodical', look: { colour: 'verdigris', symbol: 'diamond' } }
@@ -35,7 +35,7 @@ await runChecks(async (check) => {
   await p.open('#/missions/null-archive')
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
 
   // ---- The recording's first screen ----
   const firstScreen = () =>

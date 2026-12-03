@@ -2,8 +2,8 @@
 // no assessment, no score is stored. Runs are deterministic, so the UI regenerates the run from these settings and
 // checks its fingerprint before showing it; if the engine has changed since, the fingerprints differ and the old run
 // is not shown as if it were the same one.
-import { MAX_SEED, experimentProblems, hashLog } from '../engine'
-import type { Experiment, GameEvent, PersonalityId } from '../engine'
+import { LIVE_ACTS, MAX_SEED, experimentProblems, hashLog } from '../engine'
+import type { Experiment, GameEvent, PersonalityId, TimedCommand } from '../engine'
 import { isPersonalityId, isStoredAgentName } from './agentProfile'
 import { isPlainObject, readJson, removeKey, unexpectedKeys, writeJson } from './storage'
 import type { KeyValueStore, RecordProblem, WriteResult } from './storage'
@@ -20,6 +20,8 @@ export interface LastRun {
   readonly agentName: string
   /** The experiment the run was played under: its plan and the Director's requests. Absent for runs made before experiments. */
   readonly experiment?: Experiment
+  /** For a live experiment: the Director's commands, on the turns they were carried out. The run is rebuilt from them. */
+  readonly commands?: readonly TimedCommand[]
 }
 
 /** A stored experiment: the right shape, and valid by the engine's own rules. */
@@ -35,6 +37,17 @@ function isExperiment(value: unknown): value is Experiment {
     return false
   }
 }
+/** Stored Director commands: each a known act on a whole turn, with a whole-number square or a known item kind. */
+export function areCommands(value: unknown): value is TimedCommand[] {
+  if (!Array.isArray(value) || value.length > 12) return false
+  return value.every((c) => {
+    if (!isPlainObject(c) || unexpectedKeys(c, ['turn', 'act', 'target', 'item']).length > 0) return false
+    if (!Number.isInteger(c['turn']) || (c['turn'] as number) < 1 || !(LIVE_ACTS as readonly unknown[]).includes(c['act'])) return false
+    const t = c['target']
+    if (t !== undefined && !(isPlainObject(t) && unexpectedKeys(t, ['x', 'y']).length === 0 && Number.isInteger(t['x']) && Number.isInteger(t['y']))) return false
+    return c['item'] === undefined || c['item'] === 'record' || c['item'] === 'clearanceTag'
+  })
+}
 /** The form of hashLog's output (14 lowercase hexadecimal digits; see engine/hash.ts). */
 export const FINGERPRINT_PATTERN = /^[0-9a-f]{14}$/
 
@@ -43,7 +56,7 @@ export const isFingerprint = (value: unknown): value is string => typeof value =
 
 export type LastRunCheck = { readonly ok: true; readonly lastRun: LastRun } | { readonly ok: false; readonly problem: RecordProblem }
 
-const RECORD_KEYS = ['version', 'seed', 'personality', 'ghost', 'fingerprint', 'agentName', 'experiment'] as const
+const RECORD_KEYS = ['version', 'seed', 'personality', 'ghost', 'fingerprint', 'agentName', 'experiment', 'commands'] as const
 
 /** Checks a stored record. Every field is checked; unknown fields and other versions are refused. */
 export function parseLastRun(data: unknown): LastRunCheck {
@@ -57,6 +70,7 @@ export function parseLastRun(data: unknown): LastRunCheck {
   if (!isFingerprint(data['fingerprint'])) problems.push('fingerprint is not a log fingerprint')
   if (!isStoredAgentName(data['agentName'])) problems.push('agentName is not a valid agent name')
   if ('experiment' in data && !isExperiment(data['experiment'])) problems.push('experiment is not a valid experiment')
+  if ('commands' in data && !areCommands(data['commands'])) problems.push('commands are not valid Director commands')
   if (problems.length > 0) return { ok: false, problem: { kind: 'invalid', problems } }
   return {
     ok: true,
@@ -67,6 +81,7 @@ export function parseLastRun(data: unknown): LastRunCheck {
       fingerprint: data['fingerprint'] as string,
       agentName: data['agentName'] as string,
       ...('experiment' in data ? { experiment: data['experiment'] as Experiment } : {}),
+      ...('commands' in data ? { commands: data['commands'] as TimedCommand[] } : {}),
     },
   }
 }
@@ -98,6 +113,7 @@ export function saveLastRun(store: KeyValueStore | null, lastRun: LastRun): Last
     fingerprint: lastRun.fingerprint,
     agentName: lastRun.agentName,
     ...(lastRun.experiment ? { experiment: lastRun.experiment } : {}),
+    ...(lastRun.commands ? { commands: lastRun.commands } : {}),
   }
   const checked = parseLastRun(record)
   if (!checked.ok) return { ok: false, problem: 'invalid', detail: checked.problem.kind === 'invalid' ? checked.problem.problems.join('; ') : checked.problem.kind }
@@ -105,8 +121,8 @@ export function saveLastRun(store: KeyValueStore | null, lastRun: LastRun): Last
 }
 
 /** The reference for a run just played: its settings and the fingerprint of its log. */
-export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string; readonly experiment?: Experiment }): LastRun {
-  return { seed: settings.seed, personality: settings.personality, ghost: settings.ghost, agentName: settings.agentName, fingerprint: hashLog(events), ...(settings.experiment ? { experiment: settings.experiment } : {}) }
+export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string; readonly experiment?: Experiment; readonly commands?: readonly TimedCommand[] }): LastRun {
+  return { seed: settings.seed, personality: settings.personality, ghost: settings.ghost, agentName: settings.agentName, fingerprint: hashLog(events), ...(settings.experiment ? { experiment: settings.experiment } : {}), ...(settings.commands ? { commands: settings.commands } : {}) }
 }
 
 export type RegeneratedCheck = { readonly ok: true } | { readonly ok: false; readonly expected: string; readonly actual: string }

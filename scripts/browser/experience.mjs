@@ -10,7 +10,7 @@
 //   - with reduced motion the dialogue is shown whole, the dispatch is still frames, and nothing animates;
 //   - the results open on the registrar at the counter, with a way back to the reception;
 //   - nothing in the console.
-import { $, openPage, runChecks } from './cdp.mjs'
+import { $, openPage, runChecks, finishMission } from './cdp.mjs'
 
 const AGENT_KEY = 'haunted-bench:agent'
 const PROFILE = { version: 1, name: 'Night Clerk', personality: 'methodical', look: { colour: 'verdigris', symbol: 'diamond' } }
@@ -89,13 +89,13 @@ await runChecks(async (check) => {
   while (Date.now() - started < 9000) {
     const shot = await p.eval(`document.querySelector('[data-testid=dispatch]')?.dataset.shot ?? location.hash`)
     if (shots[shots.length - 1] !== shot) shots.push(shot)
-    if (shot === '#/recording') break
+    if (shot === '#/mission') break
     await p.sleep(100)
   }
-  check('"Deploy the agent" plays the dispatch: the card, the lift, the title, then the recording', JSON.stringify(shots.filter((s) => s !== '#/missions/null-archive')) === JSON.stringify(['card', 'lift', 'title', '#/recording']), shots)
+  check('"Deploy the agent" plays the dispatch: the card, the lift, the title, then the mission', JSON.stringify(shots.filter((s) => s !== '#/missions/null-archive')) === JSON.stringify(['card', 'lift', 'title', '#/mission']), shots)
   await p.sleep(2200)
-  const arrived = await p.eval(`({ origin: document.querySelector('[data-testid=run-origin]')?.dataset.origin, map: !!document.querySelector('[data-testid=recording-map]'), filter: getComputedStyle(document.querySelector('.recording__screen')).filter })`)
-  check('the recording of the completed test opens, the archive up out of the dark', arrived.origin === 'completed' && arrived.map && arrived.filter === 'none', arrived)
+  const arrived = await p.eval(`({ mission: !!document.querySelector('[data-testid=live-mission]'), map: !!document.querySelector('[data-testid=recording-map]'), opening: !!document.querySelector('[data-testid=mission-opening]') })`)
+  check('the mission opens: the archive in the dark, and the brief that you are the Redactor', arrived.mission && arrived.map && arrived.opening, arrived)
 
   await p.open('#/missions/null-archive')
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
@@ -104,14 +104,15 @@ await runChecks(async (check) => {
   const skipFocused = await p.eval(`document.activeElement?.dataset.testid`)
   await p.click($('[data-testid=dispatch-skip]'))
   await p.sleep(200)
-  check('Skip is focused when the dispatch starts, and opens the recording at once', skipFocused === 'dispatch-skip' && (await p.eval('location.hash')) === '#/recording', skipFocused)
+  check('Skip is focused when the dispatch starts, and opens the mission at once', skipFocused === 'dispatch-skip' && (await p.eval('location.hash')) === '#/mission', skipFocused)
   await p.open('#/missions/null-archive')
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
   await p.waitFor(`!!document.querySelector('[data-testid=dispatch]')`, 10000)
   await p.press('Escape')
   await p.sleep(200)
-  check('Escape skips it too', (await p.eval('location.hash')) === '#/recording')
+  check('Escape skips it too', (await p.eval('location.hash')) === '#/mission')
+  await finishMission(p)
 
   // ---- Back at the reception ----
   await p.open('#/results')
@@ -129,15 +130,15 @@ await runChecks(async (check) => {
   await p.open('#/missions/null-archive')
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`!!document.querySelector('[data-testid=dispatch]') || location.hash === '#/recording' || !!document.querySelector('[data-testid=begin-failure]')`, 10000)
+  await p.waitFor(`!!document.querySelector('[data-testid=dispatch]') || location.hash === '#/mission' || !!document.querySelector('[data-testid=begin-failure]')`, 10000)
   const reducedState = await p.eval(`({ dispatch: document.querySelector('[data-testid=dispatch]')?.dataset.shot ?? null, hash: location.hash, failure: document.querySelector('[data-testid=begin-failure]')?.textContent ?? null })`)
   check('with reduced motion: "Deploy the agent" still plays the dispatch', reducedState.dispatch === 'card', reducedState)
   await p.sleep(200)
   const dispatchMoving = await p.eval('document.getAnimations().length')
-  await p.waitFor(`location.hash === '#/recording'`, 10000)
-  check('with reduced motion: the dispatch is still frames (nothing animates) and still opens the recording', dispatchMoving === 0)
+  await p.waitFor(`location.hash === '#/mission'`, 10000)
+  check('with reduced motion: the dispatch is still frames (nothing animates) and still opens the mission', dispatchMoving === 0)
   await p.sleep(300)
-  check('with reduced motion: nothing in the recording animates', (await p.eval('document.getAnimations().length')) === 0)
+  check('with reduced motion: nothing on the mission screen animates', (await p.eval('document.getAnimations().length')) === 0)
   await p.send('Emulation.setEmulatedMedia', { features: [] })
 
   // A second tab last: opening it puts the first one in the background, where the browser pauses its animation frames.

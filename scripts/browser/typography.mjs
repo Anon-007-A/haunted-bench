@@ -10,7 +10,7 @@
 //   - contrast: every piece of text against the background behind it, reported with the lowest ratios;
 //   - focus: every control reached with Tab shows a visible outline;
 //   - the favicon loads, and no request fails (nothing is filtered out of the console check).
-import { $, byText, BASE_URL, layoutProbe, openPage, runChecks } from './cdp.mjs'
+import { $, byText, BASE_URL, layoutProbe, openPage, runChecks, finishMission } from './cdp.mjs'
 
 const TAG = process.env.HB_TAG ?? 'v1'
 const AGENT_KEY = 'haunted-bench:agent'
@@ -70,7 +70,7 @@ await runChecks(async (check) => {
   await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify(PROFILE))})`)
   await p.open('#/missions/null-archive')
   await p.click($('[data-testid=begin-test]'))
-  await p.waitFor(`location.hash === '#/recording'`, 30000)
+  await finishMission(p)
 
   // ---- Fonts in use ----
   const fonts = async () => p.eval(`document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '') + ' ' + f.weight).sort())`)

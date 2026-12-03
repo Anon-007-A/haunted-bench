@@ -1,6 +1,6 @@
 // Browser check for running the test, saving its reference, restoring it, and the results page (Task 16 step 5b).
 // See cdp.mjs for how to run it. It starts from an empty browser store and clears it again at the end.
-import { $, byText, layoutProbe, openPage, runChecks } from './cdp.mjs'
+import { $, byText, layoutProbe, openPage, runChecks, finishMission } from './cdp.mjs'
 
 const AGENT_KEY = 'haunted-bench:agent'
 const RUN_KEY = 'haunted-bench:last-run'
@@ -28,9 +28,10 @@ await runChecks(async (check) => {
   /** Deploy the agent from the briefing: it opens the recording; from there, "See the assessment" opens the results. */
   const begin = async () => {
     await p.click($('[data-testid=begin-test]'))
-    await p.waitFor(`location.hash === '#/recording' || document.querySelector('[data-testid=begin-failure]')`, 30000)
+    await p.waitFor(`location.hash === '#/mission' || document.querySelector('[data-testid=begin-failure]')`, 30000)
     await p.sleep(300)
-    if ((await hash()) !== '#/recording') return
+    if ((await hash()) !== '#/mission') return
+    await finishMission(p)
     await p.click($('[data-testid=to-results]'))
     await p.waitFor(`location.hash === '#/results'`, 10000)
     await p.sleep(300)
@@ -60,7 +61,7 @@ await runChecks(async (check) => {
   check('the reference names the seed and the Ghost Director on', first?.reference === `Test reference: seed ${rv1.last}, Ghost Director on.`, first?.reference)
   check('it says the test is saved, and the full report is shown', /^Saved on this device/.test(first?.save ?? '') && first.report, first?.save)
   // Since the experiment pass the reference also holds the experiment (its plan and the Director's requests): a run's input.
-  check('storage holds exactly the reference: six fields and the experiment (the standard plan, no request)', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'experiment', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
+  check('storage holds exactly the reference: six fields, the experiment (the standard plan, no request) and the acts given (none)', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'commands', 'experiment', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && Array.isArray(ref1.commands) && ref1.commands.length === 0 && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
   check('nothing else was stored (no log, no assessment)', JSON.stringify(await p.eval('Object.keys(localStorage).sort()')) === JSON.stringify([AGENT_KEY, RUN_KEY].sort()) && (await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)}).length`)) < 400)
   const engineCheck = await p.eval(`(async () => {
     const E = await import('/src/engine/index.ts')
@@ -97,10 +98,16 @@ await runChecks(async (check) => {
   await p.history(-1)
   check('browser back returns to the recording of the test just run', (await hash()) === '#/recording' && (await header())?.origin === 'completed')
   await p.history(-1)
-  check('back again returns to the briefing', (await hash()) === '#/missions/null-archive')
+  await p.sleep(400)
+  const backAtMission = await p.eval(`(() => { const m = document.querySelector('[data-testid=live-mission]'); return m ? { ended: m.dataset.ended, end: !!document.querySelector('[data-testid=mission-end]'), turn: Number(m.dataset.turn) } : null })()`)
+  check('back again returns to the mission screen, showing that mission ended (not a fresh run)', (await hash()) === '#/mission' && backAtMission?.ended === 'true' && backAtMission.end && backAtMission.turn > 0, backAtMission)
+  check('going back to the ended mission does not save the test again', (await stored()).seed === second.seed)
+  await p.history(-1)
+  check('back once more returns to the briefing', (await hash()) === '#/missions/null-archive')
   await p.history(+1)
   await p.history(+1)
-  check('forward twice returns to the results of the test just run', (await hash()) === '#/results' && (await header())?.origin === 'completed')
+  await p.history(+1)
+  check('forward three times returns to the results of the test just run', (await hash()) === '#/results' && (await header())?.origin === 'completed')
 
   // ---- 4. The save fails: the run is shown and marked unsaved; the earlier reference survives; a reload restores THAT one, labelled ----
   await p.open('#/missions/null-archive')

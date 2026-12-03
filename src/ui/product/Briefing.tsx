@@ -186,12 +186,12 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
               onClick={() => begin(agent.profile)}
               data-testid="begin-test"
             >
-              {start.status === 'running' ? 'Running the experiment…' : 'Deploy the agent'}
+              {start.status === 'running' ? 'Sending it in…' : 'Deploy the agent'}
             </button>
             <p className="hint" id="briefing-start-note" role={start.status === 'running' ? 'status' : undefined}>
               {start.status === 'running'
-                ? 'The engine is running the whole experiment, start to finish. This takes a moment.'
-                : 'The engine runs the experiment to its end first, under your conditions. You then watch its recording, where you may intervene once, and read its assessment.'}
+                ? 'Sending the agent in.'
+                : 'Deploying sends the agent in. It plays the archive one turn at a time, deciding each turn by itself; you watch what it intends and, as the Redactor, may act against it three times. Then you read its assessment.'}
             </p>
             {start.status === 'failed' && (
               <p className="notice notice--warning" role="alert" data-testid="begin-failure">

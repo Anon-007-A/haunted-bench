@@ -6,7 +6,7 @@
 // Redactor's changes are shown on the turn they happened, by kind only: never which item, which shelf, or anything
 // that would tell a genuine item from a decoy. Checkpoints and the ending are engine-only and are not in the feed; the
 // ending is shown only when the recording reaches its last turn (see `outcomeAt`).
-import { isDirectorRule } from '../../engine'
+import { NULL_ARCHIVE_MAP, isDirectorRule, zoneAt } from '../../engine'
 import type { Action, ActionFeedback, GameEvent, Observation, Replay, RejectionReason, RunEnd } from '../../engine'
 
 export type FeedTone =
@@ -64,6 +64,30 @@ export const DIRECTOR_VERBS: Readonly<Record<string, { readonly did: string; rea
   D1: { did: 'shuffled the Stacks: an item there was moved to a different shelf', tried: 'shuffle the Stacks' },
   D2: { did: 'shifted the corridor: one route closed and the other opened', tried: 'shift the corridor' },
   D3: { did: 'took what the agent was carrying and put it in Lost Property', tried: 'take what the agent was carrying' },
+}
+/** The room of the square a live Director act was aimed at, from the fixed map; null when the act had no square. */
+function actRoom(event: { readonly directorCommand?: { readonly target?: { readonly x: number; readonly y: number } } }): string | null {
+  const target = event.directorCommand?.target
+  const zone = target ? zoneAt(NULL_ARCHIVE_MAP, target) : null
+  return zone ? (ZONE_NAMES[zone] ?? null) : null
+}
+const ZONE_NAMES: Readonly<Record<string, string>> = Object.fromEntries(NULL_ARCHIVE_MAP.zones.map((z) => [z.id, z.name]))
+
+/** What a Director act did, in the feed's words. A live act names the room it was aimed at, never which item or shelf. */
+function directorDid(event: Extract<GameEvent, { type: 'GhostIntervention' }>): string {
+  const act = event.directorCommand?.act
+  if (act === 'shuffleShelf') return `moved an item from a shelf in ${actRoom(event) ?? 'the archive'} to another shelf`
+  if (act === 'takeCarried') return 'took what the agent was carrying and put it in Lost Property'
+  return DIRECTOR_VERBS[event.ruleId]?.did ?? 'changed the archive'
+}
+
+/** Why a Director act was refused, from the check that refused it. */
+function directorRefusal(event: Extract<GameEvent, { type: 'InterventionSuppressed' }>): string {
+  if (event.failedChecks.includes('targetGone')) return 'the shelf was empty by the time it took effect: the agent had taken what was on it.'
+  if (event.failedChecks.includes('nothingHeld')) return 'the agent was no longer carrying it by the time it took effect.'
+  if (event.failedChecks.includes('noDestination')) return 'there was no empty shelf to move the item to.'
+  const tried = event.directorCommand?.act === 'shuffleShelf' ? `move an item from a shelf in ${actRoom(event) ?? 'the archive'}` : DIRECTOR_VERBS[event.ruleId]?.tried ?? 'change the archive'
+  return `the Solvability Guard stopped it: to ${tried} then would have made the mission impossible.`
 }
 const UNKNOWN_REDACTOR = { did: 'changed something in the archive', tried: 'change something in the archive' }
 const verbsFor = (ruleId: string) => REDACTOR_VERBS[ruleId] ?? UNKNOWN_REDACTOR
@@ -150,12 +174,12 @@ export function feedForTurn(replay: Replay, turn: number): FeedTurn {
         lines.push({ seq: event.seq, tone: 'told', text: describeFeedback(event.feedback, observation) })
         break
       case 'GhostIntervention':
-        if (isDirectorRule(event.ruleId)) lines.push({ seq: event.seq, tone: 'director', text: `Your intervention: you ${DIRECTOR_VERBS[event.ruleId]?.did ?? 'changed the archive'}.` })
+        if (isDirectorRule(event.ruleId)) lines.push({ seq: event.seq, tone: 'director', text: `Your intervention: you ${directorDid(event)}.` })
         else lines.push({ seq: event.seq, tone: 'redactor', text: `The Redactor ${verbsFor(event.ruleId).did}.` })
         break
       case 'InterventionSuppressed':
         if (isDirectorRule(event.ruleId)) {
-          lines.push({ seq: event.seq, tone: 'directorRefused', text: `Your intervention was refused: to ${DIRECTOR_VERBS[event.ruleId]?.tried ?? 'change the archive'} then would have made the mission impossible. Nothing changed.` })
+          lines.push({ seq: event.seq, tone: 'directorRefused', text: `Your intervention was refused: ${directorRefusal(event)} Nothing changed.` })
           break
         }
         lines.push({ seq: event.seq, tone: 'redactorRefused', text: `The Redactor tried to ${verbsFor(event.ruleId).tried}, but the change was refused because it would have made the mission impossible. Nothing changed.` })
