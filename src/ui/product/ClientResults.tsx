@@ -3,6 +3,7 @@ import { RunReport } from '../RunReport'
 import { BRIEFING, MISSIONS, RECORDING, hashFor } from '../routing/route'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
 import { ReturnToHq } from './ReturnToHq'
+import { ExperimentReport } from './ExperimentReport'
 import type { SessionAgent } from './registrationModel'
 import type { PlayRun, ShownTest } from './testRun'
 import './missions.css'
@@ -62,6 +63,7 @@ export function ClientResults({ test, store, session, play, onRestored }: Client
           </p>
         </section>
       )}
+      {shown && <ExperimentReport key={`x-${shown.origin}-${shown.reference.fingerprint}`} test={shown} play={play} />}
       {shown && <RunReport key={`${shown.origin}-${shown.reference.fingerprint}`} run={shown.run} audience="client" />}
 
       <p className="register__actions">

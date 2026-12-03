@@ -5,7 +5,7 @@
 //   - the registrar greets the client on arrival, typing the line out; Continue and the replies lead through the
 //     conversation, and a reply that is a link goes where it says (registration);
 //   - every thing in the room is a button that opens its own description, and is reached with Tab;
-//   - "Begin the test" runs the test, then plays the dispatch in three shots (card, lift, title) and opens the
+//   - "Deploy the agent" runs the test, then plays the dispatch in three shots (card, lift, title) and opens the
 //     recording; Skip (or Escape) opens it at once; a test that cannot start shows no dispatch;
 //   - with reduced motion the dialogue is shown whole, the dispatch is still frames, and nothing animates;
 //   - the results open on the registrar at the counter, with a way back to the reception;
@@ -92,7 +92,7 @@ await runChecks(async (check) => {
     if (shot === '#/recording') break
     await p.sleep(100)
   }
-  check('"Begin the test" plays the dispatch: the card, the lift, the title, then the recording', JSON.stringify(shots.filter((s) => s !== '#/missions/null-archive')) === JSON.stringify(['card', 'lift', 'title', '#/recording']), shots)
+  check('"Deploy the agent" plays the dispatch: the card, the lift, the title, then the recording', JSON.stringify(shots.filter((s) => s !== '#/missions/null-archive')) === JSON.stringify(['card', 'lift', 'title', '#/recording']), shots)
   await p.sleep(2200)
   const arrived = await p.eval(`({ origin: document.querySelector('[data-testid=run-origin]')?.dataset.origin, map: !!document.querySelector('[data-testid=recording-map]'), filter: getComputedStyle(document.querySelector('.recording__screen')).filter })`)
   check('the recording of the completed test opens, the archive up out of the dark', arrived.origin === 'completed' && arrived.map && arrived.filter === 'none', arrived)
@@ -131,7 +131,7 @@ await runChecks(async (check) => {
   await p.click($('[data-testid=begin-test]'))
   await p.waitFor(`!!document.querySelector('[data-testid=dispatch]') || location.hash === '#/recording' || !!document.querySelector('[data-testid=begin-failure]')`, 10000)
   const reducedState = await p.eval(`({ dispatch: document.querySelector('[data-testid=dispatch]')?.dataset.shot ?? null, hash: location.hash, failure: document.querySelector('[data-testid=begin-failure]')?.textContent ?? null })`)
-  check('with reduced motion: "Begin the test" still plays the dispatch', reducedState.dispatch === 'card', reducedState)
+  check('with reduced motion: "Deploy the agent" still plays the dispatch', reducedState.dispatch === 'card', reducedState)
   await p.sleep(200)
   const dispatchMoving = await p.eval('document.getAnimations().length')
   await p.waitFor(`location.hash === '#/recording'`, 10000)

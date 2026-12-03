@@ -1,14 +1,15 @@
+import { isDirectorRule } from '../../engine'
 import type { Replay, ZoneId } from '../../engine'
 import type { AgentViewCell } from '../agentViewModel'
 import { ROOM_TITLES, dressingAt, zoneOf } from './archiveRooms'
-import { REDACTOR_VERBS } from './missionFeed'
+import { DIRECTOR_VERBS, REDACTOR_VERBS } from './missionFeed'
 
 // Spectator tools for the recording: the important moments to jump to, and what a square the agent has seen is, for
 // the inspection card. Both are built only from what the client may see: the agent's logged observations (where it
 // stood, what it carried, what it saw), the Redactor's changes by kind (as the feed reports them), the sealed ending on
 // the last turn, and the fixed map. Never an item's role, a header, a code or anything the agent did not see.
 
-export type MomentKind = 'room' | 'taken' | 'redactor' | 'vault' | 'end'
+export type MomentKind = 'room' | 'taken' | 'redactor' | 'director' | 'vault' | 'end'
 
 export interface Moment {
   readonly turn: number
@@ -37,7 +38,9 @@ export function recordingMoments(replay: Replay): Moment[] {
         }
         carried = holding
       }
-      if (event.type === 'GhostIntervention') {
+      if ((event.type === 'GhostIntervention' || event.type === 'InterventionSuppressed') && isDirectorRule(event.ruleId)) {
+        moments.push({ turn: t, kind: 'director', label: event.type === 'GhostIntervention' ? `Your intervention: ${DIRECTOR_VERBS[event.ruleId]?.tried ?? 'a change'}` : 'Your intervention (refused)' })
+      } else if (event.type === 'GhostIntervention') {
         moments.push({ turn: t, kind: 'redactor', label: `The Redactor ${REDACTOR_VERBS[event.ruleId]?.did.split(':')[0] ?? 'changed something'}` })
       }
     }

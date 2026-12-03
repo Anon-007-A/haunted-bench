@@ -25,7 +25,7 @@ await runChecks(async (check) => {
       const realMath = Math.random
       Math.random = () => { window.__rv.math += 1; return realMath() }
     })()`)
-  /** Begin the test from the briefing: it opens the recording; from there, "See the assessment" opens the results. */
+  /** Deploy the agent from the briefing: it opens the recording; from there, "See the assessment" opens the results. */
   const begin = async () => {
     await p.click($('[data-testid=begin-test]'))
     await p.waitFor(`location.hash === '#/recording' || document.querySelector('[data-testid=begin-failure]')`, 30000)
@@ -53,21 +53,21 @@ await runChecks(async (check) => {
   const first = await header()
   const rv1 = await p.eval('window.__rv')
   const ref1 = await stored()
-  check('"Begin the test" runs the test, opens its recording, and "See the assessment" opens #/results, without a page reload', (await hash()) === '#/results' && (await p.eval('window.__noReload === true')))
+  check('"Deploy the agent" runs the test, opens its recording, and "See the assessment" opens #/results, without a page reload', (await hash()) === '#/results' && (await p.eval('window.__noReload === true')))
   check('the results open at the top of the page, with the header in view', (await p.eval(`Math.round(scrollY)`)) === 0 && (await p.eval(`document.querySelector('[data-testid=run-origin]').getBoundingClientRect().top`)) >= 0)
   check('the seed came from crypto.getRandomValues (one call), never Math.random', rv1.calls === 1 && rv1.math === 0 && ref1?.seed === rv1.last, rv1)
   check('labelled as completed just now, with the agent and its appearance', first?.origin === 'completed' && /^Test completed just now/.test(first.originText ?? '') && first.agent === 'Night Clerk' && first.mark, first)
   check('the reference names the seed and the Ghost Director on', first?.reference === `Test reference: seed ${rv1.last}, Ghost Director on.`, first?.reference)
   check('it says the test is saved, and the full report is shown', /^Saved on this device/.test(first?.save ?? '') && first.report, first?.save)
-  check('storage holds exactly the six-field reference', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk', ref1)
-  check('nothing else was stored (no log, no assessment)', JSON.stringify(await p.eval('Object.keys(localStorage).sort()')) === JSON.stringify([AGENT_KEY, RUN_KEY].sort()) && (await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)}).length`)) < 200)
+  // Since the experiment pass the reference also holds the experiment (its plan and the Director's requests): a run's input.
+  check('storage holds exactly the reference: six fields and the experiment (the standard plan, no request)', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'experiment', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
+  check('nothing else was stored (no log, no assessment)', JSON.stringify(await p.eval('Object.keys(localStorage).sort()')) === JSON.stringify([AGENT_KEY, RUN_KEY].sort()) && (await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)}).length`)) < 400)
   const engineCheck = await p.eval(`(async () => {
     const E = await import('/src/engine/index.ts')
-    const g = E.createGhost()
-    const run = E.runMission({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), interventions: g.afterAction, preActionInterventions: g.beforeAction })
+    const run = E.runExperiment({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), experiment: { plan: E.STANDARD_PLAN, requests: [] } })
     return { hash: run.logHash, personality: run.events[0].parameters.personality, ghost: run.events.filter((e) => e.type === 'GhostIntervention').length }
   })()`)
-  check('the saved fingerprint is the engine run with that seed, the chosen personality and the ghost on', engineCheck.hash === ref1.fingerprint && engineCheck.personality === 'methodical' && engineCheck.ghost > 0, engineCheck)
+  check('the saved fingerprint is the engine run with that seed, the chosen personality and the standard experiment (every Redactor rule on)', engineCheck.hash === ref1.fingerprint && engineCheck.personality === 'methodical' && engineCheck.ghost > 0, engineCheck)
   await p.eval('window.scrollTo(0, 0)')
   await p.shot('5b-01-results-completed-1440')
 
@@ -222,7 +222,7 @@ await runChecks(async (check) => {
   await q.click($('[data-testid=begin-test]'))
   await q.waitFor(`document.querySelector('[data-testid=begin-failure]')`, 10000)
   const noCrypto = await q.eval(`({ hash: location.hash, failure: document.querySelector('[data-testid=begin-failure]')?.textContent, button: document.querySelector('[data-testid=begin-test]').textContent, disabled: document.querySelector('[data-testid=begin-test]').disabled })`)
-  check('without crypto.getRandomValues the test is not started, the reason is shown, and the page stays on the briefing', noCrypto.hash === '#/missions/null-archive' && /cannot provide the secure random number/.test(noCrypto.failure ?? '') && noCrypto.button === 'Begin the test' && !noCrypto.disabled, noCrypto)
+  check('without crypto.getRandomValues the test is not started, the reason is shown, and the page stays on the briefing', noCrypto.hash === '#/missions/null-archive' && /cannot provide the secure random number/.test(noCrypto.failure ?? '') && noCrypto.button === 'Deploy the agent' && !noCrypto.disabled, noCrypto)
   check('and nothing new was saved', (await q.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)})`)) === before)
   await q.shot('5b-07-no-crypto')
   await q.eval('localStorage.clear()')

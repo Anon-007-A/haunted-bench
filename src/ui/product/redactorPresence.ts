@@ -1,3 +1,4 @@
+import { isDirectorRule } from '../../engine'
 import type { Replay, ZoneId } from '../../engine'
 import { buildAgentView } from '../agentViewModel'
 import { apparitionSpot } from './ArchiveScene'
@@ -52,7 +53,8 @@ export function glimpseStarts(replay: Replay): GlimpseStart[] {
   const starts = new Map<number, GlimpseStart>()
   for (let t = 1; t <= replay.lastTurn; t++) {
     for (const event of replay.turnEvents[t] ?? []) {
-      if (event.type !== 'GhostIntervention') continue
+      // Only the Redactor's own changes: the Experiment Director's are the human's.
+      if (event.type !== 'GhostIntervention' || isDirectorRule(event.ruleId)) continue
       if (!starts.has(t)) starts.set(t, { turn: t, room: null })
       const haunt = HAUNTS[event.ruleId]
       if (!haunt) continue

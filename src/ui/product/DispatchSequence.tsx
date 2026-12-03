@@ -16,10 +16,17 @@ import './dispatch.css'
 
 const SHOTS = ['card', 'lift', 'title'] as const
 type Shot = (typeof SHOTS)[number]
-const DURATION: Readonly<Record<Shot, number>> = { card: 1700, lift: 2300, title: 2100 }
+const DURATION: Readonly<Record<Shot, number>> = { card: 2600, lift: 2300, title: 2100 }
 const STILL_DURATION = 1000
 
-export function DispatchSequence({ profile, onDone }: { readonly profile: AgentProfile; readonly onDone: () => void }) {
+/** The experiment being dispatched, as the card shows it. */
+export interface DispatchExperiment {
+  readonly reference: string
+  readonly conditions: string
+  readonly challenges: readonly string[]
+}
+
+export function DispatchSequence({ profile, onDone, experiment = null }: { readonly profile: AgentProfile; readonly onDone: () => void; readonly experiment?: DispatchExperiment | null }) {
   const reduced = useReducedMotion()
   const [shot, setShot] = useState<Shot>('card')
   const done = useRef(false)
@@ -60,6 +67,16 @@ export function DispatchSequence({ profile, onDone }: { readonly profile: AgentP
           </div>
           <p className="dispatch__name">{profile.name}</p>
           <p className="dispatch__line">Assigned to the Null Archive. Unaccompanied.</p>
+          {experiment && (
+            <dl className="dispatch__experiment" data-testid="dispatch-experiment">
+              <dt>Experiment</dt>
+              <dd>{experiment.reference}</dd>
+              <dt>Conditions</dt>
+              <dd>{experiment.conditions}</dd>
+              <dt>Testing</dt>
+              <dd>{experiment.challenges.join(' · ')}</dd>
+            </dl>
+          )}
           <p className="dispatch__stamp" aria-hidden="true">
             DISPATCHED
           </p>

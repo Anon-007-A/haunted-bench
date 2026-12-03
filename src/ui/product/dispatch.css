@@ -248,3 +248,22 @@
 @keyframes dispatch-title {
   from { opacity: 0; }
 }
+
+/* The experiment on the operative's card: typed on the file. */
+.dispatch__experiment {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.7rem;
+  margin: 0.6rem 0 0;
+  font-family: var(--font-data);
+  font-size: 0.72rem;
+  text-align: left;
+}
+.dispatch__experiment dt {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  opacity: 0.75;
+}
+.dispatch__experiment dd {
+  margin: 0;
+}

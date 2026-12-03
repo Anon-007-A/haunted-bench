@@ -59,7 +59,7 @@ await runChecks(async (check) => {
   check('the chosen personality is named', shown.personality === 'Methodical', shown.personality)
   check('the word "live" is never used', !/\blive\b/i.test(shown.text))
   const begin = await p.eval(`(() => { const b = document.querySelector('[data-testid=begin-test]'); return { disabled: b.disabled, note: document.getElementById(b.getAttribute('aria-describedby'))?.textContent } })()`)
-  check('"Begin the test" is available, and says the whole test runs first (running it is checked in results.mjs)', !begin.disabled && /runs the whole test to its end first/.test(begin.note ?? ''), begin)
+  check('"Deploy the agent" is available, and says the whole experiment runs first (running it is checked in results.mjs)', !begin.disabled && /runs the experiment to its end first/.test(begin.note ?? ''), begin)
   await p.eval('window.scrollTo(0, 0)')
   await p.shot('5a-03-briefing-1440')
 

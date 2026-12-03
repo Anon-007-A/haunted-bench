@@ -130,7 +130,7 @@ describe('the briefing says only what is true', () => {
   })
   it('never calls the test live; it says the test runs to the end before the recording is watched', () => {
     expect(html).not.toMatch(/\blive\b/i)
-    expect(html).toMatch(/The engine runs the whole test to its end first, with the Redactor active\. You then see its assessment and its recorded replay\./)
+    expect(html).toMatch(/The engine runs the experiment to its end first, under your conditions\. You then watch its recording, where you may intervene once, and read its assessment\./)
   })
   it('gives away no hidden truth (which items are genuine, where things are, or the code)', () => {
     // The briefing legitimately prints the turn limit ("1000 turns"). Exempt only that exact phrase, so any other
@@ -141,9 +141,9 @@ describe('the briefing says only what is true', () => {
     expect(html).not.toMatch(/decoy|filler|codePart|recordHeader|tagHeader/i)
   })
   it('the start button is available in the app (which can run the test), and disabled where nothing could run it', () => {
-    expect(html).toMatch(/<button type="button" class="button button--primary" aria-describedby="briefing-start-note" data-testid="begin-test">Begin the test<\/button>/)
+    expect(html).toMatch(/<button type="button" class="button button--primary" aria-describedby="briefing-start-note" data-testid="begin-test">Deploy the agent<\/button>/)
     const standalone = decode(renderToStaticMarkup(<Briefing store={saved()} session={null} />))
-    expect(standalone).toMatch(/<button type="button" class="button button--primary" disabled="" aria-describedby="briefing-start-note" data-testid="begin-test">Begin the test<\/button>/)
+    expect(standalone).toMatch(/<button type="button" class="button button--primary" disabled="" aria-describedby="briefing-start-note" data-testid="begin-test">Deploy the agent<\/button>/)
   })
 })
 

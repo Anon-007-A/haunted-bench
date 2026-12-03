@@ -3,11 +3,15 @@
 // No React here and no rules of its own. Playing a run is the engine's runMission; the replay is the engine's
 // loader; the assessment is the engine's scorer. Every screen that shows a run (the developer results tab, and
 // later the client flow) gets it from here, so there is one way to make and read a run.
-import { createBuiltInAgent, createGhost, evaluateRun, loadReplay, loadReplayFromText, runMission } from '../engine'
-import type { AssessmentResult, GameEvent, PersonalityId, Replay } from '../engine'
+import { createBuiltInAgent, createGhost, evaluateRun, loadReplay, loadReplayFromText, runExperiment, runMission } from '../engine'
+import type { AssessmentResult, Experiment, GameEvent, PersonalityId, Replay } from '../engine'
 
-/** Plays one complete run with the built-in agent, and returns its event log. The ghost, when on, uses every rule at default settings. */
-export function playRun(seed: number, personality: PersonalityId, ghost: boolean): readonly GameEvent[] {
+/**
+ * Plays one complete run with the built-in agent, and returns its event log. The ghost, when on, uses every rule at
+ * default settings. Given an experiment, the run is played under it instead (its plan and the Director's requests).
+ */
+export function playRun(seed: number, personality: PersonalityId, ghost: boolean, experiment?: Experiment): readonly GameEvent[] {
+  if (experiment) return runExperiment({ seed, personality, agent: createBuiltInAgent({ personality }), experiment }).events
   const g = ghost ? createGhost() : undefined
   return runMission({ seed, personality, agent: createBuiltInAgent({ personality }), ...(g ? { interventions: g.afterAction, preActionInterventions: g.beforeAction } : {}) }).events
 }

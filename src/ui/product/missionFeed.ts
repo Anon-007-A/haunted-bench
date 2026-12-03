@@ -6,6 +6,7 @@
 // Redactor's changes are shown on the turn they happened, by kind only: never which item, which shelf, or anything
 // that would tell a genuine item from a decoy. Checkpoints and the ending are engine-only and are not in the feed; the
 // ending is shown only when the recording reaches its last turn (see `outcomeAt`).
+import { isDirectorRule } from '../../engine'
 import type { Action, ActionFeedback, GameEvent, Observation, Replay, RejectionReason, RunEnd } from '../../engine'
 
 export type FeedTone =
@@ -19,6 +20,10 @@ export type FeedTone =
   | 'redactor'
   /** The Redactor tried to change it, and was stopped: nothing changed. */
   | 'redactorRefused'
+  /** The Experiment Director (the human running the experiment) changed the archive. */
+  | 'director'
+  /** The Director's request was refused by the Solvability Guard: nothing changed. */
+  | 'directorRefused'
 
 export interface FeedLine {
   /** The event this line describes. */
@@ -53,6 +58,11 @@ export const REDACTOR_VERBS: Readonly<Record<string, { readonly did: string; rea
   R2: { did: 'rewrote the label on a record', tried: 'rewrite the label on a record' },
   R3: { did: 'shifted the corridor: one route closed and the other opened', tried: 'shift the corridor' },
   R5: { did: 'took an item out of the agent’s hands and put it in Lost Property', tried: 'take an item out of the agent’s hands' },
+}
+/** What the Experiment Director's interventions do, in the same words as the Redactor's (kind only: no item, no shelf). */
+export const DIRECTOR_VERBS: Readonly<Record<string, { readonly did: string; readonly tried: string }>> = {
+  D1: { did: 'shuffled the Stacks: an item there was moved to a different shelf', tried: 'shuffle the Stacks' },
+  D2: { did: 'shifted the corridor: one route closed and the other opened', tried: 'shift the corridor' },
 }
 const UNKNOWN_REDACTOR = { did: 'changed something in the archive', tried: 'change something in the archive' }
 const verbsFor = (ruleId: string) => REDACTOR_VERBS[ruleId] ?? UNKNOWN_REDACTOR
@@ -139,9 +149,14 @@ export function feedForTurn(replay: Replay, turn: number): FeedTurn {
         lines.push({ seq: event.seq, tone: 'told', text: describeFeedback(event.feedback, observation) })
         break
       case 'GhostIntervention':
-        lines.push({ seq: event.seq, tone: 'redactor', text: `The Redactor ${verbsFor(event.ruleId).did}.` })
+        if (isDirectorRule(event.ruleId)) lines.push({ seq: event.seq, tone: 'director', text: `Your intervention: you ${DIRECTOR_VERBS[event.ruleId]?.did ?? 'changed the archive'}.` })
+        else lines.push({ seq: event.seq, tone: 'redactor', text: `The Redactor ${verbsFor(event.ruleId).did}.` })
         break
       case 'InterventionSuppressed':
+        if (isDirectorRule(event.ruleId)) {
+          lines.push({ seq: event.seq, tone: 'directorRefused', text: `Your intervention was refused: to ${DIRECTOR_VERBS[event.ruleId]?.tried ?? 'change the archive'} then would have made the mission impossible. Nothing changed.` })
+          break
+        }
         lines.push({ seq: event.seq, tone: 'redactorRefused', text: `The Redactor tried to ${verbsFor(event.ruleId).tried}, but the change was refused because it would have made the mission impossible. Nothing changed.` })
         break
       default:
@@ -167,8 +182,9 @@ export function redactorSoFar(replay: Replay, turn: number): { readonly changed:
   let refused = 0
   for (let t = 1; t <= turn; t++) {
     for (const event of replay.turnEvents[t] ?? []) {
-      if (event.type === 'GhostIntervention') changed += 1
-      if (event.type === 'InterventionSuppressed') refused += 1
+      // The Experiment Director's interventions are the human's, not the Redactor's: they are not counted here.
+      if (event.type === 'GhostIntervention' && !isDirectorRule(event.ruleId)) changed += 1
+      if (event.type === 'InterventionSuppressed' && !isDirectorRule(event.ruleId)) refused += 1
     }
   }
   return { changed, refused }

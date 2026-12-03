@@ -4,7 +4,7 @@
 // Settings (optional): HB_TAG prefixes the screenshot names (default v2); HB_MODE=capture only takes the screenshots
 // (used to photograph an older build for a before-and-after comparison, where the V2 checks would not apply).
 //
-// The test it runs uses a fixed seed (crypto.getRandomValues is replaced in the page before "Begin the test"), so the
+// The test it runs uses a fixed seed (crypto.getRandomValues is replaced in the page before "Deploy the agent"), so the
 // recording, the results and the developer tools look the same on every run: their full-page screenshots can be
 // compared byte for byte with those of an older build, to show that V2 left them unchanged.
 import { join } from 'node:path'
@@ -205,7 +205,7 @@ await runChecks(async (check) => {
   await p.open('#/missions/null-archive')
   await p.click($('[data-testid=begin-test]'))
   await p.waitFor(`location.hash === '#/recording'`, 30000)
-  check('"Begin the test" still runs the test and opens its recording', (await hash()) === '#/recording')
+  check('"Deploy the agent" still runs the test and opens its recording', (await hash()) === '#/recording')
   await p.open('#/')
   await p.click(`[...document.querySelectorAll('.shell__footer a')].find((a) => a.textContent === 'Map inspector')`)
   check('the developer tools are still reached from the footer', (await hash()) === '#/dev/map' && (await p.eval(`!!document.querySelector('.tile-grid')`)))

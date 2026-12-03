@@ -1,10 +1,15 @@
 import { useState } from 'react'
+import { STANDARD_PLAN } from '../../engine'
+import type { Experiment, ExperimentPlan } from '../../engine'
 import type { AgentProfile } from '../../storage/agentProfile'
 import type { KeyValueStore } from '../../storage/storage'
 import { MISSIONS, hashFor } from '../routing/route'
 import { AgentBadge, NoAgent } from './AgentBadge'
 import { currentAgent } from './currentAgent'
 import { DispatchSequence } from './DispatchSequence'
+import type { DispatchExperiment } from './DispatchSequence'
+import { ExperimentDesigner } from './ExperimentDesigner'
+import { planSummary, readPlan } from './experimentDesign'
 import { nullArchiveMission } from './missions'
 import { PERSONALITY_INFO } from './personalityInfo'
 import type { SessionAgent } from './registrationModel'
@@ -23,19 +28,21 @@ interface BriefingProps {
    * Runs the test for this agent. Returns why it could not run, or, once it has completed, how to open its recording
    * (called when the dispatch sequence ends or is skipped).
    */
-  readonly onBegin?: (profile: AgentProfile) => string | (() => void)
+  readonly onBegin?: (profile: AgentProfile, experiment: Experiment) => string | { readonly open: () => void; readonly reference: string }
 }
 
 type StartState =
   | { readonly status: 'idle' }
   | { readonly status: 'running' }
   | { readonly status: 'failed'; readonly message: string }
-  | { readonly status: 'dispatching'; readonly profile: AgentProfile; readonly open: () => void }
+  | { readonly status: 'dispatching'; readonly profile: AgentProfile; readonly open: () => void; readonly experiment: DispatchExperiment }
 
 export function Briefing({ store, session, onBegin }: BriefingProps) {
   const agent = currentAgent(session, store)
   const mission = nullArchiveMission()
   const [start, setStart] = useState<StartState>({ status: 'idle' })
+  const [plan, setPlan] = useState<ExperimentPlan>(STANDARD_PLAN)
+  const busy = start.status === 'running' || start.status === 'dispatching'
 
   function begin(profile: AgentProfile) {
     if (!onBegin || start.status === 'running' || start.status === 'dispatching') return
@@ -43,9 +50,9 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
     // The whole test runs in one go and holds the page for a moment: let the "running" state paint first.
     window.requestAnimationFrame(() =>
       window.setTimeout(() => {
-        const result = onBegin(profile)
+        const result = onBegin(profile, { plan, requests: [] })
         if (typeof result === 'string') setStart({ status: 'failed', message: result })
-        else setStart({ status: 'dispatching', profile, open: result })
+        else setStart({ status: 'dispatching', profile, open: result.open, experiment: { reference: result.reference, conditions: planSummary(plan), challenges: readPlan(plan).challenges } })
       }, 0),
     )
   }
@@ -156,10 +163,20 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
             </section>
           </div>
 
+          <ExperimentDesigner plan={plan} onChange={setPlan} disabled={busy} />
           <section className="briefing__start hq-crt" aria-labelledby="briefing-start">
             <h2 className="briefing__heading" id="briefing-start">
-              Begin
+              Deploy
             </h2>
+            <div className="deploy-summary" data-testid="deploy-summary">
+              <span>
+                Conditions: <strong>{planSummary(plan)}</strong>
+              </span>
+              <span>
+                Challenging: <strong>{readPlan(plan).challenges.join(', ')}</strong>
+              </span>
+              <span>A new seed is drawn when you deploy; it identifies the experiment and makes it repeatable.</span>
+            </div>
             <button
               type="button"
               className="button button--primary"
@@ -169,12 +186,12 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
               onClick={() => begin(agent.profile)}
               data-testid="begin-test"
             >
-              {start.status === 'running' ? 'Running the test…' : 'Begin the test'}
+              {start.status === 'running' ? 'Running the experiment…' : 'Deploy the agent'}
             </button>
             <p className="hint" id="briefing-start-note" role={start.status === 'running' ? 'status' : undefined}>
               {start.status === 'running'
-                ? 'The engine is running the whole test, start to finish. This takes a moment.'
-                : 'The engine runs the whole test to its end first, with the Redactor active. You then see its assessment and its recorded replay.'}
+                ? 'The engine is running the whole experiment, start to finish. This takes a moment.'
+                : 'The engine runs the experiment to its end first, under your conditions. You then watch its recording, where you may intervene once, and read its assessment.'}
             </p>
             {start.status === 'failed' && (
               <p className="notice notice--warning" role="alert" data-testid="begin-failure">
@@ -185,7 +202,7 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
         </>
       )}
 
-      {start.status === 'dispatching' && <DispatchSequence profile={start.profile} onDone={start.open} />}
+      {start.status === 'dispatching' && <DispatchSequence profile={start.profile} onDone={start.open} experiment={start.experiment} />}
       <p className="register__actions">
         <a className="register__back" href={hashFor(MISSIONS)}>
           Back to missions

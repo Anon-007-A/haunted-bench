@@ -9,7 +9,8 @@ import { MissionRecording } from './ui/product/MissionRecording'
 import { MissionSelect } from './ui/product/MissionSelect'
 import { Registration } from './ui/product/Registration'
 import type { SessionAgent } from './ui/product/registrationModel'
-import { beginClientTest } from './ui/product/testRun'
+import { beginClientTest, experimentReference } from './ui/product/testRun'
+import type { Experiment } from './engine'
 import type { RandomSource, ShownTest } from './ui/product/testRun'
 import { browserHashLocation, fixedHashLocation, useHashRoute } from './ui/routing/hashLocation'
 import type { HashLocation } from './ui/routing/hashLocation'
@@ -62,11 +63,11 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
   }, [route.kind])
 
   /** Runs a whole test for this agent. Returns why it could not run, or, once it has completed, how to open its recording. */
-  function beginTest(profile: AgentProfile): string | (() => void) {
-    const started = beginClientTest(store, profile, random)
+  function beginTest(profile: AgentProfile, experiment: Experiment): string | { readonly open: () => void; readonly reference: string } {
+    const started = beginClientTest(store, profile, random, undefined, experiment)
     if (!started.ok) return started.message
     setTest(started.test)
-    return () => location.push(RECORDING)
+    return { open: () => location.push(RECORDING), reference: experimentReference(started.test.reference.seed) }
   }
 
   if (route.kind === 'dev') return <DevTools tool={route.tool} />
@@ -86,7 +87,7 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
       ) : route.kind === 'briefing' ? (
         <Briefing store={store} session={session} onBegin={beginTest} />
       ) : route.kind === 'recording' ? (
-        <MissionRecording test={test} store={store} session={session} onRestored={keepRestored} />
+        <MissionRecording test={test} store={store} session={session} onRestored={keepRestored} onDirected={setTest} />
       ) : route.kind === 'results' ? (
         <ClientResults test={test} store={store} session={session} onRestored={keepRestored} />
       ) : (

@@ -372,7 +372,8 @@
     animation: scene-caption 1.9s ease-out 1 both;
   }
   .scene__caption--escaped,
-  .scene__caption--lost {
+  .scene__caption--lost,
+  .scene__caption--director {
     animation: none;
   }
   .scene--escaping .scene__courier {

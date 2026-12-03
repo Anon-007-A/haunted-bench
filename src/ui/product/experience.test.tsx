@@ -81,7 +81,7 @@ describe('back at the reception', () => {
 
 describe('the dispatch', () => {
   it('is not on the briefing until the test has run (it is never in the page as first drawn)', () => {
-    const html = decode(renderToStaticMarkup(<Briefing store={new FakeStore()} session={{ profile: { name: 'Night Clerk', personality: 'neutral', look: { colour: 'verdigris', symbol: 'diamond' } }, saved: true }} onBegin={() => () => {}} />))
+    const html = decode(renderToStaticMarkup(<Briefing store={new FakeStore()} session={{ profile: { name: 'Night Clerk', personality: 'neutral', look: { colour: 'verdigris', symbol: 'diamond' } }, saved: true }} onBegin={() => ({ open: () => {}, reference: 'EXP-0000000001' })} />))
     expect(html).toContain('data-testid="begin-test"')
     expect(html).not.toContain('data-testid="dispatch"')
   })

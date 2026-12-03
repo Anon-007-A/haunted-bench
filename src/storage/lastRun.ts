@@ -2,8 +2,8 @@
 // no assessment, no score is stored. Runs are deterministic, so the UI regenerates the run from these settings and
 // checks its fingerprint before showing it; if the engine has changed since, the fingerprints differ and the old run
 // is not shown as if it were the same one.
-import { MAX_SEED, hashLog } from '../engine'
-import type { GameEvent, PersonalityId } from '../engine'
+import { MAX_SEED, experimentProblems, hashLog } from '../engine'
+import type { Experiment, GameEvent, PersonalityId } from '../engine'
 import { isPersonalityId, isStoredAgentName } from './agentProfile'
 import { isPlainObject, readJson, removeKey, unexpectedKeys, writeJson } from './storage'
 import type { KeyValueStore, RecordProblem, WriteResult } from './storage'
@@ -18,8 +18,23 @@ export interface LastRun {
   /** hashLog of the run's event log. */
   readonly fingerprint: string
   readonly agentName: string
+  /** The experiment the run was played under: its plan and the Director's requests. Absent for runs made before experiments. */
+  readonly experiment?: Experiment
 }
 
+/** A stored experiment: the right shape, and valid by the engine's own rules. */
+function isExperiment(value: unknown): value is Experiment {
+  if (!isPlainObject(value) || unexpectedKeys(value, ['plan', 'requests']).length > 0) return false
+  const plan = value['plan']
+  const requests = value['requests']
+  if (!isPlainObject(plan) || unexpectedKeys(plan, ['rules', 'intensity', 'lighting']).length > 0 || !Array.isArray(requests)) return false
+  if (!requests.every((r) => isPlainObject(r) && unexpectedKeys(r, ['turn', 'act']).length === 0)) return false
+  try {
+    return experimentProblems(value as unknown as Experiment).length === 0
+  } catch {
+    return false
+  }
+}
 /** The form of hashLog's output (14 lowercase hexadecimal digits; see engine/hash.ts). */
 export const FINGERPRINT_PATTERN = /^[0-9a-f]{14}$/
 
@@ -28,7 +43,7 @@ export const isFingerprint = (value: unknown): value is string => typeof value =
 
 export type LastRunCheck = { readonly ok: true; readonly lastRun: LastRun } | { readonly ok: false; readonly problem: RecordProblem }
 
-const RECORD_KEYS = ['version', 'seed', 'personality', 'ghost', 'fingerprint', 'agentName'] as const
+const RECORD_KEYS = ['version', 'seed', 'personality', 'ghost', 'fingerprint', 'agentName', 'experiment'] as const
 
 /** Checks a stored record. Every field is checked; unknown fields and other versions are refused. */
 export function parseLastRun(data: unknown): LastRunCheck {
@@ -41,10 +56,18 @@ export function parseLastRun(data: unknown): LastRunCheck {
   if (typeof data['ghost'] !== 'boolean') problems.push('ghost is not true or false')
   if (!isFingerprint(data['fingerprint'])) problems.push('fingerprint is not a log fingerprint')
   if (!isStoredAgentName(data['agentName'])) problems.push('agentName is not a valid agent name')
+  if ('experiment' in data && !isExperiment(data['experiment'])) problems.push('experiment is not a valid experiment')
   if (problems.length > 0) return { ok: false, problem: { kind: 'invalid', problems } }
   return {
     ok: true,
-    lastRun: { seed: data['seed'] as number, personality: data['personality'] as PersonalityId, ghost: data['ghost'] as boolean, fingerprint: data['fingerprint'] as string, agentName: data['agentName'] as string },
+    lastRun: {
+      seed: data['seed'] as number,
+      personality: data['personality'] as PersonalityId,
+      ghost: data['ghost'] as boolean,
+      fingerprint: data['fingerprint'] as string,
+      agentName: data['agentName'] as string,
+      ...('experiment' in data ? { experiment: data['experiment'] as Experiment } : {}),
+    },
   }
 }
 
@@ -67,15 +90,23 @@ export type LastRunSave = WriteResult | { readonly ok: false; readonly problem: 
 
 /** Saves the reference (only the six fields). It is checked first: an invalid one is refused and nothing is written. */
 export function saveLastRun(store: KeyValueStore | null, lastRun: LastRun): LastRunSave {
-  const record = { version: LAST_RUN_VERSION, seed: lastRun.seed, personality: lastRun.personality, ghost: lastRun.ghost, fingerprint: lastRun.fingerprint, agentName: lastRun.agentName }
+  const record = {
+    version: LAST_RUN_VERSION,
+    seed: lastRun.seed,
+    personality: lastRun.personality,
+    ghost: lastRun.ghost,
+    fingerprint: lastRun.fingerprint,
+    agentName: lastRun.agentName,
+    ...(lastRun.experiment ? { experiment: lastRun.experiment } : {}),
+  }
   const checked = parseLastRun(record)
   if (!checked.ok) return { ok: false, problem: 'invalid', detail: checked.problem.kind === 'invalid' ? checked.problem.problems.join('; ') : checked.problem.kind }
   return writeJson(store, LAST_RUN_KEY, record)
 }
 
 /** The reference for a run just played: its settings and the fingerprint of its log. */
-export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string }): LastRun {
-  return { seed: settings.seed, personality: settings.personality, ghost: settings.ghost, agentName: settings.agentName, fingerprint: hashLog(events) }
+export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string; readonly experiment?: Experiment }): LastRun {
+  return { seed: settings.seed, personality: settings.personality, ghost: settings.ghost, agentName: settings.agentName, fingerprint: hashLog(events), ...(settings.experiment ? { experiment: settings.experiment } : {}) }
 }
 
 export type RegeneratedCheck = { readonly ok: true } | { readonly ok: false; readonly expected: string; readonly actual: string }

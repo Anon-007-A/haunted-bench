@@ -171,7 +171,7 @@ await runChecks(async (check) => {
     const moving = await p.eval(`document.querySelector('[data-testid=recording]').getAnimations({ subtree: true }).map((a) => { const t = a.effect.getComputedTiming(); return { target: String(a.effect.target?.className), iterations: t.iterations, duration: t.duration } })`)
     if (value === 'reduce') check('prefers-reduced-motion: reduce: nothing in the recording is animated', moving.length === 0, moving)
     else {
-      const AMBIENT = /^(scene__glow scene__glow--[a-z]+( scene__glow--flicker)?|scene__apparition scene__apparition--watch|recording__overlay-lamp)$/
+      const AMBIENT = /^(scene__glow scene__glow--[a-z]+( scene__glow--flicker)?|scene__apparition scene__apparition--watch|recording__overlay-lamp|director__bulb)$/
       const ONCE = /^(scene__ambient|scene__interference|scene__apparition scene__apparition--(appear|leave)|scene__caption|recording__overlay-alert|recording__screen|scene( |$))/
       check('prefers-reduced-motion: no-preference: only the ambient lights and dust loop; the interference, arrival and glide run once, briefly', moving.every((m) => AMBIENT.test(m.target) || (ONCE.test(m.target) && m.iterations === 1 && m.duration <= 2000)), moving)
     }

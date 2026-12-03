@@ -135,11 +135,11 @@ function shadeOf(view: AgentView, f: SquareFacts): string {
   return [casts(0, -1) && 'n', casts(-1, 0) && 'w'].filter(Boolean).join(' ')
 }
 
-export type SceneMoment = 'vaultOpening' | 'escaping' | 'lost'
+export type SceneMoment = 'vaultOpening' | 'escaping' | 'lost' | 'director'
 
 /** A short card over the scene: the room just entered, an item just taken, the vault opened, the way out, the end. */
 export interface SceneCaption {
-  readonly kind: 'room' | 'taken' | 'opened' | 'escaped' | 'lost'
+  readonly kind: 'room' | 'taken' | 'opened' | 'escaped' | 'lost' | 'director'
   readonly title: string
   readonly line: string
 }

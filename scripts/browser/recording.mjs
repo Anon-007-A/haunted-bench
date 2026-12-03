@@ -68,7 +68,7 @@ await runChecks(async (check) => {
   await p.click($('[data-testid=begin-test]'))
   await p.waitFor(`location.hash === '#/recording'`, 30000)
   const startTurn = await turn()
-  check('"Begin the test" runs the test and opens its recording, without a page reload', (await hash()) === '#/recording' && (await p.eval('window.__noReload === true')))
+  check('"Deploy the agent" runs the test and opens its recording, without a page reload', (await hash()) === '#/recording' && (await p.eval('window.__noReload === true')))
   const seed = Number((await p.eval(`document.querySelector('[data-testid=test-reference]').textContent`)).match(/seed (\d+)/)[1])
   const truth = await truthFor(seed)
   check('it is labelled as a recording of the test completed just now, not something happening now', /^A recording of the test completed just now\..*nothing in it is happening now/.test(await p.eval(`document.querySelector('[data-testid=origin-text]').textContent`)) && /Recorded test, played back from its log/.test(await p.eval(`document.querySelector('[data-testid=recording-badge]').textContent`)))

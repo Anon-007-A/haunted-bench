@@ -7,10 +7,10 @@
 //   restored   the last test saved on this device, played again from its saved settings and shown only if it matches
 //              the saved fingerprint exactly. It is never presented as the test just run.
 //
-// Only the last-run reference is ever stored (storage/lastRun.ts): seed, personality, ghost setting, fingerprint and
-// agent name. A failed save leaves the previously saved reference as it was.
-import { MAX_SEED } from '../../engine'
-import type { GameEvent, PersonalityId } from '../../engine'
+// Only the last-run reference is ever stored (storage/lastRun.ts): seed, personality, ghost setting, the experiment
+// (its plan and the Director's requests), fingerprint and agent name. A failed save leaves the previously saved reference as it was.
+import { DIRECTOR_TOKENS, MAX_SEED, STANDARD_PLAN } from '../../engine'
+import type { DirectorRequest, Experiment, GameEvent, PersonalityId } from '../../engine'
 import { checkRegeneratedRun, lastRunFor, loadLastRun, saveLastRun } from '../../storage/lastRun'
 import type { LastRun, LastRunSave } from '../../storage/lastRun'
 import type { AgentLook, AgentProfile } from '../../storage/agentProfile'
@@ -19,7 +19,7 @@ import { playRun, prepareRun } from '../runs'
 import type { PreparedRun } from '../runs'
 
 /** How a run is played: the shared playRun unless a test substitutes one (for example to make it fail). */
-export type PlayRun = (seed: number, personality: PersonalityId, ghost: boolean) => readonly GameEvent[]
+export type PlayRun = (seed: number, personality: PersonalityId, ghost: boolean, experiment?: Experiment) => readonly GameEvent[]
 
 /** The client flow always has the Ghost Director on. */
 export const CLIENT_GHOST = true
@@ -52,6 +52,9 @@ export function freshSeed(source: RandomSource | null = browserRandom()): SeedRe
     return unavailable
   }
 }
+
+/** The experiment's reference, as the client sees it: its seed, which makes it repeatable. */
+export const experimentReference = (seed: number) => `EXP-${String(seed).padStart(10, '0')}`
 
 // ---- A test, once run ----
 
@@ -109,16 +112,21 @@ const describe = (error: unknown) => (error instanceof Error ? error.message : S
  * Runs THE NULL ARCHIVE for this agent with this seed, start to finish, with the Ghost Director on; then saves only the
  * reference. If the engine fails, nothing is saved and no test is claimed.
  */
-export function startTest(store: KeyValueStore | null, profile: AgentProfile, seed: number, play: PlayRun = playRun): StartResult {
+export function startTest(store: KeyValueStore | null, profile: AgentProfile, seed: number, play: PlayRun = playRun, experiment?: Experiment): StartResult {
+  return runAndSave(store, { name: profile.name, personality: profile.personality, look: profile.look }, seed, play, experiment)
+}
+
+/** Plays a run for this agent, saves only its reference, and returns it as the test just run. */
+function runAndSave(store: KeyValueStore | null, agent: RunAgent, seed: number, play: PlayRun, experiment?: Experiment): StartResult {
   let events: readonly GameEvent[]
   let run: PreparedRun
   try {
-    events = play(seed, profile.personality, CLIENT_GHOST)
+    events = experiment ? play(seed, agent.personality, CLIENT_GHOST, experiment) : play(seed, agent.personality, CLIENT_GHOST)
     run = prepareRun(events)
   } catch (error) {
     return { ok: false, message: `The test could not be completed, so nothing was saved. (${describe(error)})` }
   }
-  const reference = lastRunFor(events, { seed, personality: profile.personality, ghost: CLIENT_GHOST, agentName: profile.name })
+  const reference = lastRunFor(events, { seed, personality: agent.personality, ghost: CLIENT_GHOST, agentName: agent.name, ...(experiment ? { experiment } : {}) })
   const saved = saveLastRun(store, reference)
   return {
     ok: true,
@@ -126,17 +134,31 @@ export function startTest(store: KeyValueStore | null, profile: AgentProfile, se
       origin: 'completed',
       run,
       reference,
-      agent: { name: profile.name, personality: profile.personality, look: profile.look },
+      agent,
       save: saved.ok ? { status: 'saved' } : { status: 'notSaved', message: lastRunSaveFailureText(saved.problem) },
     },
   }
 }
 
+/**
+ * The Experiment Director's intervention: the same experiment (seed, agent, conditions) played again with the request
+ * added. Runs are deterministic and the request acts only on its own turn, so the new run is the old one up to that
+ * turn and branches there. The new reference is saved in place of the old. Refused (nothing run) when the token is
+ * spent or the turn is not one the recording can still change.
+ */
+export function interveneInTest(store: KeyValueStore | null, shown: ShownTest, request: DirectorRequest, play: PlayRun = playRun): StartResult {
+  const experiment = shown.reference.experiment ?? { plan: STANDARD_PLAN, requests: [] }
+  if (experiment.requests.length >= DIRECTOR_TOKENS) return { ok: false, message: 'Your intervention in this experiment has already been used.' }
+  const lastTurn = shown.run.replay?.lastTurn ?? 0
+  if (!Number.isInteger(request.turn) || request.turn < 1 || request.turn >= lastTurn) return { ok: false, message: 'The recording has ended: there is nothing left to intervene in.' }
+  return runAndSave(store, shown.agent, shown.reference.seed, play, { plan: experiment.plan, requests: [...experiment.requests, request] })
+}
+
 /** What "Begin the test" does: a fresh secure seed, then the whole test. Nothing is run or saved without a secure seed. */
-export function beginClientTest(store: KeyValueStore | null, profile: AgentProfile, random?: RandomSource | null, play: PlayRun = playRun): StartResult {
+export function beginClientTest(store: KeyValueStore | null, profile: AgentProfile, random?: RandomSource | null, play: PlayRun = playRun, experiment?: Experiment): StartResult {
   const seed = freshSeed(random === undefined ? browserRandom() : random)
   if (!seed.ok) return { ok: false, message: seed.message }
-  return startTest(store, profile, seed.seed, play)
+  return startTest(store, profile, seed.seed, play, experiment)
 }
 
 // ---- The last test saved on this device ----
@@ -168,7 +190,7 @@ export function restoreLastRun(store: KeyValueStore | null, play: PlayRun = play
   const reference = load.lastRun
   let events: readonly GameEvent[]
   try {
-    events = play(reference.seed, reference.personality, reference.ghost)
+    events = reference.experiment ? play(reference.seed, reference.personality, reference.ghost, reference.experiment) : play(reference.seed, reference.personality, reference.ghost)
   } catch (error) {
     return { status: 'failed', reference, message: describe(error) }
   }

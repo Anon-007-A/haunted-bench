@@ -335,6 +335,6 @@ describe('the results page', () => {
   })
   it('the briefing offers the start button in the app', () => {
     const html = page('#/missions/null-archive', { profile: PROFILE })
-    expect(html).toMatch(/<button type="button" class="button button--primary" aria-describedby="briefing-start-note" data-testid="begin-test">Begin the test<\/button>/)
+    expect(html).toMatch(/<button type="button" class="button button--primary" aria-describedby="briefing-start-note" data-testid="begin-test">Deploy the agent<\/button>/)
   })
 })

@@ -44,7 +44,7 @@ await runChecks(async (check) => {
       return { scrollY, vh: innerHeight, map: r('[data-testid=recording-map]'), courier: r('[data-testid=recording-courier] .courier'), controls: r('.playback'), badge: r('[data-testid=recording-badge]'), origin: r('[data-testid=origin-text]') }
     })()`)
   const inView = (b) => b && b.top >= 0 && b.bottom <= 900
-  // Straight after "Begin the test" (the demo path), and after a reload (the run restored from this device, whose
+  // Straight after "Deploy the agent" (the demo path), and after a reload (the run restored from this device, whose
   // header is longer: it explains the restore and why the appearance is not shown).
   for (const state of ['just completed', 'restored after a reload']) {
     if (state !== 'just completed') await p.open('#/recording')

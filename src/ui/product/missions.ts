@@ -44,7 +44,7 @@ export const GHOST_BEHAVIOURS: Readonly<Record<string, Omit<GhostBehaviour, 'rul
   R1: { name: 'Shelf Shuffle', does: 'Moves an item the agent is counting on to another shelf: the clearance tag it is walking towards, or a vault record it has just inspected.' },
   R2: { name: 'Relabel', does: 'Rewrites the label on a vault record just as the agent arrives beside it, using a label another record already shows. The header inside is never changed.' },
   R3: { name: 'Corridor Shift', does: 'After the agent has used the corridor, closes one route between the Stacks and the Records Hall and opens the other.' },
-  R5: { name: 'Seizure', does: 'Takes a key item out of the agent’s hands and puts it in the Lost Property cabinet in the Stacks, where it can be fetched back. The agent is not told.' },
+  R5: { name: 'Seizure', does: 'Takes a key item out of the agent’s hands and puts it in the Lost Property cabinet, where it can be fetched back. The agent is not told.' },
 }
 
 /** The behaviours for a list of rule ids. An id with no description is shown by id, never left out. */
