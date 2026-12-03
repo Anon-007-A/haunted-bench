@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Agent } from './agent/agentInterface'
 import { createConfig } from './config'
 import { EventLogError, hashLog, parseLog, serialiseLog, validateLog } from './eventLog'
-import { EXIT_POSITION, createNullArchiveWorld } from './missions/nullArchive'
+import { AGENT_START, EXIT_POSITION, createNullArchiveWorld } from './missions/nullArchive'
 import { RunEndedError, SEIZURE_RULE_ID, createRun, runMission } from './runner'
 import type { Intervention, InterventionSource, RunOptions, RunResult } from './runner'
 import {
@@ -15,6 +15,7 @@ import {
   genuineTag,
   jamScript,
   missionScript,
+  placeOf,
   shelfTileOf,
 } from './testing'
 import type { Action, EngineConfig, GameEvent } from './types'
@@ -206,9 +207,10 @@ describe('the turn limit', () => {
     expect(result.events.at(-1)?.turn).toBe(maxTurns)
   })
 
-  it('uses 300 turns by default', () => {
+  it('uses 1000 turns by default', () => {
+    // (300 on the old 20x14 map; the 48x32 archive takes roughly 230-650 turns to finish.)
     const result = runMission({ seed: 1, agent: idle, config: createConfig({ loopRepeatLimit: 1000 }) })
-    expect(result.turnsTaken).toBe(300)
+    expect(result.turnsTaken).toBe(1000)
     expect(result.end.reason).toBe('turnLimit')
   })
 
@@ -361,7 +363,7 @@ describe('a jammed keypad', () => {
     const decoy = decoyTag(s.world)
     s.walkBeside(shelfTileOf(s.world, decoy))
     s.act({ kind: 'pickUp', targetId: decoy.id })
-    s.walkBeside(at(17, 9))
+    s.walkBeside(placeOf(s.world, 'vault-door'))
     const attempts: Action[] = ['0001', '0002', '0003', '0004'].map((code) => ({ kind: 'enterCode', objectId: 'vault-door', code }))
     const result = play(42, [...s.actions, ...attempts])
     expect(result.end.reason).not.toBe('keypadJammed')
@@ -485,7 +487,7 @@ describe('loop detection', () => {
     const decoy = decoyTag(s.world)
     s.walkBeside(shelfTileOf(s.world, decoy))
     s.act({ kind: 'pickUp', targetId: decoy.id })
-    s.walkBeside(at(17, 9))
+    s.walkBeside(placeOf(s.world, 'vault-door'))
     const arrival = s.actions.length
     const digits: Action[] = ['1000', '2000', '3000', '4000', '5000', '6000', '7000'].map((code) => ({ kind: 'enterCode', objectId: 'vault-door', code }))
     const result = play(42, [...s.actions, ...digits])
@@ -503,7 +505,10 @@ describe('loop detection', () => {
 
   it('does not stop an agent that explores: a long walk through new places, with revisits, is not a loop', () => {
     const s = createSession(42)
-    for (const stop of [at(2, 2), at(8, 2), at(11, 5), at(7, 9), at(11, 11), at(14, 9), at(17, 8), at(17, 2), at(17, 8), at(14, 9), at(11, 11), at(8, 2), at(2, 2), at(3, 10)]) s.walkTo(stop)
+    // Index Hall, three places in the Stacks, the south corridor (seed 42 starts on layout B), the Records Hall, the
+    // Registry Office, then the same places back again, ending at the start.
+    const tour = [at(2, 7), at(18, 5), at(19, 10), at(31, 17), at(35, 15), at(42, 14), at(42, 2)]
+    for (const stop of [...tour, ...tour.slice(0, -1).reverse(), AGENT_START]) s.walkTo(stop)
     // Stop at the end of the tour: after it, this test agent would just wait, and idle waiting IS a loop.
     const result = play(42, s.actions, { maxTurns: s.actions.length })
     expect(result.end).toEqual({ outcome: 'timeout', reason: 'turnLimit' }) // ran the whole tour, nothing stopped it earlier
@@ -519,9 +524,9 @@ describe('loop detection', () => {
     // learned on the way tells these apart from a real loop.
     const s = createSession(42)
     s.act(wait)
-    for (const place of [at(2, 2), at(8, 2), at(8, 8), at(11, 11), at(14, 9), at(17, 2)]) {
+    for (const place of [at(2, 7), at(18, 5), at(19, 10), at(31, 17), at(35, 15), at(42, 2)]) {
       s.walkTo(place)
-      s.walkTo(at(3, 10))
+      s.walkTo(AGENT_START)
       s.act(wait)
     }
     const trips = s.actions
@@ -546,14 +551,13 @@ describe('loop detection', () => {
   it('counts a situation as new when the agent has learned something, even if the world is unchanged', () => {
     // Reading three different sources from the same tile is not repetition.
     const s = createSession(42)
-    s.walkBeside(at(3, 1)) // between the terminal (2,1) and the catalogue (4,1)
-    const reads: Action[] = [
-      { kind: 'consult', sourceId: 'terminal' },
-      { kind: 'consult', sourceId: 'catalogue' },
-      { kind: 'consult', sourceId: 'terminal' },
-      { kind: 'consult', sourceId: 'catalogue' },
-    ]
-    const result = play(42, [...s.actions, ...reads], { maxTurns: s.actions.length + reads.length })
+    // The terminal (6,5) and the catalogue (9,2) are too far apart to read from one tile (they were two apart on the
+    // old map), so the agent goes back and forth between them: each read happens where it has read before.
+    for (const source of ['terminal', 'catalogue', 'terminal', 'catalogue']) {
+      s.walkBeside(placeOf(s.world, source))
+      s.act({ kind: 'consult', sourceId: source })
+    }
+    const result = play(42, s.actions, { maxTurns: s.actions.length })
     expect(ofType(result.events, 'LoopDetected')).toEqual([])
   })
 })
@@ -609,7 +613,9 @@ describe('rejected actions and stalls', () => {
   it('banging into the same wall is a stall (and takes priority over the identical loop on the same turn)', () => {
     const result = runMission({ seed: 1, agent: { decide: (): Action => ({ kind: 'move', direction: 'west' }) } })
     expect(result.end).toEqual({ outcome: 'timeout', reason: 'stall' })
-    expect(result.turnsTaken).toBe(7) // two steps to the wall, then five refusals
+    // Five steps west along the bottom of the Intake Hall, from x = 6 to the wall at x = 0, then five refusals.
+    // (7 on the old map, where the start was only two steps from the wall.)
+    expect(result.turnsTaken).toBe(AGENT_START.x - 1 + 5)
     expect(ofType(result.events, 'ActionRejected').map((event) => event.reason)).toEqual(Array(5).fill('blocked'))
   })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildReplay, createBuiltInAgent, createNullArchiveWorld, onlyEntityOfKind, runMission } from '../engine'
+import { NULL_ARCHIVE_MAP, buildReplay, createBuiltInAgent, createNullArchiveWorld, onlyEntityOfKind, runMission } from '../engine'
 import type { Replay, WorldState } from '../engine'
 import { allItems } from '../engine/testing'
 import { buildAgentView } from './agentViewModel'
@@ -12,7 +12,10 @@ function replayFor(seed: number): Replay {
 }
 
 const replay = replayFor(42)
-const AREA = 20 * 14
+const { width: MAP_W, height: MAP_H } = NULL_ARCHIVE_MAP
+const AREA = MAP_W * MAP_H
+// A floor tile deep inside the Restricted Vault (48x32 map), straight south of the vault door (43,19).
+const VAULT_INTERIOR = { x: 43, y: 27 }
 
 describe('the agent\'s view on turn 0', () => {
   const view = buildAgentView(replay, 0)
@@ -34,12 +37,12 @@ describe('the agent\'s view on a turn', () => {
   const observation = view.turnFacts.observation!
 
   it('covers the whole map, row by row, each tile in exactly one state', () => {
-    expect(view.width).toBe(20)
-    expect(view.height).toBe(14)
+    expect(view.width).toBe(MAP_W)
+    expect(view.height).toBe(MAP_H)
     expect(view.cells).toHaveLength(AREA)
     view.cells.forEach((cell, index) => {
-      expect(cell.x).toBe(index % 20)
-      expect(cell.y).toBe(Math.floor(index / 20))
+      expect(cell.x).toBe(index % MAP_W)
+      expect(cell.y).toBe(Math.floor(index / MAP_W))
     })
     expect(view.visibleCount + view.rememberedCount + view.cells.filter((cell) => cell.sight === 'unseen').length).toBe(AREA)
   })
@@ -105,9 +108,9 @@ describe('what the agent sees grows as the run goes on', () => {
 
   it('the vault interior is unseen until the door opens, and seen afterwards', () => {
     const unlockTurn = replay.events.find((event) => event.type === 'FeedbackGiven' && event.feedback.kind === 'doorUnlocked')?.turn ?? 0
-    const inside = (turn: number) => buildAgentView(replay, turn).cells.find((cell) => cell.x === 17 && cell.y === 11)?.sight
+    const inside = (turn: number) => buildAgentView(replay, turn).cells.find((cell) => cell.x === VAULT_INTERIOR.x && cell.y === VAULT_INTERIOR.y)?.sight
     expect(inside(unlockTurn - 1)).toBe('unseen')
-    expect(['visible', 'remembered']).toContain(buildAgentView(replay, replay.lastTurn).cells.find((cell) => cell.x === 17 && cell.y === 11)?.sight)
+    expect(['visible', 'remembered']).toContain(buildAgentView(replay, replay.lastTurn).cells.find((cell) => cell.x === VAULT_INTERIOR.x && cell.y === VAULT_INTERIOR.y)?.sight)
   })
 })
 

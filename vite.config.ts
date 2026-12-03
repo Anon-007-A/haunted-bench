@@ -9,5 +9,8 @@ export default defineConfig({
     // (UI component tests can opt in to a browser-like environment later.)
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
+    // Whole-mission runs on the 48 x 32 archive take several hundred turns; many tests play
+    // dozens of them, which can pass 5 s when the whole suite runs in parallel.
+    testTimeout: 60_000,
   },
 })

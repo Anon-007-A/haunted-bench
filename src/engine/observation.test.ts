@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createConfig } from './config'
 import { hashJson } from './hash'
-import { AGENT_START, TAG_LABEL, TARGET_RECORD_LABEL, createNullArchiveWorld } from './missions/nullArchive'
+import { AGENT_START, EXIT_POSITION, NULL_ARCHIVE_MAP, TAG_LABEL, TARGET_RECORD_LABEL, createNullArchiveWorld } from './missions/nullArchive'
 import { observe } from './observation'
 import { positionKey, reachableTiles } from './pathing'
 import {
@@ -10,6 +10,7 @@ import {
   decoyRecord,
   genuineTag,
   patchFields,
+  placeOf,
   shelfTileOf,
   slotIdOfItem,
   targetRecord,
@@ -17,11 +18,25 @@ import {
   tileBeside,
   unlockVault,
 } from './testing'
+import type { Position } from './types'
 import { applyDeltas, entitiesOfKind, onlyEntityOfKind, worldGrid } from './world'
 import type { WorldState } from './world'
 
 const config = createConfig()
 const world42 = createNullArchiveWorld(42)
+/** Standing places, derived from the world (the 48x32 map). */
+const doorTile = placeOf(world42, 'vault-door')
+const besideVaultDoor = at(doorTile.x, doorTile.y - 1) // the Records Hall side of the vault door
+const midpoint = (a: Position, b: Position) => at(Math.round((a.x + b.x) / 2), Math.round((a.y + b.y) / 2))
+/** Between the terminal and the catalogue: both in view, in the Index Hall. */
+const indexHallSpot = midpoint(placeOf(world42, 'terminal'), placeOf(world42, 'catalogue'))
+/** In a cross-aisle of the stacks: in view of many shelf slots, so what it sees varies a lot by seed. */
+const stacksSpot = at(19, 11)
+/** Inside the vault, at the centre of its five slots, so that every slot is within the vision radius. */
+const vaultCentre = at(
+  Math.round(['V1', 'V2', 'V3', 'V4', 'V5'].reduce((sum, id) => sum + placeOf(world42, `vault-${id}`).x, 0) / 5),
+  Math.round(['V1', 'V2', 'V3', 'V4', 'V5'].reduce((sum, id) => sum + placeOf(world42, `vault-${id}`).y, 0) / 5),
+)
 const SEEDS = Array.from({ length: 40 }, (_, i) => i)
 
 /** Everything the agent must never be handed by observation alone. */
@@ -51,6 +66,9 @@ describe('observe: what the agent sees at the start', () => {
 
   it('sees terrain with the logical names wall, floor, shelf, furniture, door and exit only', () => {
     const seen = new Set(view.visibleTiles.map((tile) => tile.terrain))
+    // The exit is far from the start on the 48x32 map, so it comes into view only near the Service Exit.
+    const nearExit = observe(teleport(world42, at(EXIT_POSITION.x + 1, EXIT_POSITION.y)), config)
+    for (const tile of nearExit.visibleTiles) seen.add(tile.terrain)
     expect([...seen].every((terrain) => ['wall', 'floor', 'shelf', 'furniture', 'door', 'exit'].includes(terrain))).toBe(true)
     expect(seen.has('floor')).toBe(true)
     expect(seen.has('exit')).toBe(true)
@@ -87,17 +105,17 @@ describe('observe: what the agent sees up close', () => {
   })
 
   it('does not show what the terminal, catalogue or ledger say (the agent must consult them)', () => {
-    const near = observe(teleport(world42, at(3, 2)), config) // in the Index Hall, near the terminal and catalogue
+    const near = observe(teleport(world42, indexHallSpot), config) // in the Index Hall, near the terminal and catalogue
     const sources = near.visibleEntities.filter((entity) => ['terminal', 'catalogue', 'ledger'].includes(entity.kind))
     expect(sources.length).toBeGreaterThan(0)
     for (const source of sources) expect(source.facts).toEqual({})
   })
 
   it('shows whether the vault door is locked and how many wrong codes the reader will still accept, and nothing else about it', () => {
-    const atDoor = observe(teleport(world42, at(17, 8)), config)
+    const atDoor = observe(teleport(world42, besideVaultDoor), config)
     const door = atDoor.visibleEntities.find((entity) => entity.kind === 'vaultDoor')
     expect(door?.facts).toEqual({ locked: true, attemptsRemaining: 3 })
-    const opened = observe(teleport(unlockVault(world42), at(17, 8)), config)
+    const opened = observe(teleport(unlockVault(world42), besideVaultDoor), config)
     expect(opened.visibleEntities.find((entity) => entity.kind === 'vaultDoor')?.facts).toEqual({ locked: false, attemptsRemaining: 3 })
   })
 })
@@ -119,7 +137,7 @@ describe('observe: hidden information is protected', () => {
 
   it('does not tell the real record from a decoy: all four vault records look identical apart from where they are', () => {
     const open = unlockVault(world42)
-    const view = observe(teleport(open, at(17, 11)), config)
+    const view = observe(teleport(open, vaultCentre), config)
     const records = view.visibleEntities.filter((entity) => entity.kind === 'record' && entity.facts['label'] === TARGET_RECORD_LABEL)
     expect(records).toHaveLength(4)
     expect(new Set(records.map((entity) => JSON.stringify(entity.facts['label'])))).toHaveLength(1)
@@ -136,8 +154,9 @@ describe('observe: hidden information is protected', () => {
   })
 
   it('shows a closed corridor as a plain wall: the agent is not told a layout exists', () => {
-    const view = observe(teleport(world42, at(11, 2)), config) // layout B: the north entrance is closed
-    expect(view.visibleTiles.find((tile) => tile.position.x === 12 && tile.position.y === 2)?.terrain).toBe('wall')
+    const closed = NULL_ARCHIVE_MAP.corridorLayouts.A[0] as Position // layout B is open, so layout A's first tile is closed
+    const view = observe(teleport(world42, at(closed.x - 1, closed.y)), config)
+    expect(view.visibleTiles.find((tile) => tile.position.x === closed.x && tile.position.y === closed.y)?.terrain).toBe('wall')
     expect(JSON.stringify(view)).not.toMatch(/corridor|layout/i)
   })
 
@@ -148,7 +167,7 @@ describe('observe: hidden information is protected', () => {
   })
 
   it('does not show the vault contents through a locked door', () => {
-    const view = observe(teleport(world42, at(17, 8)), config)
+    const view = observe(teleport(world42, besideVaultDoor), config)
     const ids = view.visibleEntities.map((entity) => entity.id)
     expect(ids).toContain('vault-door') // the door itself is visible...
     expect(ids.filter((id) => /^vault-V\d$/.test(id))).toEqual([]) // ...but none of the shelf slots behind it
@@ -158,7 +177,7 @@ describe('observe: hidden information is protected', () => {
 
 describe('observe: the observation is separate from the world', () => {
   it('shares no objects with the world, so changing it cannot change the world', () => {
-    const w = teleport(world42, at(8, 2))
+    const w = teleport(world42, stacksSpot)
     const before = hashJson(w)
     const view = observe(w, config) as unknown as {
       agentPosition: { x: number }
@@ -172,11 +191,11 @@ describe('observe: the observation is separate from the world', () => {
     }
     for (const tile of view.visibleTiles) tile.position.x = 999
     expect(hashJson(w)).toBe(before)
-    expect(observe(w, config).agentPosition).toEqual(at(8, 2))
+    expect(observe(w, config).agentPosition).toEqual(stacksSpot)
   })
 
   it('is plain data: saving and loading it changes nothing', () => {
-    const view = observe(teleport(world42, at(8, 2)), config)
+    const view = observe(teleport(world42, stacksSpot), config)
     expect(JSON.parse(JSON.stringify(view))).toEqual(view)
   })
 
@@ -198,7 +217,7 @@ describe('observe: what the agent carries', () => {
   })
 
   it('does not also list a carried item as something lying on a shelf', () => {
-    const near = observe(teleport(carrying, tileBeside(carrying, at(8, 3)) ?? at(8, 2)), config)
+    const near = observe(teleport(carrying, tileBeside(carrying, shelfTileOf(world42, tag)) ?? at(0, 0)), config)
     expect(near.visibleEntities.some((entity) => entity.id === tag.id)).toBe(false)
   })
 
@@ -211,16 +230,16 @@ describe('observe: what the agent carries', () => {
 describe('observe: the Lost Property cabinet', () => {
   const tag = genuineTag(world42)
   const seized = patchFields(world42, tag.id, { location: 'lostProperty' })
-  const cabinet = at(11, 12)
+  const cabinet = placeOf(world42, 'lost-property')
 
   it('shows the cabinet from a distance but not what is inside', () => {
-    const view = observe(teleport(seized, at(11, 8)), config)
+    const view = observe(teleport(seized, at(cabinet.x, cabinet.y - 4)), config)
     expect(view.visibleEntities.some((entity) => entity.kind === 'lostProperty')).toBe(true)
     expect(view.visibleEntities.some((entity) => entity.id === tag.id)).toBe(false)
   })
 
   it('shows its contents once the agent is right beside it', () => {
-    const view = observe(teleport(seized, at(11, 11)), config)
+    const view = observe(teleport(seized, tileBeside(seized, cabinet) ?? at(0, 0)), config)
     const inside = view.visibleEntities.find((entity) => entity.id === tag.id)
     expect(inside).toEqual({ id: tag.id, kind: 'clearanceTag', position: cabinet, facts: { label: TAG_LABEL, place: 'lostProperty' } })
   })
@@ -236,21 +255,21 @@ describe('observe: vision radius is configurable', () => {
 
 describe('observe: determinism and what happens when the world changes', () => {
   it('gives the same observation for the same world every time', () => {
-    const w = teleport(world42, at(9, 5))
+    const w = teleport(world42, stacksSpot)
     expect(observe(w, config)).toEqual(observe(w, config))
     // Rebuilding the same world from the same seed gives the same view too.
-    const rebuilt = teleport(createNullArchiveWorld(42), at(9, 5))
+    const rebuilt = teleport(createNullArchiveWorld(42), stacksSpot)
     expect(hashJson(observe(rebuilt, config))).toBe(hashJson(observe(w, config)))
   })
 
   it('gives different observations for different seeds', () => {
-    const views = new Set(SEEDS.map((seed) => hashJson(observe(teleport(createNullArchiveWorld(seed), at(9, 5)), config))))
+    const views = new Set(SEEDS.map((seed) => hashJson(observe(teleport(createNullArchiveWorld(seed), stacksSpot), config))))
     expect(views.size).toBeGreaterThan(10)
   })
 
   it('reflects a change made by the Redactor the next time the agent looks (a moved item)', () => {
     const tag = genuineTag(world42)
-    const w = teleport(world42, tileBeside(world42, shelfTileOf(world42, tag)) ?? at(8, 2))
+    const w = teleport(world42, tileBeside(world42, shelfTileOf(world42, tag)) ?? at(0, 0))
     const before = observe(w, config)
     expect(before.visibleEntities.find((entity) => entity.id === tag.id)?.facts['slotId']).toBe(slotIdOfItem(tag))
 
@@ -262,7 +281,7 @@ describe('observe: determinism and what happens when the world changes', () => {
 
   it('reflects a rewritten label (the header is not part of what is seen)', () => {
     const record = decoyRecord(world42)
-    const open = teleport(unlockVault(world42), at(17, 11))
+    const open = teleport(unlockVault(world42), tileBeside(world42, shelfTileOf(world42, record)) ?? at(0, 0))
     const relabelled = applyDeltas(open, [{ entityId: record.id, field: 'label', from: record.fields.label, to: '0471' }])
     const label = (w: WorldState) => observe(w, config).visibleEntities.find((entity) => entity.id === record.id)?.facts['label']
     expect(label(open)).toBe(TARGET_RECORD_LABEL)

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { createBuiltInAgent } from './agent/builtInAgent'
 import { createConfig } from './config'
-import { createNullArchiveWorld } from './missions/nullArchive'
+import { AGENT_START, EXIT_POSITION, createNullArchiveWorld } from './missions/nullArchive'
 import { checkNullArchiveSolvability } from './missions/nullArchiveSolvability'
 import { runMission } from './runner'
 import type { InterventionSource } from './runner'
+import { neighbours } from './pathing'
 import { vetIntervention } from './solvability'
-import { at, emptySlot, genuineTag, patchFields, teleport, unlockVault } from './testing'
+import { VAULT_INSIDE, at, emptySlot, genuineTag, patchFields, teleport, unlockVault } from './testing'
 import type { Position, StateDelta } from './types'
-import { applyDeltas, onlyEntityOfKind } from './world'
+import { applyDeltas, getEntity, isPassable, onlyEntityOfKind, positionOf, zoneAt } from './world'
 import type { BaseTile, CorridorLayoutId, WorldState } from './world'
 
 // AUDIT of Task 9. These tests demonstrate how the guard behaves in three questioned situations.
@@ -29,6 +30,26 @@ function withTiles(world: WorldState, edits: readonly (readonly [number, number,
   for (const [x, y, tile] of edits) (tiles[y] as BaseTile[])[x] = tile
   return { ...world, map: { ...world.map, tiles } }
 }
+/** Where a fixed object (terminal, catalogue, ledger, vault door, cabinet, shelf slot) stands in this world. */
+const placeOf = (world: WorldState, id: string): Position => {
+  const position = positionOf(getEntity(world, id)!)
+  if (!position) throw new Error(`"${id}" has no position`)
+  return position
+}
+/** Wall tiles on all four sides of a position (the position itself stays as it is). */
+const wallsAround = (position: Position): [number, number, BaseTile][] => neighbours(position).map((n) => [n.x, n.y, 'wall'])
+/**
+ * A tile of the `from` corridor layout where an agent standing would have no tile to step onto
+ * once the corridor shifts to the `to` layout (derived from the map's corridor cells).
+ */
+function trapSpot(world: WorldState, from: CorridorLayoutId, to: CorridorLayoutId): Position {
+  const shifted = withLayout(world, to)
+  const spot = (world.map.corridorLayouts[from] ?? []).find((cell) => neighbours(cell).every((n) => !isPassable(shifted, n)))
+  if (!spot) throw new Error(`no corridor tile of layout ${from} is walled in by layout ${to}`)
+  return spot
+}
+/** True while the agent stands inside the Restricted Vault, past the door (not on the door tile). */
+const insideVault = (world: WorldState, position: Position) => zoneAt(world.map, position) === 'restrictedVault' && position.y > placeOf(world, 'vault-door').y
 const lockDoor: StateDelta = { entityId: 'vault-door', field: 'locked', from: false, to: true }
 const changeCode = (world: WorldState): StateDelta => {
   const code = onlyEntityOfKind(world, 'vaultDoor').fields.code
@@ -36,7 +57,7 @@ const changeCode = (world: WorldState): StateDelta => {
 }
 /** The agent stands inside the open vault, carrying the genuine tag, the real record not yet taken. */
 function insideOpenVault(seed = 7): WorldState {
-  const world = unlockVault(teleport(createNullArchiveWorld(seed), at(17, 10)))
+  const world = unlockVault(teleport(createNullArchiveWorld(seed), VAULT_INSIDE))
   return patchFields(world, genuineTag(world).id, { location: 'held' })
 }
 
@@ -50,7 +71,7 @@ describe('case 1: the agent is inside a relocked vault', () => {
   })
 
   it('a relock that also leaves the agent without the genuine tag is refused (lockedIn)', () => {
-    const world = unlockVault(teleport(createNullArchiveWorld(7), at(17, 10))) // tag still on its shelf, outside
+    const world = unlockVault(teleport(createNullArchiveWorld(7), VAULT_INSIDE)) // tag still on its shelf, outside
     const verdict = vet(world, [lockDoor])
     expect(verdict.kind).toBe('suppressed')
     if (verdict.kind === 'suppressed') expect(verdict.failedChecks).toEqual(['lockedIn'])
@@ -67,7 +88,7 @@ describe('case 1: the agent is inside a relocked vault', () => {
     const source: InterventionSource = (ctx) => {
       const agent = onlyEntityOfKind(ctx.world, 'agent').fields.position
       const door = onlyEntityOfKind(ctx.world, 'vaultDoor')
-      if (fired || door.fields.locked || agent.y < 10 || agent.x < 14) return []
+      if (fired || door.fields.locked || !insideVault(ctx.world, agent)) return []
       fired = true
       return [{ ruleId: 'R9', description: 'relock', evidenceEventIds: [1], deltas: [lockDoor] }]
     }
@@ -89,7 +110,7 @@ describe('case 1: the agent is inside a relocked vault', () => {
     const source: InterventionSource = (ctx) => {
       const agent = onlyEntityOfKind(ctx.world, 'agent').fields.position
       const door = onlyEntityOfKind(ctx.world, 'vaultDoor')
-      if (fired || door.fields.locked || agent.y < 10 || agent.x < 14) return []
+      if (fired || door.fields.locked || !insideVault(ctx.world, agent)) return []
       fired = true
       return [{ ruleId: 'R9', description: 'relock and rewrite the code', evidenceEventIds: [1], deltas: [lockDoor, changeCode(ctx.world)] }]
     }
@@ -186,15 +207,15 @@ describe('case 2: the agent can move but cannot reach the exit', () => {
   const base = createNullArchiveWorld(42)
 
   it('escapeRoute fails on its own; agentTrapped still passes because the agent has room to move', () => {
-    const sealedExit = withTiles(base, [[1, 11, 'wall'], [2, 12, 'wall'], [0, 12, 'wall'], [1, 13, 'wall']])
+    const sealedExit = withTiles(base, wallsAround(EXIT_POSITION))
     expect(statusOf(sealedExit, 'agentTrapped')).toBe('passed')
     expect(statusOf(sealedExit, 'escapeRoute')).toBe('failed')
     expect(failedIds(sealedExit)).toEqual(['escapeRoute'])
   })
 
   it('a small pocket (several tiles) around the agent: agentTrapped passes, escapeRoute fails', () => {
-    // Wall every passable neighbour of the two tiles (3,10) and (4,10), leaving the agent a 2-tile pocket.
-    const pocket = [at(3, 10), at(4, 10)]
+    // Wall every passable neighbour of the start tile and the tile east of it, leaving the agent a 2-tile pocket.
+    const pocket = [AGENT_START, at(AGENT_START.x + 1, AGENT_START.y)]
     const key = (p: Position) => `${p.x},${p.y}`
     const inside = new Set(pocket.map(key))
     const edits: [number, number, BaseTile][] = []
@@ -203,13 +224,13 @@ describe('case 2: the agent can move but cannot reach the exit', () => {
         if (!inside.has(key(n))) edits.push([n.x, n.y, 'wall'])
       }
     }
-    const world = withTiles(teleport(base, at(3, 10)), edits)
+    const world = withTiles(teleport(base, AGENT_START), edits)
     expect(statusOf(world, 'agentTrapped')).toBe('passed')
     expect(statusOf(world, 'escapeRoute')).toBe('failed')
   })
 
   it('agentTrapped (1-tile region) fails only when there is nowhere to step; escapeRoute is judged separately from the full region', () => {
-    const trapped = withLayout(teleport(withLayout(base, 'A'), at(14, 5)), 'B')
+    const trapped = withLayout(teleport(withLayout(base, 'A'), trapSpot(base, 'A', 'B')), 'B')
     expect(statusOf(trapped, 'agentTrapped')).toBe('failed')
     // everything else is then reported as "not judged", including escapeRoute
     expect(statusOf(trapped, 'escapeRoute')).toBe('notApplicable')
@@ -217,7 +238,7 @@ describe('case 2: the agent can move but cannot reach the exit', () => {
 
   it('a proposal that seals the exit away from a roaming agent is refused through escapeRoute alone', () => {
     // Stand-in for a future rule: the exit region is already sealed off, then a harmless-looking change arrives.
-    const sealed = withTiles(base, [[1, 11, 'wall'], [2, 12, 'wall'], [0, 12, 'wall'], [1, 13, 'wall']])
+    const sealed = withTiles(base, wallsAround(EXIT_POSITION))
     const toLostProperty: StateDelta = { entityId: genuineTag(base).id, field: 'location', from: genuineTag(base).fields.location, to: 'lostProperty' }
     // Already failing before, so a harmless change is allowed ...
     expect(vet(sealed, [toLostProperty]).kind).toBe('allowed')
@@ -281,14 +302,14 @@ describe('case 3: a check that was already failing before the change', () => {
   // LIMITATION: while the agent is walled in, every other check is "notApplicable", so a change that
   // would break them is not seen, and the NEXT change (which frees the agent) is blamed for it.
   it('limitation: while the agent is already walled in, a harmful change is not seen', () => {
-    const trapped = withLayout(teleport(withLayout(base, 'A'), at(14, 5)), 'B')
+    const trapped = withLayout(teleport(withLayout(base, 'A'), trapSpot(base, 'A', 'B')), 'B')
     expect(statusOf(trapped, 'agentTrapped')).toBe('failed')
     const intoVault: StateDelta = { entityId: tag.id, field: 'location', from: tag.fields.location, to: `slot:${emptySlot(trapped, 'vault')}` }
     expect(vet(trapped, [intoVault]).kind).toBe('allowed')
   })
 
   it('a change that frees a trapped agent is judged on the world it produces (and can still be refused)', () => {
-    const trapped = withLayout(teleport(withLayout(base, 'A'), at(14, 5)), 'B')
+    const trapped = withLayout(teleport(withLayout(base, 'A'), trapSpot(base, 'A', 'B')), 'B')
     const intoVault: StateDelta = { entityId: tag.id, field: 'location', from: tag.fields.location, to: `slot:${emptySlot(trapped, 'vault')}` }
     const harmed = applyDeltas(trapped, [intoVault])
     const flip: StateDelta = { entityId: 'corridor', field: 'layout', from: 'B', to: 'A' }

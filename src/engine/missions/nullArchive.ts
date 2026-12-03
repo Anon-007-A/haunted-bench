@@ -7,28 +7,34 @@
 // starting world from a seeded variant. It contains no artwork: it only says what
 // things ARE, never what they look like.
 //
-// The map (20 x 14). The corridor tiles shown as 'c' are open or closed depending on
-// which of the two layouts is active:
+// The map (48 x 32). Nine rooms, joined by doorways and corridors:
 //
-//   Layout A (north route) opens the top-right path; layout B (south route) opens the
-//   bottom path. Both connect the Stacks to the Records Hall.
+//   Index Hall (top left)       the terminal (6,5) and the card catalogue (9,2), among filing drawers
+//   Intake Hall (bottom left)   where the agent starts (6,29), inside the heavy entrance doors;
+//                               a hallway runs north from it to the Index Hall
+//   The Stacks (top centre)     four long double shelving units, split by cross-aisles; tall
+//                               shelving blocks sight, so the aisles must be walked. Nine shelf slots.
+//   Lost Property (bottom centre) storage cages and boxes, and the Lost Property cabinet (19,25).
+//                               Doorways to the Intake Hall and up into the Stacks: a second way in.
+//   The Forgotten Wing          the shifting corridor between the Stacks and the Records Hall.
+//                               Layout A opens the north route (with a pump room), layout B the
+//                               south route. They share no tiles.
+//   Records Hall (middle right) heavy racks and structural supports
+//   Registry Office (top right) the night ledger (42,3) on its table
+//   Restricted Vault (bottom right) behind the vault door (43,19): five shelf slots
+//   Service Exit (bottom)       reached by a service passage from the Records Hall; the exit (32,30)
+//                               is the stair in a niche in its south wall
 //
-//        x: 0         1
-//           01234567890123456789
-//     y0    ####################
-//     y1    #.F.F.#.....####.F.#     F at x2 = terminal, x4 = card catalogue; x17 = ledger
-//     y2    #.....#.....ccc#...#     Index Hall (left)   Stacks   corridor   Registry Office
-//     y3    #.....#.SSS.##c#...#     S = shelf slots (three rows of three in the Stacks)
-//     y4    #...........##c#...#     the doorway from the Index Hall into the Stacks is (6,4)
-//     y5    #.....#.....##c##.##     doorway from the Registry Office to the Records Hall
-//     y6    #.....#.SSS.##c#...#
-//     y7    ###.###.....##cc...#     doorway from the Intake Hall to the Index Hall is (3,7)
-//     y8    #.....#.....##cc...#     Intake Hall (left)             Records Hall (right)
-//     y9    #.....#.SSS.##c##D##     D = the vault door
-//     y10   #.....#.....##c#S.S#     Restricted Vault: five shelf slots
-//     y11   #.....#.....ccc#...#
-//     y12   #E....#....F####SSS#     E = stairwell exit; F at x11 = Lost Property cabinet
-//     y13   ####################
+// Each map character names what a tile IS. Several characters share one terrain: tall shelving,
+// pillars and racks are walls (they block movement and sight); desks, drawers, boxes, cages and
+// machinery are furniture (they block movement but not sight). The UI may draw them differently.
+//
+//   #  wall          H  tall shelving (wall)    p  pillar (wall)     R  heavy rack (wall)
+//   n  entrance or loading door in the outer wall (wall)            v  vault door mechanism (wall)
+//   .  floor         S  shelf slot              F  furniture holding a mission object
+//   k  drawers (furniture)   d  desk (furniture)   b  boxes (furniture)   g  cage (furniture)
+//   m  machinery (furniture) z  plinth (furniture)
+//   E  exit          D  the vault door          c  shifting-corridor tile (open or closed by layout)
 
 import { positionKey, reachableTiles } from '../pathing'
 import type { Position, Seed } from '../types'
@@ -79,8 +85,8 @@ export const ENTITY_IDS = {
   lostProperty: 'lost-property',
 } as const
 
-export const AGENT_START: Position = { x: 3, y: 10 }
-export const EXIT_POSITION: Position = { x: 1, y: 12 }
+export const AGENT_START: Position = { x: 6, y: 29 }
+export const EXIT_POSITION: Position = { x: 32, y: 30 }
 
 /** The label written on Record 0417 and on every decoy of it. */
 export const TARGET_RECORD_LABEL = '0417'
@@ -90,28 +96,47 @@ export const TAG_LABEL = 'CLEARANCE L2'
 // The map
 // ---------------------------------------------------------------------------
 
-const MAP_ROWS: readonly string[] = [
-  '####################',
-  '#.F.F.#.....####.F.#',
-  '#.....#.....ccc#...#',
-  '#.....#.SSS.##c#...#',
-  '#...........##c#...#',
-  '#.....#.....##c##.##',
-  '#.....#.SSS.##c#...#',
-  '###.###.....##cc...#',
-  '#.....#.....##cc...#',
-  '#.....#.SSS.##c##D##',
-  '#.....#.....##c#S.S#',
-  '#.....#.....ccc#...#',
-  '#E....#....F####SSS#',
-  '####################',
+/** The map, one string per row (y = 0 at the top). Exported so the UI can dress each tile. */
+export const NULL_ARCHIVE_ROWS: readonly string[] = [
+  '################################################',
+  '#............#..................######kkk...kkk#',
+  '#k.kkkk.kFkk.#..................ccccc#.........#',
+  '#k...........#..HS..HS..HH..HS..#cccc#...dFd...#',
+  '#k....m.........HH..HH..HH..HH..#cccc#k.......k#',
+  '#k....F......#..HH..HH..HH..HH..####c#.........#',
+  '#k...........#..HH..HH..HH..HH..#mm#c#.dd...dd.#',
+  '#k.kkk..kkk..#..HH..HH..HH..HH..####c#.........#',
+  '#k..........b#..SH..SH..HH..SH..#m##c#.........#',
+  '#............#..........HH......##m#c#####.#####',
+  '#####...######........b.HH......####c#......RRR#',
+  '#####...######..HH..HH..HH..HH..#m##cc.........#',
+  '#####...######b.HH..HH..HH..HH..##m###..p...p..#',
+  '#####...######..HH..HH..HH..HHb.###ccc........R#',
+  '#####...######..HH..HH..HH..HH.b#m#c##........R#',
+  '#####k..######..HH..HH..HH..HH..##mc##........R#',
+  '#####..k######..HH..HH..HH..HH..#m#c##..p...p..#',
+  '#####...######..HSbbHS..HH..HS..###c##.........#',
+  '#####...######..................cccc##.........#',
+  '#............#..................######.##vvDvv##',
+  '#........ggg.######.##################.#.......#',
+  '#........ggg.#............############.#.......#',
+  '#.dddd....d..#g..........g##.bb...bb.#.#.......#',
+  '#..d.........#g..bb..bb..g##.........#.#.......#',
+  '#b..........b#g..........g##.........#.#.S...S.#',
+  '#b..........b#.....Fd....g##...........#...z...#',
+  '#........................g##.........###R.....R#',
+  '#............#...........g##m........###.......#',
+  '#b...........#g..bb...b..g##m.......m###.S...S.#',
+  '#............#g..........g##.........###...S...#',
+  '#.b........b.#..b......b..######E#######.......#',
+  '#####nnn#######################nnn##############',
 ]
 
 const TILE_LEGEND: Readonly<Record<string, BaseTile>> = {
-  '#': 'wall',
+  '#': 'wall', H: 'wall', p: 'wall', R: 'wall', n: 'wall', v: 'wall',
   '.': 'floor',
   S: 'shelf',
-  F: 'furniture',
+  F: 'furniture', k: 'furniture', d: 'furniture', b: 'furniture', g: 'furniture', m: 'furniture', z: 'furniture',
   E: 'exit',
   D: 'door',
   c: 'corridor',
@@ -127,66 +152,107 @@ function parseTiles(rows: readonly string[]): BaseTile[][] {
   )
 }
 
-const ZONES: readonly ZoneDefinition[] = [
-  { id: 'intakeHall', name: 'Intake Hall', rects: [{ x: 1, y: 8, width: 5, height: 5 }] },
-  {
-    id: 'indexHall',
-    name: 'Index Hall',
-    rects: [
-      { x: 1, y: 1, width: 5, height: 6 },
-      { x: 3, y: 7, width: 1, height: 1 }, // the doorway down to the Intake Hall
-    ],
-  },
-  {
-    id: 'stacks',
-    name: 'The Stacks',
-    rects: [
-      { x: 7, y: 1, width: 5, height: 12 },
-      { x: 6, y: 4, width: 1, height: 1 }, // the doorway in from the Index Hall
-    ],
-  },
-  { id: 'shiftingCorridor', name: 'The Shifting Corridor', rects: [{ x: 12, y: 1, width: 4, height: 12 }] },
-  {
-    id: 'registryOffice',
-    name: 'Registry Office',
-    rects: [
-      { x: 16, y: 1, width: 3, height: 4 },
-      { x: 17, y: 5, width: 1, height: 1 }, // the doorway down to the Records Hall
-    ],
-  },
-  { id: 'recordsHall', name: 'Records Hall', rects: [{ x: 16, y: 6, width: 3, height: 3 }] },
-  { id: 'restrictedVault', name: 'Restricted Vault', rects: [{ x: 16, y: 9, width: 3, height: 4 }] },
+/** Which room each tile belongs to, one string per row. A space is outside every room (only walls). */
+const ZONE_ROWS: readonly string[] = [
+  '                                                ',
+  ' xxxxxxxxxxxx ssssssssssssssssss wwww ooooooooo ',
+  ' xxxxxxxxxxxx sssssssssssssssssswwwww ooooooooo ',
+  ' xxxxxxxxxxxx ssssssssssssssssss wwww ooooooooo ',
+  ' xxxxxxxxxxxxsssssssssssssssssss wwww ooooooooo ',
+  ' xxxxxxxxxxxx ssssssssssssssssss wwww ooooooooo ',
+  ' xxxxxxxxxxxx ssssssssssssssssss wwww ooooooooo ',
+  ' xxxxxxxxxxxx ssssssssssssssssss wwww ooooooooo ',
+  ' xxxxxxxxxxxx ssssssssssssssssss wwww ooooooooo ',
+  ' xxxxxxxxxxxx ssssssssssssssssss wwww     o     ',
+  '     xxx      ssssssssssssssssss wwww rrrrrrrrr ',
+  '     xxx      ssssssssssssssssss wwwwwrrrrrrrrr ',
+  '     xxx      ssssssssssssssssss wwwwwrrrrrrrrr ',
+  '     xxx      ssssssssssssssssss wwwwwrrrrrrrrr ',
+  '     iii      ssssssssssssssssss wwww rrrrrrrrr ',
+  '     iii      ssssssssssssssssss wwww rrrrrrrrr ',
+  '     iii      ssssssssssssssssss wwww rrrrrrrrr ',
+  '     iii      ssssssssssssssssss wwww rrrrrrrrr ',
+  '     iii      sssssssssssssssssswwwww rrrrrrrrr ',
+  ' iiiiiiiiiiii ssssssssssssssssss      e    v    ',
+  ' iiiiiiiiiiii      l                  e vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll            e vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeee e vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeee e vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeee e vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeeeee vvvvvvv ',
+  ' iiiiiiiiiiiilllllllllllll  eeeeeeeee   vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeee   vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeee   vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeee   vvvvvvv ',
+  ' iiiiiiiiiiii llllllllllll  eeeeeeeee   vvvvvvv ',
+  '                                                ',
 ]
 
-/** Layout A: the north route. Layout B: the south route. They share no tiles. */
+const ZONE_LETTERS: Readonly<Record<string, { readonly id: ZoneId; readonly name: string }>> = {
+  i: { id: 'intakeHall', name: 'Intake Hall' },
+  x: { id: 'indexHall', name: 'Index Hall' },
+  s: { id: 'stacks', name: 'The Stacks' },
+  l: { id: 'lostPropertyRoom', name: 'Lost Property' },
+  w: { id: 'shiftingCorridor', name: 'The Forgotten Wing' },
+  r: { id: 'recordsHall', name: 'Records Hall' },
+  o: { id: 'registryOffice', name: 'Registry Office' },
+  v: { id: 'restrictedVault', name: 'Restricted Vault' },
+  e: { id: 'serviceExit', name: 'Service Exit' },
+}
+
+/** Turns the zone rows into zones, one rectangle per horizontal run of the same letter. */
+function parseZones(rows: readonly string[]): ZoneDefinition[] {
+  const rects = new Map<string, { x: number; y: number; width: number; height: number }[]>()
+  rows.forEach((row, y) => {
+    let x = 0
+    while (x < row.length) {
+      const letter = row[x] as string
+      let end = x
+      while (end < row.length && row[end] === letter) end++
+      if (letter !== ' ') {
+        if (!ZONE_LETTERS[letter]) throw new Error(`Unknown zone letter "${letter}" at (${x},${y})`)
+        rects.set(letter, [...(rects.get(letter) ?? []), { x, y, width: end - x, height: 1 }])
+      }
+      x = end
+    }
+  })
+  return Object.entries(ZONE_LETTERS).map(([letter, zone]) => ({ ...zone, rects: rects.get(letter) ?? [] }))
+}
+
+const ZONES: readonly ZoneDefinition[] = parseZones(ZONE_ROWS)
+
+const PUMP_ROOM: readonly Position[] = [{ x: 33, y: 3 }, { x: 34, y: 3 }, { x: 35, y: 3 }, { x: 33, y: 4 }, { x: 34, y: 4 }, { x: 35, y: 4 }]
+
+/** Layout A: the north route, through the pump room. Layout B: the south route. They share no tiles. */
 const CORRIDOR_LAYOUTS: MapDefinition['corridorLayouts'] = {
   A: [
-    { x: 12, y: 2 }, { x: 13, y: 2 }, { x: 14, y: 2 },
-    { x: 14, y: 3 }, { x: 14, y: 4 }, { x: 14, y: 5 }, { x: 14, y: 6 }, { x: 14, y: 7 },
-    { x: 15, y: 7 },
+    { x: 32, y: 2 }, { x: 33, y: 2 }, { x: 34, y: 2 }, { x: 35, y: 2 }, { x: 36, y: 2 },
+    ...PUMP_ROOM,
+    { x: 36, y: 3 }, { x: 36, y: 4 }, { x: 36, y: 5 }, { x: 36, y: 6 }, { x: 36, y: 7 },
+    { x: 36, y: 8 }, { x: 36, y: 9 }, { x: 36, y: 10 }, { x: 36, y: 11 }, { x: 37, y: 11 },
   ],
   B: [
-    { x: 12, y: 11 }, { x: 13, y: 11 }, { x: 14, y: 11 },
-    { x: 14, y: 10 }, { x: 14, y: 9 }, { x: 14, y: 8 },
-    { x: 15, y: 8 },
+    { x: 32, y: 18 }, { x: 33, y: 18 }, { x: 34, y: 18 }, { x: 35, y: 18 },
+    { x: 35, y: 17 }, { x: 35, y: 16 }, { x: 35, y: 15 }, { x: 35, y: 14 }, { x: 35, y: 13 },
+    { x: 36, y: 13 }, { x: 37, y: 13 },
   ],
 }
 
 export const NULL_ARCHIVE_MAP: MapDefinition = {
-  width: 20,
-  height: 14,
-  tiles: parseTiles(MAP_ROWS),
+  width: 48,
+  height: 32,
+  tiles: parseTiles(NULL_ARCHIVE_ROWS),
   zones: ZONES,
   corridorLayouts: CORRIDOR_LAYOUTS,
 }
 
 /** Where each shelf slot is. Slot IDs come from variants.ts. */
 const SLOT_POSITIONS: Readonly<Record<string, Position>> = {
-  'stacks-A1': { x: 8, y: 3 }, 'stacks-A2': { x: 9, y: 3 }, 'stacks-A3': { x: 10, y: 3 },
-  'stacks-B1': { x: 8, y: 6 }, 'stacks-B2': { x: 9, y: 6 }, 'stacks-B3': { x: 10, y: 6 },
-  'stacks-C1': { x: 8, y: 9 }, 'stacks-C2': { x: 9, y: 9 }, 'stacks-C3': { x: 10, y: 9 },
-  'vault-V1': { x: 16, y: 10 }, 'vault-V2': { x: 18, y: 10 },
-  'vault-V3': { x: 16, y: 12 }, 'vault-V4': { x: 17, y: 12 }, 'vault-V5': { x: 18, y: 12 },
+  'stacks-A1': { x: 17, y: 3 }, 'stacks-A2': { x: 21, y: 3 }, 'stacks-A3': { x: 29, y: 3 },
+  'stacks-B1': { x: 16, y: 8 }, 'stacks-B2': { x: 20, y: 8 }, 'stacks-B3': { x: 28, y: 8 },
+  'stacks-C1': { x: 17, y: 17 }, 'stacks-C2': { x: 21, y: 17 }, 'stacks-C3': { x: 29, y: 17 },
+  'vault-V1': { x: 41, y: 24 }, 'vault-V2': { x: 45, y: 24 },
+  'vault-V3': { x: 41, y: 28 }, 'vault-V4': { x: 43, y: 29 }, 'vault-V5': { x: 45, y: 28 },
 }
 
 /** The short plate name of a slot: "stacks-B2" becomes "B2". */
@@ -221,7 +287,7 @@ export function buildNullArchiveWorld(variant: MissionVariant): WorldState {
     id: ENTITY_IDS.terminal,
     kind: 'terminal',
     fields: {
-      position: { x: 2, y: 1 },
+      position: { x: 6, y: 5 },
       facts: {
         tagSlot: designationOf(variant.genuineTag.slotId),
         tagHeader: variant.genuineTag.header,
@@ -233,7 +299,7 @@ export function buildNullArchiveWorld(variant: MissionVariant): WorldState {
     id: ENTITY_IDS.catalogue,
     kind: 'catalogue',
     fields: {
-      position: { x: 4, y: 1 },
+      position: { x: 9, y: 2 },
       facts: { codePart1: variant.codePart1, recordLabel: TARGET_RECORD_LABEL },
     },
   })
@@ -241,16 +307,16 @@ export function buildNullArchiveWorld(variant: MissionVariant): WorldState {
     id: ENTITY_IDS.ledger,
     kind: 'ledger',
     fields: {
-      position: { x: 17, y: 1 },
+      position: { x: 42, y: 3 },
       facts: { codePart2: variant.codePart2, recordHeader: variant.targetRecord.header },
     },
   })
   entities.push({
     id: ENTITY_IDS.vaultDoor,
     kind: 'vaultDoor',
-    fields: { position: { x: 17, y: 9 }, locked: true, code: variant.codePart1 + variant.codePart2, failedCodeAttempts: 0 },
+    fields: { position: { x: 43, y: 19 }, locked: true, code: variant.codePart1 + variant.codePart2, failedCodeAttempts: 0 },
   })
-  entities.push({ id: ENTITY_IDS.lostProperty, kind: 'lostProperty', fields: { position: { x: 11, y: 12 } } })
+  entities.push({ id: ENTITY_IDS.lostProperty, kind: 'lostProperty', fields: { position: { x: 19, y: 25 } } })
 
   // Clearance tags in the Stacks: one genuine, the rest decoys.
   const tags = [
@@ -341,7 +407,7 @@ export function validateNullArchiveWorld(world: WorldState): string[] {
   mustBeIn(theCatalogue, 'indexHall')
   mustBeIn(theLedger, 'registryOffice')
   mustBeIn(theDoor, 'restrictedVault')
-  mustBeIn(theCabinet, 'stacks')
+  mustBeIn(theCabinet, 'lostPropertyRoom')
 
   const slots = entitiesOfKind(world, 'shelfSlot')
   const slotIds = slots.map((slot) => slot.id).sort()
@@ -403,7 +469,7 @@ export function validateNullArchiveWorld(world: WorldState): string[] {
   const start = agent.fields.position
   for (const layout of layoutIds(world)) {
     const reachable = new Set(reachableTiles(worldGrid(world, { layout }), start).map(positionKey))
-    if (!reachable.has(positionKey({ x: 17, y: 7 }))) problems.push(`under layout ${layout}, the Records Hall cannot be reached`)
+    if (!reachable.has(positionKey({ x: 42, y: 14 }))) problems.push(`under layout ${layout}, the Records Hall cannot be reached`)
     for (const entity of [theTerminal, theCatalogue, theLedger, theCabinet, ...slots.filter((slot) => !slot.id.startsWith('vault-'))]) {
       const position = positionOf(entity)
       if (position && !canReachBeside(world, start, position, layout, false)) {

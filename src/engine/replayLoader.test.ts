@@ -26,7 +26,8 @@ describe('loadReplay: finding the starting world from the log', () => {
       expect(loaded.ok, `seed ${seed}`).toBe(true)
       if (loaded.ok) expect(worldAt(loaded.replay, loaded.replay.lastTurn)).toEqual(run.world)
     }
-  })
+    // Each real run is now several hundred turns long on the 48x32 map, so allow more than the default 5 seconds.
+  }, 60_000)
 
   it('refuses a log for a mission this program does not have', () => {
     const events = copy()

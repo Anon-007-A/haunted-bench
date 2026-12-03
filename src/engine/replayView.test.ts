@@ -229,13 +229,13 @@ describe('tilesSeenThrough', () => {
 
   it('stays inside the map and never includes a tile the agent could not have seen (the vault is unseen until it opens)', () => {
     const early = tilesSeenThrough(replay, 20)
-    expect(early.has('17,11')).toBe(false) // inside the vault: not seen yet
+    expect(early.has('43,22')).toBe(false) // inside the vault: not seen yet
     for (const key of tilesSeenThrough(replay, replay.lastTurn).keys()) {
       const [x, y] = key.split(',').map(Number)
       expect(x).toBeGreaterThanOrEqual(0)
       expect(y).toBeGreaterThanOrEqual(0)
-      expect(x).toBeLessThan(20)
-      expect(y).toBeLessThan(14)
+      expect(x).toBeLessThan(48)
+      expect(y).toBeLessThan(32)
     }
   })
 })

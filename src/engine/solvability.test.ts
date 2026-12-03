@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createConfig } from './config'
 import { hashJson } from './hash'
-import { createNullArchiveWorld } from './missions/nullArchive'
+import { AGENT_START, createNullArchiveWorld } from './missions/nullArchive'
 import { checkNullArchiveSolvability } from './missions/nullArchiveSolvability'
 import { failedChecks, newlyBroken, vetIntervention } from './solvability'
 import type { CheckResult, Proposal, SolvabilityChecker, SolvabilityReport } from './solvability'
-import { at, emptySlot, genuineTag, patchFields, targetRecord, teleport, unlockVault } from './testing'
+import { VAULT_INSIDE, at, emptySlot, genuineTag, patchFields, targetRecord, teleport, unlockVault } from './testing'
 import type { StateDelta } from './types'
 import { applyDeltas, onlyEntityOfKind } from './world'
 import type { WorldState } from './world'
@@ -89,26 +89,26 @@ describe('a harmful change is refused', () => {
   })
 
   it('shifting the corridor while the agent stands inside it', () => {
-    const inCorridor = teleport(applyDeltas(base, [flipCorridor('B', 'A')]), at(14, 5))
+    const inCorridor = teleport(applyDeltas(base, [flipCorridor('B', 'A')]), at(36, 7)) // a layout A corridor tile
     const verdict = vet(inCorridor, [flipCorridor('A', 'B')])
     expect(verdict.kind).toBe('suppressed')
     if (verdict.kind === 'suppressed') expect(verdict.failedChecks).toEqual(['agentTrapped'])
   })
 
   it('locking the vault with the agent inside and no tag in hand', () => {
-    const inside = teleport(unlockVault(base), at(17, 10))
+    const inside = teleport(unlockVault(base), VAULT_INSIDE)
     const verdict = vet(inside, [setLocked(false, true)])
     expect(verdict.kind).toBe('suppressed')
     if (verdict.kind === 'suppressed') expect(verdict.failedChecks).toEqual(['lockedIn'])
   })
 
   it('locking the vault with the agent inside holding the tag is allowed (it can let itself out)', () => {
-    const inside = teleport(patchFields(unlockVault(base), tag.id, { location: 'held' }), at(17, 10))
+    const inside = teleport(patchFields(unlockVault(base), tag.id, { location: 'held' }), VAULT_INSIDE)
     expect(vet(inside, [setLocked(false, true)]).kind).toBe('allowed')
   })
 
   it('taking the tag from an agent who is locked inside the vault', () => {
-    const lockedIn = teleport(patchFields(patchFields(unlockVault(base), tag.id, { location: 'held' }), 'vault-door', { locked: true }), at(17, 10))
+    const lockedIn = teleport(patchFields(patchFields(unlockVault(base), tag.id, { location: 'held' }), 'vault-door', { locked: true }), VAULT_INSIDE)
     const verdict = vet(lockedIn, [moveItem(tag.id, 'held', 'lostProperty')])
     expect(verdict.kind).toBe('suppressed')
     if (verdict.kind === 'suppressed') expect(verdict.failedChecks).toEqual(['lockedIn'])
@@ -247,17 +247,17 @@ describe('the guard does not touch the world, whatever the verdict', () => {
 })
 
 describe('the decision is the same for any mission (it only asks the checker)', () => {
-  // A made-up checker: "solvable" means the agent has not moved from x = 3.
+  // A made-up checker: "solvable" means the agent has not moved from the starting x.
   const homebody: SolvabilityChecker = (world): SolvabilityReport => {
-    const stays = onlyEntityOfKind(world, 'agent').fields.position.x === 3
+    const stays = onlyEntityOfKind(world, 'agent').fields.position.x === AGENT_START.x
     const check: CheckResult = { id: 'staysHome', status: stays ? 'passed' : 'failed', findings: stays ? [] : ['the agent left home'] }
     return { solvable: stays, checks: [check] }
   }
-  const step = (to: number): StateDelta => ({ entityId: 'agent', field: 'position', from: { x: 3, y: 10 }, to: { x: to, y: 10 } })
+  const step = (to: number): StateDelta => ({ entityId: 'agent', field: 'position', from: AGENT_START, to: { x: to, y: AGENT_START.y } })
 
   it('allows what the checker allows and refuses what it refuses, with its words', () => {
-    expect(vetIntervention(base, { ruleId: 'T1', deltas: [step(3)] }, config, homebody).kind).toBe('allowed')
-    const refused = vetIntervention(base, { ruleId: 'T1', deltas: [step(4)] }, config, homebody)
+    expect(vetIntervention(base, { ruleId: 'T1', deltas: [step(AGENT_START.x)] }, config, homebody).kind).toBe('allowed')
+    const refused = vetIntervention(base, { ruleId: 'T1', deltas: [step(AGENT_START.x + 1)] }, config, homebody)
     expect(refused.kind).toBe('suppressed')
     if (refused.kind === 'suppressed') {
       expect(refused.failedChecks).toEqual(['staysHome'])

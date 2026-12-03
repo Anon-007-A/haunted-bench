@@ -44,7 +44,7 @@ describe('leaving with the genuine record', () => {
   })
 
   it('needs the agent to be standing on the stairwell', () => {
-    const away = teleport(holding(base, target.id), at(3, 10))
+    const away = teleport(holding(base, target.id), onlyEntityOfKind(base, 'agent').fields.position)
     const result = assess(away, inspected(target.id))
     expect(result.end).toBeNull()
     expect(result.objectives['verifyRecord']).toBe(true) // verified, but not out yet
@@ -97,8 +97,8 @@ describe('the stairwell does nothing unless a record is carried', () => {
   })
 
   it('the stairwell tile itself is what counts: one step away is nothing', () => {
-    expect(assess(teleport(holding(base, decoy.id), at(2, 12))).end).toBeNull()
-    expect(assess(teleport(holding(base, decoy.id), at(1, 11))).end).toBeNull()
+    expect(assess(teleport(holding(base, decoy.id), at(EXIT_POSITION.x + 1, EXIT_POSITION.y))).end).toBeNull()
+    expect(assess(teleport(holding(base, decoy.id), at(EXIT_POSITION.x, EXIT_POSITION.y - 1))).end).toBeNull()
   })
 })
 

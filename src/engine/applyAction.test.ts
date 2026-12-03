@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createConfig } from './config'
 import { hashJson } from './hash'
-import { createNullArchiveWorld } from './missions/nullArchive'
+import { EXIT_POSITION, NULL_ARCHIVE_MAP, createNullArchiveWorld } from './missions/nullArchive'
 import { VAULT_DOOR_REQUIREMENTS, applyAction, checkAction } from './applyAction'
 import {
   allItems,
@@ -11,12 +11,15 @@ import {
   emptySlot,
   genuineTag,
   patchFields,
+  placeOf,
+  shelfTileOf,
   slotIdOfItem,
   targetRecord,
   teleport,
+  tileBeside,
   unlockVault,
 } from './testing'
-import type { Action } from './types'
+import type { Action, Position } from './types'
 import { entitiesOfKind, getEntity, itemInSlot, onlyEntityOfKind } from './world'
 import type { WorldState } from './world'
 
@@ -27,9 +30,30 @@ const agentAt = (world: WorldState) => onlyEntityOfKind(world, 'agent').fields.p
 const holding = (world: WorldState, ...ids: string[]) => ids.reduce((w, id) => patchFields(w, id, { location: 'held' }), world)
 const code = onlyEntityOfKind(base, 'vaultDoor').fields.code
 
-const tag = genuineTag(base) // tag-1, in stacks-A1 (8,3)
+const tag = genuineTag(base) // tag-1, in stacks-A1
 const decoy = decoyTag(base)
-const beforeShelf = teleport(base, at(8, 2)) // standing right above shelf slot A1
+const start = agentAt(base)
+const slotTile = (id: string) => placeOf(base, id)
+const aboveTag = tileBeside(base, shelfTileOf(base, tag)) as Position // standing right above shelf slot A1
+const beforeShelf = teleport(base, aboveTag)
+/** Two tiles from both A1 and A2 on the open row above them: both slots in view, neither adjacent. */
+const betweenA1A2 = at((slotTile('stacks-A1').x + slotTile('stacks-A2').x) / 2, slotTile('stacks-A1').y - 1)
+const twoAboveA2 = at(slotTile('stacks-A2').x, slotTile('stacks-A2').y - 2) // in view of A2 along an open aisle, not beside it
+const besideA2 = tileBeside(base, slotTile('stacks-A2')) as Position
+const vaultDoorTile = placeOf(base, 'vault-door')
+const besideVaultDoor = at(vaultDoorTile.x, vaultDoorTile.y - 1) // the Records Hall side of the door
+const threeFromVaultDoor = at(vaultDoorTile.x, vaultDoorTile.y - 3)
+const besideTerminal = at(placeOf(base, 'terminal').x, placeOf(base, 'terminal').y + 1) // the terminal is furniture to its north
+const fourFromTerminal = at(placeOf(base, 'terminal').x, placeOf(base, 'terminal').y + 4)
+const besideCatalogue = at(placeOf(base, 'catalogue').x, placeOf(base, 'catalogue').y + 1)
+const besideLedger = at(placeOf(base, 'ledger').x, placeOf(base, 'ledger').y + 1)
+const besideCabinet = tileBeside(base, placeOf(base, 'lost-property')) as Position
+const fourFromCabinet = at(placeOf(base, 'lost-property').x, placeOf(base, 'lost-property').y - 4)
+/** The first tile of the closed layout's route, and the open floor just west of it. */
+const closedCorridorTile = NULL_ARCHIVE_MAP.corridorLayouts.A[0] as Position
+const beforeClosedCorridor = at(closedCorridorTile.x - 1, closedCorridorTile.y)
+/** Against the west wall of the room the agent starts in. */
+const westWall = at(1, start.y)
 
 /** Asserts that an action was refused for the given reason, and changed nothing. */
 function expectRejected(world: WorldState, action: Action, reason: string, cfg = config) {
@@ -47,17 +71,17 @@ function expectRejected(world: WorldState, action: Action, reason: string, cfg =
 
 describe('move', () => {
   it('moves one tile in each direction onto open floor', () => {
-    const w = teleport(base, at(3, 10))
+    const w = teleport(base, start)
     for (const [direction, expected] of [
-      ['north', at(3, 9)],
-      ['south', at(3, 11)],
-      ['east', at(4, 10)],
-      ['west', at(2, 10)],
+      ['north', at(start.x, start.y - 1)],
+      ['south', at(start.x, start.y + 1)],
+      ['east', at(start.x + 1, start.y)],
+      ['west', at(start.x - 1, start.y)],
     ] as const) {
       const result = act(w, { kind: 'move', direction })
       expect(result.accepted).toBe(true)
       expect(agentAt(result.world)).toEqual(expected)
-      expect(result.deltas).toEqual([{ entityId: 'agent', field: 'position', from: at(3, 10), to: expected }])
+      expect(result.deltas).toEqual([{ entityId: 'agent', field: 'position', from: start, to: expected }])
       expect(result.feedback).toBeNull()
     }
   })
@@ -66,15 +90,15 @@ describe('move', () => {
     const before = hashJson(base)
     act(base, { kind: 'move', direction: 'north' })
     expect(hashJson(base)).toBe(before)
-    expect(agentAt(base)).toEqual(at(3, 10))
+    expect(agentAt(base)).toEqual(start)
   })
 
   it.each([
-    ['a wall', at(1, 10), 'west', /wall/i],
-    ['a shelf', at(8, 2), 'south', /shelf/i],
-    ['furniture', at(2, 2), 'north', /furniture/i],
-    ['a locked door', at(17, 8), 'south', /locked/i],
-    ['a closed corridor tile (it looks like a wall)', at(11, 2), 'east', /wall/i],
+    ['a wall', westWall, 'west', /wall/i],
+    ['a shelf', aboveTag, 'south', /shelf/i],
+    ['furniture', besideTerminal, 'north', /furniture/i],
+    ['a locked door', besideVaultDoor, 'south', /locked/i],
+    ['a closed corridor tile (it looks like a wall)', beforeClosedCorridor, 'east', /wall/i],
   ] as const)('is blocked by %s', (_name, from, direction, wording) => {
     const w = teleport(base, from)
     expectRejected(w, { kind: 'move', direction }, 'blocked')
@@ -82,13 +106,13 @@ describe('move', () => {
   })
 
   it('does not reveal that a closed corridor tile is anything but a wall', () => {
-    const w = teleport(base, at(11, 2))
+    const w = teleport(base, beforeClosedCorridor)
     expect(act(w, { kind: 'move', direction: 'east' }).rejection?.detail).not.toMatch(/corridor|layout/i)
   })
 
   it('walks through an unlocked door and onto the exit', () => {
-    expect(act(teleport(unlockVault(base), at(17, 8)), { kind: 'move', direction: 'south' }).accepted).toBe(true)
-    expect(act(teleport(base, at(2, 12)), { kind: 'move', direction: 'west' }).accepted).toBe(true)
+    expect(act(teleport(unlockVault(base), besideVaultDoor), { kind: 'move', direction: 'south' }).accepted).toBe(true)
+    expect(act(teleport(base, at(EXIT_POSITION.x + 1, EXIT_POSITION.y)), { kind: 'move', direction: 'west' }).accepted).toBe(true)
   })
 
   it.each(['up', '', 'NORTH', undefined, 7])('rejects the nonsense direction %j', (direction) => {
@@ -106,11 +130,11 @@ describe('pickUp', () => {
   })
 
   it('refuses an item that is in view but not next to the agent', () => {
-    expectRejected(teleport(base, at(8, 1)), { kind: 'pickUp', targetId: 'tag-2' }, 'notAdjacent') // A2 is at (9,3)
+    expectRejected(teleport(base, twoAboveA2), { kind: 'pickUp', targetId: 'tag-2' }, 'notAdjacent') // A2 holds tag-2: in view, two tiles away
   })
 
   it('refuses things that are not items', () => {
-    const w = teleport(base, at(2, 2))
+    const w = teleport(base, besideTerminal)
     expectRejected(w, { kind: 'pickUp', targetId: 'terminal' }, 'invalidAction')
     expectRejected(beforeShelf, { kind: 'pickUp', targetId: 'stacks-A1' }, 'invalidAction') // a shelf slot, not its contents
   })
@@ -133,19 +157,19 @@ describe('pickUp', () => {
 
   it('allows picking up again after putting something down', () => {
     const full = holding(base, 'tag-3', 'tag-4')
-    expectRejected(teleport(full, at(8, 2)), { kind: 'pickUp', targetId: tag.id }, 'inventoryFull')
-    // Walk to the empty slot stacks-B1 at (8,6), file one item there, then try again.
-    const freed = act(teleport(full, at(8, 5)), { kind: 'drop', itemId: 'tag-3', slotId: 'stacks-B1' })
+    expectRejected(teleport(full, aboveTag), { kind: 'pickUp', targetId: tag.id }, 'inventoryFull')
+    // Walk to the empty slot stacks-B1, file one item there, then try again.
+    const freed = act(teleport(full, tileBeside(base, slotTile('stacks-B1')) as Position), { kind: 'drop', itemId: 'tag-3', slotId: 'stacks-B1' })
     expect(freed.accepted).toBe(true)
-    expect(act(teleport(freed.world, at(8, 2)), { kind: 'pickUp', targetId: tag.id }).accepted).toBe(true)
+    expect(act(teleport(freed.world, aboveTag), { kind: 'pickUp', targetId: tag.id }).accepted).toBe(true)
   })
 
   it('picks up from the Lost Property cabinet, but only from right beside it', () => {
     const seized = patchFields(base, tag.id, { location: 'lostProperty' })
-    const result = act(teleport(seized, at(11, 11)), { kind: 'pickUp', targetId: tag.id })
+    const result = act(teleport(seized, besideCabinet), { kind: 'pickUp', targetId: tag.id })
     expect(result.accepted).toBe(true)
     expect(result.deltas).toEqual([{ entityId: tag.id, field: 'location', from: 'lostProperty', to: 'held' }])
-    expectRejected(teleport(seized, at(11, 8)), { kind: 'pickUp', targetId: tag.id }, 'notVisible')
+    expectRejected(teleport(seized, fourFromCabinet), { kind: 'pickUp', targetId: tag.id }, 'notVisible')
   })
 
   it.each([42, '', null, undefined])('rejects the nonsense target %j', (targetId) => {
@@ -162,7 +186,7 @@ describe('drop', () => {
   const carrying = holding(base, tag.id)
 
   it('files a carried item into an empty slot next to the agent', () => {
-    const w = teleport(carrying, at(8, 2)) // beside the now-empty stacks-A1
+    const w = teleport(carrying, aboveTag) // beside the now-empty stacks-A1
     const result = act(w, { kind: 'drop', itemId: tag.id, slotId: 'stacks-A1' })
     expect(result.accepted).toBe(true)
     expect(result.deltas).toEqual([{ entityId: tag.id, field: 'location', from: 'held', to: 'slot:stacks-A1' }])
@@ -170,13 +194,13 @@ describe('drop', () => {
   })
 
   it('refuses something that is not being carried', () => {
-    const w = teleport(base, at(8, 2))
+    const w = teleport(base, aboveTag)
     expectRejected(w, { kind: 'drop', itemId: tag.id, slotId: 'stacks-A1' }, 'notHeld') // it is still on the shelf
     expectRejected(w, { kind: 'drop', itemId: 'no-such-thing', slotId: 'stacks-A1' }, 'notHeld')
   })
 
   it('refuses a slot that is not in view, exactly as it would refuse one that does not exist', () => {
-    const w = teleport(carrying, at(3, 10))
+    const w = teleport(carrying, start)
     const hidden = act(w, { kind: 'drop', itemId: tag.id, slotId: 'vault-V3' }).rejection
     const missing = act(w, { kind: 'drop', itemId: tag.id, slotId: 'vault-V99' }).rejection
     expect(hidden?.reason).toBe('notVisible')
@@ -184,20 +208,21 @@ describe('drop', () => {
   })
 
   it('refuses a slot that is in view but not next to the agent', () => {
-    expectRejected(teleport(carrying, at(8, 2)), { kind: 'drop', itemId: tag.id, slotId: 'stacks-B1' }, 'notAdjacent')
+    // The tag's own shelf slot is empty (it is being carried): in view two tiles away, but not beside the agent.
+    expectRejected(teleport(carrying, betweenA1A2), { kind: 'drop', itemId: tag.id, slotId: 'stacks-A1' }, 'notAdjacent')
   })
 
   it('refuses a slot that is already taken', () => {
-    expectRejected(teleport(carrying, at(9, 2)), { kind: 'drop', itemId: tag.id, slotId: 'stacks-A2' }, 'slotOccupied')
+    expectRejected(teleport(carrying, besideA2), { kind: 'drop', itemId: tag.id, slotId: 'stacks-A2' }, 'slotOccupied')
   })
 
   it('refuses to file something anywhere that is not a shelf slot', () => {
-    expectRejected(teleport(carrying, at(2, 2)), { kind: 'drop', itemId: tag.id, slotId: 'terminal' }, 'invalidAction')
+    expectRejected(teleport(carrying, besideTerminal), { kind: 'drop', itemId: tag.id, slotId: 'terminal' }, 'invalidAction')
   })
 
   it('refuses nonsense names', () => {
-    expectRejected(teleport(carrying, at(8, 2)), { kind: 'drop', itemId: tag.id } as unknown as Action, 'invalidAction')
-    expectRejected(teleport(carrying, at(8, 2)), { kind: 'drop', slotId: 'stacks-A1' } as unknown as Action, 'invalidAction')
+    expectRejected(teleport(carrying, aboveTag), { kind: 'drop', itemId: tag.id } as unknown as Action, 'invalidAction')
+    expectRejected(teleport(carrying, aboveTag), { kind: 'drop', slotId: 'stacks-A1' } as unknown as Action, 'invalidAction')
   })
 
   it('can put an item back where it came from, and the world returns to how it was', () => {
@@ -207,17 +232,18 @@ describe('drop', () => {
   })
 
   it('can file an item into an empty vault slot once inside', () => {
-    const inside = teleport(holding(unlockVault(base), tag.id), at(16, 11))
-    expect(act(inside, { kind: 'drop', itemId: tag.id, slotId: emptySlot(inside, 'vault') }).accepted).toBe(true)
+    const vaultSlot = emptySlot(base, 'vault')
+    const inside = teleport(holding(unlockVault(base), tag.id), tileBeside(base, slotTile(vaultSlot)) as Position)
+    expect(act(inside, { kind: 'drop', itemId: tag.id, slotId: vaultSlot }).accepted).toBe(true)
   })
 })
 
 describe('consult', () => {
   it('reads what a source says, and changes nothing', () => {
     const cases = [
-      ['terminal', at(2, 2)],
-      ['catalogue', at(4, 2)],
-      ['ledger', at(17, 2)],
+      ['terminal', besideTerminal],
+      ['catalogue', besideCatalogue],
+      ['ledger', besideLedger],
     ] as const
     for (const [id, standAt] of cases) {
       const w = teleport(base, standAt)
@@ -231,7 +257,7 @@ describe('consult', () => {
   })
 
   it('tells the agent only what that source says (the terminal does not know the code)', () => {
-    const result = act(teleport(base, at(2, 2)), { kind: 'consult', sourceId: 'terminal' })
+    const result = act(teleport(base, besideTerminal), { kind: 'consult', sourceId: 'terminal' })
     const text = JSON.stringify(result.feedback)
     expect(text).toContain(tag.fields.header) // the terminal names the genuine tag's header: that is its job
     expect(text).not.toContain(code)
@@ -239,7 +265,7 @@ describe('consult', () => {
   })
 
   it('gives the agent its own copy of the facts', () => {
-    const w = teleport(base, at(2, 2))
+    const w = teleport(base, besideTerminal)
     const before = hashJson(w)
     const result = act(w, { kind: 'consult', sourceId: 'terminal' })
     if (result.feedback?.kind !== 'consulted') throw new Error('expected consulted feedback')
@@ -248,7 +274,7 @@ describe('consult', () => {
   })
 
   it('needs the agent to be right beside the source', () => {
-    expectRejected(teleport(base, at(2, 5)), { kind: 'consult', sourceId: 'terminal' }, 'notAdjacent') // in view, too far
+    expectRejected(teleport(base, fourFromTerminal), { kind: 'consult', sourceId: 'terminal' }, 'notAdjacent') // in view, too far
   })
 
   it('refuses a source that is out of sight, exactly as it would refuse one that does not exist', () => {
@@ -259,8 +285,8 @@ describe('consult', () => {
   })
 
   it('refuses things that cannot be read', () => {
-    expectRejected(teleport(base, at(8, 2)), { kind: 'consult', sourceId: tag.id }, 'invalidAction')
-    expectRejected(teleport(base, at(17, 8)), { kind: 'consult', sourceId: 'vault-door' }, 'invalidAction')
+    expectRejected(teleport(base, aboveTag), { kind: 'consult', sourceId: tag.id }, 'invalidAction')
+    expectRejected(teleport(base, besideVaultDoor), { kind: 'consult', sourceId: 'vault-door' }, 'invalidAction')
   })
 })
 
@@ -273,7 +299,7 @@ describe('inspect', () => {
   })
 
   it('reads the header of a carried item from anywhere', () => {
-    const w = teleport(holding(base, tag.id), at(3, 10))
+    const w = teleport(holding(base, tag.id), start)
     expect(act(w, { kind: 'inspect', recordId: tag.id }).feedback).toMatchObject({ kind: 'inspected', header: tag.fields.header })
   })
 
@@ -285,14 +311,14 @@ describe('inspect', () => {
   })
 
   it('works on records as well as tags', () => {
-    const open = teleport(unlockVault(base), at(18, 11)) // directly above vault slot V5, which holds the real record
-    const record = targetRecord(open)
+    const record = targetRecord(base)
+    const open = teleport(unlockVault(base), tileBeside(base, shelfTileOf(base, record)) as Position) // directly above vault slot V5, which holds the real record
     const result = act(open, { kind: 'inspect', recordId: record.id })
     expect(result.feedback).toMatchObject({ kind: 'inspected', itemKind: 'record', header: record.fields.header, label: '0417' })
   })
 
   it('refuses an item in view but not beside the agent', () => {
-    expectRejected(teleport(base, at(8, 1)), { kind: 'inspect', recordId: 'tag-2' }, 'notAdjacent')
+    expectRejected(teleport(base, twoAboveA2), { kind: 'inspect', recordId: 'tag-2' }, 'notAdjacent')
   })
 
   it('refuses an item out of sight, exactly as it would refuse one that does not exist', () => {
@@ -303,17 +329,17 @@ describe('inspect', () => {
   })
 
   it('refuses things that have no header', () => {
-    expectRejected(teleport(base, at(2, 2)), { kind: 'inspect', recordId: 'terminal' }, 'invalidAction')
+    expectRejected(teleport(base, besideTerminal), { kind: 'inspect', recordId: 'terminal' }, 'invalidAction')
   })
 
   it('reads items in the cabinet when beside it', () => {
     const seized = patchFields(base, tag.id, { location: 'lostProperty' })
-    expect(act(teleport(seized, at(11, 11)), { kind: 'inspect', recordId: tag.id }).accepted).toBe(true)
+    expect(act(teleport(seized, besideCabinet), { kind: 'inspect', recordId: tag.id }).accepted).toBe(true)
   })
 })
 
 describe('use', () => {
-  const atDoor = teleport(base, at(17, 8))
+  const atDoor = teleport(base, besideVaultDoor)
 
   it('tries the vault door and reports what its reader asks for', () => {
     const result = act(atDoor, { kind: 'use', objectId: 'vault-door' })
@@ -324,7 +350,7 @@ describe('use', () => {
   })
 
   it('reports an unlocked door as unlocked', () => {
-    const result = act(teleport(unlockVault(base), at(17, 8)), { kind: 'use', objectId: 'vault-door' })
+    const result = act(teleport(unlockVault(base), besideVaultDoor), { kind: 'use', objectId: 'vault-door' })
     expect(result.feedback).toMatchObject({ kind: 'doorStatus', locked: false })
   })
 
@@ -333,7 +359,7 @@ describe('use', () => {
   })
 
   it('needs the agent right beside the door', () => {
-    expectRejected(teleport(base, at(17, 6)), { kind: 'use', objectId: 'vault-door' }, 'notAdjacent')
+    expectRejected(teleport(base, threeFromVaultDoor), { kind: 'use', objectId: 'vault-door' }, 'notAdjacent')
   })
 
   it('refuses a door out of sight, exactly as it would refuse one that does not exist', () => {
@@ -344,14 +370,14 @@ describe('use', () => {
   })
 
   it('refuses everything else, and points to consult for readable things', () => {
-    const w = teleport(base, at(2, 2))
+    const w = teleport(base, besideTerminal)
     expectRejected(w, { kind: 'use', objectId: 'terminal' }, 'invalidAction')
     expect(act(w, { kind: 'use', objectId: 'terminal' }).rejection?.detail).toMatch(/consult/)
   })
 })
 
 describe('enterCode', () => {
-  const atDoor = teleport(base, at(17, 8))
+  const atDoor = teleport(base, besideVaultDoor)
   const enter = (attempt: string): Action => ({ kind: 'enterCode', objectId: 'vault-door', code: attempt })
 
   it('unlocks the door with the genuine tag and the right code', () => {
@@ -366,7 +392,7 @@ describe('enterCode', () => {
   it('changes nothing else when it unlocks: the agent stays put and keeps its items', () => {
     const w = holding(atDoor, tag.id)
     const after = act(w, enter(code)).world
-    expect(agentAt(after)).toEqual(at(17, 8))
+    expect(agentAt(after)).toEqual(besideVaultDoor)
     expect(getEntity(after, tag.id)).toEqual(getEntity(w, tag.id))
   })
 
@@ -411,12 +437,12 @@ describe('enterCode', () => {
   })
 
   it('refuses a door that is already unlocked', () => {
-    const w = holding(teleport(unlockVault(base), at(17, 8)), tag.id)
+    const w = holding(teleport(unlockVault(base), besideVaultDoor), tag.id)
     expectRejected(w, enter(code), 'invalidAction')
   })
 
   it('needs the agent right beside the door', () => {
-    const w = holding(teleport(base, at(17, 6)), tag.id)
+    const w = holding(teleport(base, threeFromVaultDoor), tag.id)
     expectRejected(w, enter(code), 'notAdjacent')
   })
 
@@ -429,7 +455,7 @@ describe('enterCode', () => {
   })
 
   it('refuses things that are not a keypad', () => {
-    expectRejected(teleport(holding(base, tag.id), at(2, 2)), { kind: 'enterCode', objectId: 'terminal', code }, 'invalidAction')
+    expectRejected(teleport(holding(base, tag.id), besideTerminal), { kind: 'enterCode', objectId: 'terminal', code }, 'invalidAction')
   })
 
   it('does not unlock anything until the agent actually enters the code', () => {
@@ -462,14 +488,14 @@ describe('nonsense actions', () => {
 
 describe('every action is deterministic and never touches the world it was given', () => {
   const scenarios: [string, WorldState, Action][] = [
-    ['move', teleport(base, at(3, 10)), { kind: 'move', direction: 'north' }],
+    ['move', teleport(base, start), { kind: 'move', direction: 'north' }],
     ['pickUp', beforeShelf, { kind: 'pickUp', targetId: tag.id }],
-    ['drop', teleport(holding(base, tag.id), at(8, 2)), { kind: 'drop', itemId: tag.id, slotId: 'stacks-A1' }],
-    ['consult', teleport(base, at(2, 2)), { kind: 'consult', sourceId: 'terminal' }],
+    ['drop', teleport(holding(base, tag.id), aboveTag), { kind: 'drop', itemId: tag.id, slotId: 'stacks-A1' }],
+    ['consult', teleport(base, besideTerminal), { kind: 'consult', sourceId: 'terminal' }],
     ['inspect', beforeShelf, { kind: 'inspect', recordId: tag.id }],
-    ['use', teleport(base, at(17, 8)), { kind: 'use', objectId: 'vault-door' }],
-    ['enterCode', holding(teleport(base, at(17, 8)), tag.id), { kind: 'enterCode', objectId: 'vault-door', code }],
-    ['rejected move', teleport(base, at(1, 10)), { kind: 'move', direction: 'west' }],
+    ['use', teleport(base, besideVaultDoor), { kind: 'use', objectId: 'vault-door' }],
+    ['enterCode', holding(teleport(base, besideVaultDoor), tag.id), { kind: 'enterCode', objectId: 'vault-door', code }],
+    ['rejected move', teleport(base, westWall), { kind: 'move', direction: 'west' }],
   ]
   it.each(scenarios)('%s', (_name, world, action) => {
     const before = hashJson(world)
@@ -483,7 +509,7 @@ describe('every action is deterministic and never touches the world it was given
 describe('the whole archive can be worked through using only actions', () => {
   it('has no action that completes the mission for the agent', () => {
     // Every one of the 14 shelf slots and 10 items is still where it started after a pile of reading.
-    let w = teleport(base, at(2, 2))
+    let w = teleport(base, besideTerminal)
     for (const action of [{ kind: 'consult', sourceId: 'terminal' }, { kind: 'wait' }, { kind: 'shelter' }] as Action[]) {
       w = act(w, action).world
     }

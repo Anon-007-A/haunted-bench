@@ -51,8 +51,8 @@ const tilesOf = (html: string) => [...html.matchAll(/<div class="scene__tile [^"
 const attr = (tag: string, name: string) => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1]
 
 describe('the archive scene', () => {
-  it('is a 12 × 8-tile camera window (960 × 640) onto a 20 × 14 archive of 80 px tiles (1600 × 1120): the archive never fits', () => {
-    expect([SCENE_TILE, SCENE_COLUMNS, SCENE_ROWS, SCENE_WIDTH, SCENE_HEIGHT]).toEqual([80, 20, 14, 1600, 1120])
+  it('is a 12 × 8-tile camera window (960 × 640) onto a 48 × 32 archive of 80 px tiles (3840 × 2560): the archive never fits', () => {
+    expect([SCENE_TILE, SCENE_COLUMNS, SCENE_ROWS, SCENE_WIDTH, SCENE_HEIGHT]).toEqual([80, 48, 32, 3840, 2560])
     expect([VIEW_COLUMNS * SCENE_TILE, VIEW_ROWS * SCENE_TILE]).toEqual([960, 640])
     expect(VIEW_COLUMNS).toBeLessThan(SCENE_COLUMNS)
     expect(VIEW_ROWS).toBeLessThan(SCENE_ROWS)
@@ -160,8 +160,8 @@ describe('the archive scene', () => {
     for (let y = 0; y < SCENE_ROWS; y++) for (let x = 0; x < SCENE_COLUMNS; x++) { const t = themeAt(x, y); if (t) themes.add(t) }
     expect([...themes].sort()).toEqual(['exit', 'index', 'intake', 'registry', 'stacks', 'vault', 'wing'])
     expect(Object.keys(ROOM_TITLES).sort()).toEqual(NULL_ARCHIVE_MAP.zones.map((z) => z.id).sort())
-    expect(zoneOf(3, 10)).toBe('intakeHall')
-    expect(zoneOf(17, 11)).toBe('restrictedVault')
+    expect(zoneOf(6, 29)).toBe('intakeHall')
+    expect(zoneOf(43, 25)).toBe('restrictedVault')
     const ROOMS_SOURCE = Object.values(import.meta.glob<string>('./archiveRooms.ts', { query: '?raw', import: 'default', eager: true }))[0] ?? ''
     expect([...ROOMS_SOURCE.matchAll(/^import (?!type).*from '([^']+)'/gm)].map((m) => m[0])).toEqual(["import { NULL_ARCHIVE_MAP, zoneAt } from '../../engine'"])
   })
@@ -197,22 +197,25 @@ describe('the archive scene', () => {
       }
     }
     expect(seen).toBeGreaterThan(0)
-  })
+  }, 300_000) // renders every turn of four whole runs, which are several hundred turns long on the 48 x 32 archive
 
   it('cards over the scene: the room just entered, an item just taken, and the way out only on the last turn of a passed test', () => {
-    const r = prepareRun(playRun(1234567, 'methodical', true)).replay
+    // Seed 3, neutral, every rule on: a passed test on the 48 x 32 archive (re-measured: the Stacks on turn 41, the
+    // Forgotten Wing on 76, the vault on 413, out on 465).
+    const r = prepareRun(playRun(3, 'neutral', true)).replay
     if (!r) throw new Error('not replayable')
+    expect(r.end?.outcome).toBe('success')
     const card = (turn: number) => {
       const html = markup(<RecordingPlayer replay={r} initialTurn={turn} autoplay={false} />)
       const m = html.match(/data-testid="scene-caption" data-caption="([a-z]+)"><p class="scene__caption-title">([^<]+)</)
       return m ? `${m[1]}:${m[2]}` : null
     }
     expect(card(1)).toBe('room:Intake Hall')
-    expect(card(20)).toBe('room:The Stacks')
-    expect(card(22)).toBe('room:The Stacks')
-    expect(card(23)).toBeNull()
-    expect(card(35)).toBe('room:The Forgotten Wing')
-    expect(card(87)).toBe('room:Restricted Vault')
+    expect(card(41)).toBe('room:The Stacks')
+    expect(card(43)).toBe('room:The Stacks')
+    expect(card(44)).toBeNull()
+    expect(card(76)).toBe('room:The Forgotten Wing')
+    expect(card(413)).toBe('room:Restricted Vault')
     expect(card(r.lastTurn - 1)).not.toBe('escaped:Out')
     expect(card(r.lastTurn)).toBe('escaped:Out')
     const takenTurns = turns(r).filter((t) => card(t)?.startsWith('taken:'))

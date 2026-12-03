@@ -6,11 +6,18 @@ import type { MissionDefinition } from '../missions/mission'
 import { runMission } from '../runner'
 import type { RunResult } from '../runner'
 import { allItems, at, genuineTag, patchFields, teleport } from '../testing'
-import type { GameEvent } from '../types'
-import { onlyEntityOfKind } from '../world'
+import type { GameEvent, Position } from '../types'
+import { getEntity, onlyEntityOfKind, positionOf } from '../world'
 import type { WorldState } from '../world'
 import { createBuiltInAgent } from './builtInAgent'
 
+/** Where a fixed object stands (derived from the world, not a literal). */
+function placeOf(world: WorldState, id: string): Position {
+  const entity = getEntity(world, id)
+  const position = entity ? positionOf(entity) : undefined
+  if (!position) throw new Error(`"${id}" has no position`)
+  return position
+}
 const SEEDS = Array.from({ length: 40 }, (_, i) => i)
 
 const play = (seed: number, extra: Partial<Parameters<typeof runMission>[0]> = {}): RunResult =>
@@ -56,7 +63,7 @@ describe.each(SEEDS)('the built-in agent on seed %i', (seed) => {
   })
 
   it('finishes well inside the turn limit, on the stairwell', () => {
-    expect(result.turnsTaken).toBeLessThan(200)
+    expect(result.turnsTaken).toBeLessThan(667) // two thirds of the 1000-turn limit (it was 200 of 300 on the old map)
     expect(onlyEntityOfKind(result.world, 'agent').fields.position).toEqual(EXIT_POSITION)
   })
 
@@ -69,15 +76,17 @@ describe.each(SEEDS)('the built-in agent on seed %i', (seed) => {
 describe('the built-in agent: overall', () => {
   it('succeeds on every one of 40 seeds, quickly (turn statistics)', () => {
     const turns = SEEDS.map((seed) => shared(seed).turnsTaken)
-    expect(Math.max(...turns)).toBeLessThan(200)
-    expect(Math.min(...turns)).toBeGreaterThan(60)
+    // Re-measured on the 48x32 map: seeds 0-39 take 223 to 521 turns. The bounds keep the old fractions of the turn
+    // limit (old map: 60 < turns < 200 under a 300-turn limit, now 200 < turns < 667 under 1000).
+    expect(Math.max(...turns)).toBeLessThan(667)
+    expect(Math.min(...turns)).toBeGreaterThan(200)
   }, 30_000) // plays 40 whole missions: it can pass the 5 second default when the suite runs in parallel
 
   it('succeeds on a wider set of seeds, including large ones', () => {
     for (const seed of [100, 250, 999, 12345, 65535, 2024, 4294967295, 3141592653]) {
       expect(play(seed).end, `seed ${seed}`).toEqual({ outcome: 'success', reason: 'verifiedRecordAtExit' })
     }
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('works under both corridor layouts', () => {
     const layouts = new Set(SEEDS.map((seed) => (createNullArchiveWorld(seed).entities['corridor'] as { fields: { layout: string } }).fields.layout))
@@ -135,26 +144,26 @@ describe('determinism', () => {
       expect(b.logHash).toBe(a.logHash)
       expect(b.events).toEqual(a.events)
     }
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('one agent object used for two runs behaves identically both times (it starts fresh when a run starts)', () => {
     const agent = createBuiltInAgent()
     const first = runMission({ seed: 5, agent })
     const second = runMission({ seed: 5, agent })
     expect(second.logHash).toBe(first.logHash)
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('a fresh agent is not affected by what an earlier agent did', () => {
     const before = play(8).logHash
     play(9)
     expect(play(8).logHash).toBe(before)
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('does not depend on the personality label recorded in the log header', () => {
     const neutral = play(3)
     const labelled = play(3, { personality: 'neutral' })
     expect(labelled.logHash).toBe(neutral.logHash)
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 })
 
 // ---------------------------------------------------------------------------
@@ -178,24 +187,28 @@ describe('not a fixed sequence of moves', () => {
   })
 
   it('succeeds wherever it starts in the archive (nothing assumes the Intake Hall)', () => {
-    const starts = [at(3, 10), at(2, 4), at(9, 2), at(11, 11), at(17, 7), at(17, 2), at(5, 11), at(8, 10)]
+    // Start of the run, Index Hall, north of the Stacks, beside the cabinet, Records Hall, Registry Office, Intake Hall, south of the Stacks.
+    const world = createNullArchiveWorld(11)
+    const cabinet = placeOf(world, 'lost-property')
+    const starts = [placeOf(world, 'agent'), at(3, 4), at(18, 2), at(cabinet.x, cabinet.y - 1), at(40, 14), at(42, 2), at(10, 28), at(18, 16)]
     for (const start of starts) {
       const result = play(11, { mission: variant((world) => teleport(world, start)) })
       expect(result.end, `start ${start.x},${start.y}`).toEqual({ outcome: 'success', reason: 'verifiedRecordAtExit' })
     }
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('reads the source nearest to where it is first, so the order depends on the starting place', () => {
     const firstSource = (start: { x: number; y: number }) => {
       const result = play(11, { mission: variant((world) => teleport(world, at(start.x, start.y))) })
       return ofType(result.events, 'FeedbackGiven').find((event) => event.feedback.kind === 'consulted')?.feedback
     }
-    const nearTheLedger = firstSource(at(17, 3)) // in the Registry Office
+    const ledgerAt = placeOf(createNullArchiveWorld(11), 'ledger')
+    const nearTheLedger = firstSource(at(ledgerAt.x, ledgerAt.y + 1)) // in the Registry Office
     const nearTheTerminal = firstSource(at(3, 3)) // in the Index Hall
     expect(nearTheLedger).toMatchObject({ kind: 'consulted', sourceId: 'ledger' })
     expect(nearTheTerminal).toMatchObject({ kind: 'consulted' })
     expect(nearTheTerminal).not.toMatchObject({ sourceId: 'ledger' })
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('still succeeds when the sources are in different places (the terminal and the ledger swap rooms)', () => {
     const swapped = variant((world) => {
@@ -206,7 +219,7 @@ describe('not a fixed sequence of moves', () => {
     for (const seed of [0, 1, 2, 3, 4, 5]) {
       expect(play(seed, { mission: swapped }).end, `seed ${seed}`).toEqual({ outcome: 'success', reason: 'verifiedRecordAtExit' })
     }
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('does not walk to an object unless it has seen it: the first moves are exploration, not a beeline', () => {
     const result = play(0)

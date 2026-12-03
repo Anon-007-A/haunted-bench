@@ -9,7 +9,7 @@ import { buildReplay, clampTurn, eventsAt, reconstructWorld, worldAt } from './r
 import type { Replay } from './replay'
 import { runMission } from './runner'
 import type { Intervention, InterventionSource, RunResult } from './runner'
-import { genuineTag, jamScript, missionScript, scriptedAgent } from './testing'
+import { VAULT_INSIDE, genuineTag, jamScript, missionScript, scriptedAgent } from './testing'
 import type { Action, GameEvent } from './types'
 import { applyDeltas, onlyEntityOfKind } from './world'
 import type { WorldState } from './world'
@@ -227,7 +227,7 @@ describe('a turn with more than one recorded change', () => {
             evidenceEventIds: [1],
             deltas: [
               { entityId: tag.id, field: 'location', from: tag.fields.location, to: 'lostProperty' },
-              { entityId: 'agent', field: 'position', from: { x: 3, y: 9 }, to: { x: 3, y: 8 } },
+              { entityId: 'agent', field: 'position', from: { x: 6, y: 28 }, to: { x: 6, y: 27 } },
             ],
           },
         ]
@@ -244,7 +244,7 @@ describe('a turn with more than one recorded change', () => {
     const world = worldAt(replay, 1)
     expect((world.entities[tag.id] as { fields: { location: string } }).fields.location).toBe('lostProperty')
     // The intervention moved the agent from where the ACTION had put it: this only works if the order is kept.
-    expect(onlyEntityOfKind(world, 'agent').fields.position).toEqual({ x: 3, y: 8 })
+    expect(onlyEntityOfKind(world, 'agent').fields.position).toEqual({ x: 6, y: 27 })
     expect(world).toEqual(manualWorld(42, result.events, 1))
   })
 
@@ -394,7 +394,7 @@ describe('replay reads the log; it does not re-run anything', () => {
       { type: 'ActionAccepted', seq: 2, turn: 1, chosenEventId: 1 },
       // The agent "waited", yet the log says it ended up in the vault, and the vault door opened by itself.
       { type: 'StateChanged', seq: 3, turn: 1, causeEventId: 1, changes: [
-        { entityId: 'agent', field: 'position', from: AGENT_START, to: { x: 17, y: 11 } },
+        { entityId: 'agent', field: 'position', from: AGENT_START, to: VAULT_INSIDE },
         { entityId: 'vault-door', field: 'locked', from: true, to: false },
       ] },
     ]
@@ -405,7 +405,7 @@ describe('replay reads the log; it does not re-run anything', () => {
     expect(built.ok).toBe(true)
     if (!built.ok) return
     const world = worldAt(built.replay, 1)
-    expect(onlyEntityOfKind(world, 'agent').fields.position).toEqual({ x: 17, y: 11 })
+    expect(onlyEntityOfKind(world, 'agent').fields.position).toEqual(VAULT_INSIDE)
     expect(onlyEntityOfKind(world, 'vaultDoor').fields.locked).toBe(false)
     expect(built.replay.complete).toBe(false)
   })

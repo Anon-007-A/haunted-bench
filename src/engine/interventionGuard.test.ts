@@ -105,7 +105,8 @@ describe('a refused proposal in a real run', () => {
     const first = run()
     expect(ofType(first.events, 'InterventionSuppressed').length).toBeGreaterThan(5)
     expect(first.logHash).toBe(run().logHash)
-  })
+    // Two full runs of several hundred turns each on the 48x32 map: allow more than the default 5 seconds.
+  }, 30_000)
 })
 
 describe('a refused seizure does not count as a seizure', () => {
@@ -118,7 +119,8 @@ describe('a refused seizure does not count as a seizure', () => {
     })
     expect(ofType(result.events, 'InterventionSuppressed').length).toBeGreaterThanOrEqual(3)
     expect(result.end).toEqual({ outcome: 'success', reason: 'verifiedRecordAtExit' })
-  })
+    // A full run of several hundred turns with a proposal every turn: allow more than the default 5 seconds.
+  }, 30_000)
 })
 
 describe('proposals that are allowed pass through as before', () => {
@@ -210,8 +212,8 @@ describe('across many generated seeds (both corridor layouts)', () => {
 })
 
 describe('the agent standing inside the shifting corridor', () => {
-  // (14,5) is a corridor tile of layout A; (14,9) one of layout B. See nullArchiveSolvability.test.ts.
-  const trapTile = { A: at(14, 5), B: at(14, 9) } as const
+  // (36,7) is a corridor tile of layout A (mid-way down the north route); (35,15) one of layout B (on the south route).
+  const trapTile = { A: at(36, 7), B: at(35, 15) } as const
 
   it.each(['A', 'B'] as const)('a flip is refused while the agent stands mid-corridor in layout %s, and allowed once it has left', (layout) => {
     const seed = Array.from({ length: 200 }, (_, i) => i).find((s) => layoutOf(createNullArchiveWorld(s)) === layout)!

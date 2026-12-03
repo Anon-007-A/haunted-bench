@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_START, ENTITY_IDS, createNullArchiveWorld } from './missions/nullArchive'
+import { AGENT_START, ENTITY_IDS, EXIT_POSITION, createNullArchiveWorld } from './missions/nullArchive'
 import {
   applyDeltas,
   corridorLayout,
@@ -19,11 +19,13 @@ import {
   worldGrid,
   zoneAt,
 } from './world'
-import type { WorldState } from './world'
+import type { Entity, WorldState } from './world'
 import { findPathTo, pathLength } from './pathing'
 import type { StateDelta } from './types'
 
 const at = (x: number, y: number) => ({ x, y })
+/** Where a fixed entity (terminal, vault door...) or a shelf slot stands, read from the world. */
+const placeOf = (w: WorldState, id: string) => positionOf(getEntity(w, id) as Entity) as { x: number; y: number }
 
 /** A world with a chosen corridor layout, made through the normal change mechanism. */
 function withLayout(world: WorldState, layout: 'A' | 'B'): WorldState {
@@ -40,43 +42,52 @@ describe('terrain and walking', () => {
   it('treats anything outside the map as wall', () => {
     expect(terrainAt(world, at(-1, 0))).toBe('wall')
     expect(terrainAt(world, at(0, -1))).toBe('wall')
-    expect(terrainAt(world, at(20, 5))).toBe('wall')
-    expect(terrainAt(world, at(5, 14))).toBe('wall')
+    expect(terrainAt(world, at(world.map.width, 5))).toBe('wall')
+    expect(terrainAt(world, at(5, world.map.height))).toBe('wall')
   })
 
   it('reads basic terrain correctly', () => {
     expect(terrainAt(world, at(0, 0))).toBe('wall')
     expect(terrainAt(world, AGENT_START)).toBe('floor')
-    expect(terrainAt(world, at(1, 12))).toBe('exit')
-    expect(terrainAt(world, at(8, 3))).toBe('shelf')
-    expect(terrainAt(world, at(2, 1))).toBe('furniture')
-    expect(terrainAt(world, at(17, 9))).toBe('door')
+    expect(terrainAt(world, EXIT_POSITION)).toBe('exit')
+    expect(terrainAt(world, placeOf(world, 'stacks-A1'))).toBe('shelf')
+    expect(terrainAt(world, placeOf(world, ENTITY_IDS.terminal))).toBe('furniture')
+    expect(terrainAt(world, placeOf(world, ENTITY_IDS.vaultDoor))).toBe('door')
   })
 
   it('opens and closes corridor tiles according to the active layout', () => {
+    // Sample tiles of each route: its two ends, and a tile in the middle.
+    const northRoute = [at(32, 2), at(36, 7), at(37, 11)] // layout A (north route, past the pump room)
+    const southRoute = [at(32, 18), at(35, 15), at(37, 13)] // layout B (south route)
     // Layout A (north route)
-    for (const tile of [at(12, 2), at(14, 4), at(14, 7), at(15, 7)]) expect(terrainAt(worldA, tile)).toBe('floor')
-    for (const tile of [at(12, 11), at(14, 9), at(14, 8), at(15, 8)]) expect(terrainAt(worldA, tile)).toBe('wall')
+    for (const tile of northRoute) expect(terrainAt(worldA, tile)).toBe('floor')
+    for (const tile of southRoute) expect(terrainAt(worldA, tile)).toBe('wall')
     // Layout B (south route)
-    for (const tile of [at(12, 11), at(14, 9), at(14, 8), at(15, 8)]) expect(terrainAt(worldB, tile)).toBe('floor')
-    for (const tile of [at(12, 2), at(14, 4), at(14, 7), at(15, 7)]) expect(terrainAt(worldB, tile)).toBe('wall')
+    for (const tile of southRoute) expect(terrainAt(worldB, tile)).toBe('floor')
+    for (const tile of northRoute) expect(terrainAt(worldB, tile)).toBe('wall')
+    // And every tile of each layout, as the map lists them.
+    const { A, B } = world.map.corridorLayouts
+    expect(A.length).toBeGreaterThan(0)
+    expect(B.length).toBeGreaterThan(0)
+    for (const tile of A) expect([terrainAt(worldA, tile), terrainAt(worldB, tile)]).toEqual(['floor', 'wall'])
+    for (const tile of B) expect([terrainAt(worldA, tile), terrainAt(worldB, tile)]).toEqual(['wall', 'floor'])
   })
 
   it('can look at the map under a different layout without changing the world', () => {
-    expect(terrainAt(worldA, at(14, 9), { layout: 'B' })).toBe('floor')
-    expect(terrainAt(worldA, at(14, 9))).toBe('wall')
+    expect(terrainAt(worldA, at(35, 15), { layout: 'B' })).toBe('floor')
+    expect(terrainAt(worldA, at(35, 15))).toBe('wall')
   })
 
   it('lets the agent stand only on floor, the exit, and unlocked doors', () => {
     expect(isPassable(world, AGENT_START)).toBe(true)
-    expect(isPassable(world, at(1, 12))).toBe(true)
+    expect(isPassable(world, EXIT_POSITION)).toBe(true)
     expect(isPassable(world, at(0, 0))).toBe(false)
-    expect(isPassable(world, at(8, 3))).toBe(false) // shelf
-    expect(isPassable(world, at(2, 1))).toBe(false) // furniture
+    expect(isPassable(world, placeOf(world, 'stacks-A1'))).toBe(false) // shelf
+    expect(isPassable(world, placeOf(world, ENTITY_IDS.terminal))).toBe(false) // furniture
   })
 
   it('keeps a locked door shut, opens it when unlocked, and can pretend it is open', () => {
-    const door = at(17, 9)
+    const door = placeOf(world, ENTITY_IDS.vaultDoor)
     expect(isPassable(world, door)).toBe(false)
     expect(isPassable(world, door, { lockedDoorsOpen: true })).toBe(true)
     const unlocked = applyDeltas(world, [{ entityId: ENTITY_IDS.vaultDoor, field: 'locked', from: true, to: false }])
@@ -87,37 +98,43 @@ describe('terrain and walking', () => {
     const gridA = worldGrid(worldA, { lockedDoorsOpen: true })
     const gridB = worldGrid(worldB, { lockedDoorsOpen: true })
     // From the top of the Stacks to the Records Hall, and from the bottom.
-    expect(pathLength(findPathTo(gridA, at(11, 2), at(16, 7)) ?? [])).toBe(10)
-    expect(pathLength(findPathTo(gridB, at(11, 11), at(16, 8)) ?? [])).toBe(8)
+    // (Lengths re-measured on the 48x32 map; they were 10, 8, 20 and 18 on the old 20x14 map.)
+    expect(pathLength(findPathTo(gridA, at(31, 2), at(38, 11)) ?? [])).toBe(16)
+    expect(pathLength(findPathTo(gridB, at(31, 18), at(38, 13)) ?? [])).toBe(12)
     // Under the "wrong" layout the same trip is far longer: you must walk round to the other end.
-    expect(pathLength(findPathTo(gridA, at(11, 11), at(16, 8)) ?? [])).toBe(20)
-    expect(pathLength(findPathTo(gridB, at(11, 2), at(16, 7)) ?? [])).toBe(18)
+    expect(pathLength(findPathTo(gridA, at(31, 18), at(38, 13)) ?? [])).toBe(42)
+    expect(pathLength(findPathTo(gridB, at(31, 2), at(38, 11)) ?? [])).toBe(38)
   })
 })
 
 describe('zones', () => {
   it.each([
-    [at(3, 10), 'intakeHall'],
-    [at(1, 12), 'intakeHall'],
+    [at(6, 29), 'intakeHall'],
+    [at(1, 24), 'intakeHall'],
     [at(2, 2), 'indexHall'],
     [at(3, 7), 'indexHall'],
-    [at(9, 4), 'stacks'],
-    [at(6, 4), 'stacks'],
-    [at(11, 12), 'stacks'],
-    [at(14, 4), 'shiftingCorridor'],
-    [at(12, 11), 'shiftingCorridor'],
-    [at(17, 2), 'registryOffice'],
-    [at(17, 5), 'registryOffice'],
-    [at(17, 7), 'recordsHall'],
-    [at(17, 9), 'restrictedVault'],
-    [at(17, 11), 'restrictedVault'],
+    [at(20, 5), 'stacks'],
+    [at(16, 10), 'stacks'],
+    [at(31, 18), 'stacks'],
+    [at(19, 25), 'lostPropertyRoom'], // the Lost Property cabinet
+    [at(14, 22), 'lostPropertyRoom'],
+    [at(36, 6), 'shiftingCorridor'],
+    [at(35, 15), 'shiftingCorridor'],
+    [at(42, 3), 'registryOffice'],
+    [at(40, 6), 'registryOffice'],
+    [at(42, 14), 'recordsHall'],
+    [at(43, 19), 'restrictedVault'], // the vault door
+    [at(43, 20), 'restrictedVault'],
+    [at(45, 28), 'restrictedVault'],
+    [at(32, 30), 'serviceExit'], // the exit
+    [at(38, 22), 'serviceExit'], // the service passage
   ] as const)('puts %j in %s', (position, zone) => {
     expect(zoneAt(world.map, position)).toBe(zone)
   })
 
   it('puts the walls between rooms in no zone', () => {
     expect(zoneAt(world.map, at(0, 0))).toBeNull()
-    expect(zoneAt(world.map, at(6, 8))).toBeNull()
+    expect(zoneAt(world.map, at(13, 6))).toBeNull()
   })
 })
 
@@ -168,11 +185,11 @@ describe('finding entities', () => {
 })
 
 describe('applyDeltas', () => {
-  const move: StateDelta = { entityId: 'agent', field: 'position', from: AGENT_START, to: at(3, 9) }
+  const move: StateDelta = { entityId: 'agent', field: 'position', from: AGENT_START, to: at(6, 28) }
 
   it('returns a new world and leaves the old one untouched', () => {
     const moved = applyDeltas(world, [move])
-    expect(requireEntity(moved, 'agent', 'agent').fields.position).toEqual(at(3, 9))
+    expect(requireEntity(moved, 'agent', 'agent').fields.position).toEqual(at(6, 28))
     expect(requireEntity(world, 'agent', 'agent').fields.position).toEqual(AGENT_START)
     expect(moved).not.toBe(world)
   })
@@ -184,8 +201,8 @@ describe('applyDeltas', () => {
   })
 
   it('applies several changes in order, each checked against the one before', () => {
-    const there = applyDeltas(world, [move, { entityId: 'agent', field: 'position', from: at(3, 9), to: at(3, 8) }])
-    expect(requireEntity(there, 'agent', 'agent').fields.position).toEqual(at(3, 8))
+    const there = applyDeltas(world, [move, { entityId: 'agent', field: 'position', from: at(6, 28), to: at(6, 27) }])
+    expect(requireEntity(there, 'agent', 'agent').fields.position).toEqual(at(6, 27))
     expect(() => applyDeltas(world, [move, move])).toThrow(/expected/)
   })
 
@@ -231,8 +248,8 @@ describe('applyDeltas', () => {
   it('switching the corridor layout changes the terrain, and nothing else', () => {
     const flipped = withLayout(worldA, 'B')
     expect(corridorLayout(flipped)).toBe('B')
-    expect(terrainAt(flipped, at(14, 4))).toBe('wall')
-    expect(terrainAt(flipped, at(14, 9))).toBe('floor')
+    expect(terrainAt(flipped, at(36, 6))).toBe('wall')
+    expect(terrainAt(flipped, at(35, 15))).toBe('floor')
     expect(flipped.entities['agent']).toBe(worldA.entities['agent'])
   })
 })
@@ -244,20 +261,38 @@ describe('renderAscii', () => {
   it('draws the whole map with layout A open', () => {
     expect(flat(worldA)).toBe(
       [
-        '####################',
-        '#.F.F.#.....####.F.#',
-        '#.....#........#...#',
-        '#.....#.SSS.##.#...#',
-        '#...........##.#...#',
-        '#.....#.....##.##.##',
-        '#.....#.SSS.##.#...#',
-        '###.###.....##.....#',
-        '#.....#.....####...#',
-        '#.....#.SSS.#####D##',
-        '#..@..#.....####S.S#',
-        '#.....#.....####...#',
-        '#E....#....F####SSS#',
-        '####################',
+        '################################################',
+        '#............#..................######FFF...FFF#',
+        '#F.FFFF.FFFF.#.......................#.........#',
+        '#F...........#..#S..#S..##..#S..#....#...FFF...#',
+        '#F....F.........##..##..##..##..#....#F.......F#',
+        '#F....F......#..##..##..##..##..####.#.........#',
+        '#F...........#..##..##..##..##..#FF#.#.FF...FF.#',
+        '#F.FFF..FFF..#..##..##..##..##..####.#.........#',
+        '#F..........F#..S#..S#..##..S#..#F##.#.........#',
+        '#............#..........##......##F#.#####.#####',
+        '#####...######........F.##......####.#......####',
+        '#####...######..##..##..##..##..#F##...........#',
+        '#####...######F.##..##..##..##..##F###..#...#..#',
+        '#####...######..##..##..##..##F.######........##',
+        '#####...######..##..##..##..##.F#F####........##',
+        '#####F..######..##..##..##..##..##F###........##',
+        '#####..F######..##..##..##..##..#F####..#...#..#',
+        '#####...######..#SFF#S..##..#S..######.........#',
+        '#####...######..................######.........#',
+        '#............#..................######.####D####',
+        '#........FFF.######.##################.#.......#',
+        '#........FFF.#............############.#.......#',
+        '#.FFFF....F..#F..........F##.FF...FF.#.#.......#',
+        '#..F.........#F..FF..FF..F##.........#.#.......#',
+        '#F..........F#F..........F##.........#.#.S...S.#',
+        '#F..........F#.....FF....F##...........#...F...#',
+        '#........................F##.........####.....##',
+        '#............#...........F##F........###.......#',
+        '#F...........#F..FF...F..F##F.......F###.S...S.#',
+        '#.....@......#F..........F##.........###...S...#',
+        '#.F........F.#..F......F..######E#######.......#',
+        '################################################',
       ].join('\n'),
     )
   })
@@ -265,28 +300,46 @@ describe('renderAscii', () => {
   it('draws the whole map with layout B open', () => {
     expect(flat(worldB)).toBe(
       [
-        '####################',
-        '#.F.F.#.....####.F.#',
-        '#.....#.....####...#',
-        '#.....#.SSS.####...#',
-        '#...........####...#',
-        '#.....#.....#####.##',
-        '#.....#.SSS.####...#',
-        '###.###.....####...#',
-        '#.....#.....##.....#',
-        '#.....#.SSS.##.##D##',
-        '#..@..#.....##.#S.S#',
-        '#.....#........#...#',
-        '#E....#....F####SSS#',
-        '####################',
+        '################################################',
+        '#............#..................######FFF...FFF#',
+        '#F.FFFF.FFFF.#..................######.........#',
+        '#F...........#..#S..#S..##..#S..######...FFF...#',
+        '#F....F.........##..##..##..##..######F.......F#',
+        '#F....F......#..##..##..##..##..######.........#',
+        '#F...........#..##..##..##..##..#FF###.FF...FF.#',
+        '#F.FFF..FFF..#..##..##..##..##..######.........#',
+        '#F..........F#..S#..S#..##..S#..#F####.........#',
+        '#............#..........##......##F#######.#####',
+        '#####...######........F.##......######......####',
+        '#####...######..##..##..##..##..#F####.........#',
+        '#####...######F.##..##..##..##..##F###..#...#..#',
+        '#####...######..##..##..##..##F.###...........##',
+        '#####...######..##..##..##..##.F#F#.##........##',
+        '#####F..######..##..##..##..##..##F.##........##',
+        '#####..F######..##..##..##..##..#F#.##..#...#..#',
+        '#####...######..#SFF#S..##..#S..###.##.........#',
+        '#####...######......................##.........#',
+        '#............#..................######.####D####',
+        '#........FFF.######.##################.#.......#',
+        '#........FFF.#............############.#.......#',
+        '#.FFFF....F..#F..........F##.FF...FF.#.#.......#',
+        '#..F.........#F..FF..FF..F##.........#.#.......#',
+        '#F..........F#F..........F##.........#.#.S...S.#',
+        '#F..........F#.....FF....F##...........#...F...#',
+        '#........................F##.........####.....##',
+        '#............#...........F##F........###.......#',
+        '#F...........#F..FF...F..F##F.......F###.S...S.#',
+        '#.....@......#F..........F##.........###...S...#',
+        '#.F........F.#..F......F..######E#######.......#',
+        '################################################',
       ].join('\n'),
     )
   })
 
   it('shows an unlocked door as "d"', () => {
     const unlocked = applyDeltas(world, [{ entityId: 'vault-door', field: 'locked', from: true, to: false }])
-    expect(renderAscii(unlocked).split('\n')[9]?.[17]).toBe('d')
-    expect(renderAscii(world).split('\n')[9]?.[17]).toBe('D')
+    expect(renderAscii(unlocked).split('\n')[19]?.[43]).toBe('d')
+    expect(renderAscii(world).split('\n')[19]?.[43]).toBe('D')
   })
 
   it('marks occupied and empty shelf slots differently', () => {

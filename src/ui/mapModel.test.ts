@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_START, ENTITY_IDS, createNullArchiveWorld, hashJson, renderAscii } from '../engine'
+import {
+  AGENT_START,
+  ENTITY_IDS,
+  EXIT_POSITION,
+  NULL_ARCHIVE_MAP,
+  NULL_ARCHIVE_ROWS,
+  createNullArchiveWorld,
+  getEntity,
+  hashJson,
+  positionOf,
+  renderAscii,
+} from '../engine'
 import type { CorridorLayoutId, WorldState } from '../engine'
 import { buildMapModel, countFilledSlots, worldWithLayout } from './mapModel'
 import type { CellModel } from './mapModel'
@@ -10,6 +21,12 @@ const cellAt = (cells: readonly CellModel[], x: number, y: number): CellModel =>
   return cell
 }
 
+const { width: MAP_W, height: MAP_H } = NULL_ARCHIVE_MAP
+const AREA = MAP_W * MAP_H
+const OPEN_A = NULL_ARCHIVE_MAP.corridorLayouts.A.length
+const OPEN_B = NULL_ARCHIVE_MAP.corridorLayouts.B.length
+// Furniture characters in the map rows (F holds a mission object; the rest are drawers, desks, boxes...).
+const FURNITURE_COUNT = NULL_ARCHIVE_ROWS.join('').replace(/[^Fkdbgmz]/g, '').length
 const SEEDS = Array.from({ length: 40 }, (_, i) => i)
 const count = (cells: readonly CellModel[], test: (cell: CellModel) => boolean) => cells.filter(test).length
 
@@ -17,24 +34,25 @@ describe('buildMapModel: the whole map is present', () => {
   const world = createNullArchiveWorld(42)
   const model = buildMapModel(world)
 
-  it('covers every tile of the 20 x 14 map, row by row', () => {
-    expect(model.width).toBe(20)
-    expect(model.height).toBe(14)
-    expect(model.cells).toHaveLength(280)
+  it('covers every tile of the 48 x 32 map, row by row', () => {
+    expect(model.width).toBe(MAP_W)
+    expect(model.height).toBe(MAP_H)
+    expect([MAP_W, MAP_H]).toEqual([48, 32])
+    expect(model.cells).toHaveLength(AREA)
     model.cells.forEach((cell, index) => {
-      expect(cell.x).toBe(index % 20)
-      expect(cell.y).toBe(Math.floor(index / 20))
+      expect(cell.x).toBe(index % MAP_W)
+      expect(cell.y).toBe(Math.floor(index / MAP_W))
     })
-    expect(new Set(model.cells.map((cell) => cell.key)).size).toBe(280)
+    expect(new Set(model.cells.map((cell) => cell.key)).size).toBe(AREA)
   })
 
   it('shows each kind of tile the right number of times', () => {
     expect(count(model.cells, (c) => c.kind === 'shelf')).toBe(14)
     expect(count(model.cells, (c) => c.kind === 'door')).toBe(1)
     expect(count(model.cells, (c) => c.kind === 'exit')).toBe(1)
-    expect(count(model.cells, (c) => c.kind === 'furniture')).toBe(4)
-    // 16 corridor tiles in total, split between "open now" and "closed now".
-    expect(count(model.cells, (c) => c.kind === 'corridorOpen' || c.kind === 'corridorClosed')).toBe(16)
+    expect(count(model.cells, (c) => c.kind === 'furniture')).toBe(FURNITURE_COUNT)
+    // Corridor tiles in total (layout A and B share none), split between "open now" and "closed now".
+    expect(count(model.cells, (c) => c.kind === 'corridorOpen' || c.kind === 'corridorClosed')).toBe(OPEN_A + OPEN_B)
   })
 
   it('marks the agent start exactly once, on the start tile', () => {
@@ -44,12 +62,25 @@ describe('buildMapModel: the whole map is present', () => {
   })
 
   it('marks the terminal, catalogue, ledger, lost property, vault door and exit where the engine put them', () => {
-    expect(cellAt(model.cells, 2, 1).marker).toBe('terminal')
-    expect(cellAt(model.cells, 4, 1).marker).toBe('catalogue')
-    expect(cellAt(model.cells, 17, 1).marker).toBe('ledger')
-    expect(cellAt(model.cells, 11, 12).marker).toBe('lostProperty')
-    expect(cellAt(model.cells, 17, 9)).toMatchObject({ kind: 'door', marker: 'vaultDoorLocked' })
-    expect(cellAt(model.cells, 1, 12)).toMatchObject({ kind: 'exit', marker: 'exit' })
+    const at = (id: string) => {
+      const entity = getEntity(world, id)
+      const position = entity && positionOf(entity)
+      if (!position) throw new Error(`${id} has no position`)
+      return cellAt(model.cells, position.x, position.y)
+    }
+    expect(at(ENTITY_IDS.terminal).marker).toBe('terminal')
+    expect(at(ENTITY_IDS.catalogue).marker).toBe('catalogue')
+    expect(at(ENTITY_IDS.ledger).marker).toBe('ledger')
+    expect(at(ENTITY_IDS.lostProperty).marker).toBe('lostProperty')
+    expect(at(ENTITY_IDS.vaultDoor)).toMatchObject({ kind: 'door', marker: 'vaultDoorLocked' })
+    expect(cellAt(model.cells, EXIT_POSITION.x, EXIT_POSITION.y)).toMatchObject({ kind: 'exit', marker: 'exit' })
+    // The positions the engine header documents for the 48 x 32 map.
+    expect(cellAt(model.cells, 6, 5).marker).toBe('terminal')
+    expect(cellAt(model.cells, 9, 2).marker).toBe('catalogue')
+    expect(cellAt(model.cells, 42, 3).marker).toBe('ledger')
+    expect(cellAt(model.cells, 19, 25).marker).toBe('lostProperty')
+    expect(cellAt(model.cells, 43, 19)).toMatchObject({ kind: 'door', marker: 'vaultDoorLocked' })
+    expect(cellAt(model.cells, 32, 30)).toMatchObject({ kind: 'exit', marker: 'exit' })
   })
 
   it('shows 14 shelf slots with plate names, 10 of them holding something', () => {
@@ -72,14 +103,14 @@ describe('buildMapModel: the whole map is present', () => {
     }
     const zones = new Set(model.cells.map((cell) => cell.zone).filter(Boolean))
     expect(zones).toEqual(
-      new Set(['intakeHall', 'indexHall', 'stacks', 'shiftingCorridor', 'registryOffice', 'recordsHall', 'restrictedVault']),
+      new Set(NULL_ARCHIVE_MAP.zones.map((zone) => zone.id)),
     )
   })
 
   it('writes a tooltip for every tile', () => {
     for (const cell of model.cells) expect(cell.description).toMatch(/^\(\d+,\d+\) /)
-    expect(cellAt(model.cells, 17, 9).description).toContain('vault door (locked)')
-    expect(cellAt(model.cells, 8, 3).description).toContain('shelf slot A1')
+    expect(cellAt(model.cells, 43, 19).description).toContain('vault door (locked)')
+    expect(cellAt(model.cells, 17, 3).description).toContain('shelf slot A1')
   })
 })
 
@@ -102,7 +133,7 @@ describe('buildMapModel agrees with the engine on what each tile is', () => {
 })
 
 describe('the active corridor layout', () => {
-  const world = createNullArchiveWorld(42) // seed 42 starts on layout B
+  const world = createNullArchiveWorld(42) // seed 42 starts on layout B (re-checked on the 48x32 map)
   const tilesOf = (w: WorldState, kind: 'corridorOpen' | 'corridorClosed') =>
     buildMapModel(w).cells.filter((cell) => cell.kind === kind).map((cell) => cell.key)
 
@@ -111,12 +142,13 @@ describe('the active corridor layout', () => {
     expect(buildMapModel(worldWithLayout(world, 'A')).activeLayout).toBe('A')
   })
 
-  it('opens 9 corridor tiles under layout A and 7 under layout B, and closes the rest', () => {
+  it('opens 21 corridor tiles under layout A and 11 under layout B, and closes the rest', () => {
     const a = worldWithLayout(world, 'A')
-    expect(tilesOf(a, 'corridorOpen')).toHaveLength(9)
-    expect(tilesOf(a, 'corridorClosed')).toHaveLength(7)
-    expect(tilesOf(world, 'corridorOpen')).toHaveLength(7)
-    expect(tilesOf(world, 'corridorClosed')).toHaveLength(9)
+    expect([OPEN_A, OPEN_B]).toEqual([21, 11])
+    expect(tilesOf(a, 'corridorOpen')).toHaveLength(OPEN_A)
+    expect(tilesOf(a, 'corridorClosed')).toHaveLength(OPEN_B)
+    expect(tilesOf(world, 'corridorOpen')).toHaveLength(OPEN_B)
+    expect(tilesOf(world, 'corridorClosed')).toHaveLength(OPEN_A)
   })
 
   it('swaps exactly which tiles are open when the layout changes', () => {
@@ -175,8 +207,8 @@ describe('forcing a layout does not touch the seeded world', () => {
     for (const seed of SEEDS) {
       for (const layout of ['A', 'B'] as const) {
         const model = buildMapModel(worldWithLayout(createNullArchiveWorld(seed), layout))
-        expect(model.cells).toHaveLength(280)
-        expect(count(model.cells, (c) => c.kind === 'corridorOpen')).toBe(layout === 'A' ? 9 : 7)
+        expect(model.cells).toHaveLength(AREA)
+        expect(count(model.cells, (c) => c.kind === 'corridorOpen')).toBe(layout === 'A' ? OPEN_A : OPEN_B)
       }
     }
   })

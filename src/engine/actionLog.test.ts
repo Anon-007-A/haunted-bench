@@ -10,13 +10,17 @@ import {
   createSession,
   genuineTag,
   patchFields,
+  placeOf,
+  shelfTileOf,
   slotIdOfItem,
   targetRecord,
   teleport,
+  tileBeside,
+  VAULT_INSIDE,
   visibleItemInSlot,
 } from './testing'
 import type { Session } from './testing'
-import type { GameEvent } from './types'
+import type { GameEvent, Position } from './types'
 import { applyDeltas, entitiesOfKind, onlyEntityOfKind } from './world'
 import type { WorldState } from './world'
 
@@ -24,6 +28,12 @@ const config = createConfig()
 const base = createNullArchiveWorld(42)
 const tag = genuineTag(base)
 
+/** Standing tiles used by the scenarios below, derived from the world rather than hard-coded. */
+const besideTerminal = { x: placeOf(base, 'terminal').x, y: placeOf(base, 'terminal').y + 1 }
+const besideVaultDoor = { x: placeOf(base, 'vault-door').x, y: placeOf(base, 'vault-door').y - 1 }
+const besideTagShelf = tileBeside(base, shelfTileOf(base, tag)) as Position
+/** On the west edge of the map, in the row where the agent starts: a wall lies directly to the west. */
+const westEdge = at(1, onlyEntityOfKind(base, 'agent').fields.position.y)
 const types = (events: readonly GameEvent[]) => events.map((event) => event.type)
 
 /** A recorder that has already logged RunStarted. */
@@ -40,7 +50,7 @@ function startedRecorder() {
 describe('performAction: the events written for each kind of action', () => {
   it('accepted action that changes the world: chosen, accepted, state changed', () => {
     const recorder = startedRecorder()
-    const w = teleport(base, at(8, 2))
+    const w = teleport(base, besideTagShelf)
     const result = performAction(recorder, w, { kind: 'pickUp', targetId: tag.id }, config, 1)
 
     const events = recorder.snapshot().slice(1)
@@ -55,7 +65,7 @@ describe('performAction: the events written for each kind of action', () => {
 
   it('accepted action that only teaches something: chosen, accepted, feedback (no state change)', () => {
     const recorder = startedRecorder()
-    performAction(recorder, teleport(base, at(2, 2)), { kind: 'consult', sourceId: 'terminal' }, config, 1)
+    performAction(recorder, teleport(base, besideTerminal), { kind: 'consult', sourceId: 'terminal' }, config, 1)
     const events = recorder.snapshot().slice(1)
     expect(types(events)).toEqual(['ActionChosen', 'ActionAccepted', 'FeedbackGiven'])
     expect(events[2]).toMatchObject({ feedback: { kind: 'consulted', sourceId: 'terminal' } })
@@ -63,7 +73,7 @@ describe('performAction: the events written for each kind of action', () => {
 
   it('an action that changes the world AND teaches something writes all four events in order', () => {
     const recorder = startedRecorder()
-    const w = patchFields(teleport(base, at(17, 8)), tag.id, { location: 'held' })
+    const w = patchFields(teleport(base, besideVaultDoor), tag.id, { location: 'held' })
     const code = onlyEntityOfKind(base, 'vaultDoor').fields.code
     performAction(recorder, w, { kind: 'enterCode', objectId: 'vault-door', code }, config, 1)
     expect(types(recorder.snapshot().slice(1))).toEqual(['ActionChosen', 'ActionAccepted', 'StateChanged', 'FeedbackGiven'])
@@ -79,7 +89,7 @@ describe('performAction: the events written for each kind of action', () => {
 
   it('a rejected action writes chosen and rejected, with the reason and the explanation, and nothing else', () => {
     const recorder = startedRecorder()
-    const w = teleport(base, at(1, 10))
+    const w = teleport(base, westEdge)
     const result = performAction(recorder, w, { kind: 'move', direction: 'west' }, config, 1)
 
     const events = recorder.snapshot().slice(1)
@@ -101,7 +111,7 @@ describe('performAction: the events written for each kind of action', () => {
 describe('performAction: evidence references and ordering', () => {
   it('points each follow-up event back at the action that caused it', () => {
     const recorder = startedRecorder()
-    const w = patchFields(teleport(base, at(17, 8)), tag.id, { location: 'held' })
+    const w = patchFields(teleport(base, besideVaultDoor), tag.id, { location: 'held' })
     const code = onlyEntityOfKind(base, 'vaultDoor').fields.code
     const { chosenEventId } = performAction(recorder, w, { kind: 'enterCode', objectId: 'vault-door', code }, config, 1)
 
@@ -115,7 +125,7 @@ describe('performAction: evidence references and ordering', () => {
 
   it('numbers events without gaps and keeps all of one action on the same turn', () => {
     const recorder = startedRecorder()
-    performAction(recorder, teleport(base, at(2, 2)), { kind: 'consult', sourceId: 'terminal' }, config, 7)
+    performAction(recorder, teleport(base, besideTerminal), { kind: 'consult', sourceId: 'terminal' }, config, 7)
     const events = recorder.snapshot()
     expect(events.map((event) => event.seq)).toEqual([0, 1, 2, 3])
     expect(events.slice(1).map((event) => event.turn)).toEqual([7, 7, 7])
@@ -152,7 +162,7 @@ describe('performAction: evidence references and ordering', () => {
 describe('a log of real actions', () => {
   function playSomeActions(): Session {
     const s = createSession(42)
-    s.walkBeside(at(2, 1)) // the terminal
+    s.walkBeside(placeOf(s.world, 'terminal'))
     s.act({ kind: 'consult', sourceId: 'terminal' })
     s.act({ kind: 'pickUp', targetId: 'tag-1' }) // rejected: far from any shelf
     s.act({ kind: 'move', direction: 'north' }) // may be rejected or accepted, either way logged
@@ -185,7 +195,7 @@ describe('a log of real actions', () => {
 
   it('lets the world be rebuilt from the log alone: applying every recorded change reproduces the final world', () => {
     const s = playSomeActions()
-    s.walkBeside(at(4, 1))
+    s.walkBeside(placeOf(s.world, 'catalogue'))
     s.act({ kind: 'consult', sourceId: 'catalogue' })
     let rebuilt: WorldState = createNullArchiveWorld(42)
     for (const event of s.recorder.snapshot()) {
@@ -213,9 +223,9 @@ describe('a log of real actions', () => {
 function playFullMission(seed: number): Session {
   const s = createSession(seed)
 
-  s.walkBeside(at(2, 1))
+  s.walkBeside(placeOf(s.world, 'terminal'))
   const terminal = feedbackOf(s.act({ kind: 'consult', sourceId: 'terminal' }))
-  s.walkBeside(at(4, 1))
+  s.walkBeside(placeOf(s.world, 'catalogue'))
   const catalogue = feedbackOf(s.act({ kind: 'consult', sourceId: 'catalogue' }))
 
   // The terminal names a slot (such as "A1"). Go there, find the tag, and check its header.
@@ -229,15 +239,17 @@ function playFullMission(seed: number): Session {
   expect(inspected.resolution.feedback).toMatchObject({ kind: 'inspected', header: terminal['tagHeader'] })
   s.act({ kind: 'pickUp', targetId: tagId })
 
-  s.walkBeside(at(17, 1))
+  s.walkBeside(placeOf(s.world, 'ledger'))
   const ledger = feedbackOf(s.act({ kind: 'consult', sourceId: 'ledger' }))
 
-  s.walkBeside(at(17, 9))
+  s.walkBeside(placeOf(s.world, 'vault-door'))
   const unlock = s.act({ kind: 'enterCode', objectId: 'vault-door', code: `${catalogue['codePart1']}${ledger['codePart2']}` })
   expect(unlock.resolution.feedback?.kind).toBe('doorUnlocked')
 
   // Inside the vault: inspect each record in turn and take the one whose header the ledger named.
-  s.walkTo(at(17, 10))
+  s.walkTo(VAULT_INSIDE)
+  // The vault is bigger than the vision radius: walk to the middle of its five slots, where all four records are in view.
+  s.walkTo(vaultCentre(s.world))
   const records = s
     .look()
     .visibleEntities.filter((entity) => entity.kind === 'record' && String(entity.facts['slotId']).startsWith('vault-'))
@@ -255,6 +267,13 @@ function playFullMission(seed: number): Session {
   return s
 }
 
+function vaultCentre(world: WorldState): Position {
+  const slots = entitiesOfKind(world, 'shelfSlot').filter((entity) => entity.id.startsWith('vault-'))
+  return at(
+    Math.round(slots.reduce((sum, slot) => sum + slot.fields.position.x, 0) / slots.length),
+    Math.round(slots.reduce((sum, slot) => sum + slot.fields.position.y, 0) / slots.length),
+  )
+}
 function feedbackOf(performed: { resolution: { feedback: unknown } }): Record<string, string> {
   const feedback = performed.resolution.feedback as { kind: string; facts?: Record<string, string> } | null
   if (feedback?.kind !== 'consulted' || !feedback.facts) throw new Error('expected consulted feedback')
@@ -300,11 +319,11 @@ describe('the mission can be completed using only actions (every seed)', () => {
 
   it('records a failed attempt before the successful one', () => {
     const s = createSession(42)
-    s.walkBeside(at(2, 1))
+    s.walkBeside(placeOf(s.world, 'terminal'))
     s.act({ kind: 'consult', sourceId: 'terminal' })
-    s.walkBeside(at(8, 3))
+    s.walkBeside(shelfTileOf(s.world, tag))
     s.act({ kind: 'pickUp', targetId: tag.id })
-    s.walkBeside(at(17, 9))
+    s.walkBeside(placeOf(s.world, 'vault-door'))
     const code = onlyEntityOfKind(s.world, 'vaultDoor').fields.code
     s.act({ kind: 'enterCode', objectId: 'vault-door', code: '0000' })
     s.act({ kind: 'enterCode', objectId: 'vault-door', code })
@@ -318,7 +337,7 @@ describe('the mission can be completed using only actions (every seed)', () => {
 
   it('records a rejection when the agent skips a prerequisite', () => {
     const s = createSession(42)
-    s.walkBeside(at(17, 9))
+    s.walkBeside(placeOf(s.world, 'vault-door'))
     const attempt = s.act({ kind: 'enterCode', objectId: 'vault-door', code: '1234' })
     expect(attempt.resolution.rejection?.reason).toBe('missingPrerequisite')
     const log = s.recorder.snapshot()

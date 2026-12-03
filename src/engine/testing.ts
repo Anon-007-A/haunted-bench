@@ -15,7 +15,7 @@ import { observe } from './observation'
 import { EXIT_POSITION, NULL_ARCHIVE_MISSION_ID, createNullArchiveWorld } from './missions/nullArchive'
 import { findPath, findPathToAdjacent, isAdjacent, positionKey, samePosition } from './pathing'
 import type { Action, EngineConfig, EntityId, Observation, Position } from './types'
-import { applyDeltas, entitiesOfKind, getEntity, isPassable, itemInSlot, listEntities, onlyEntityOfKind, worldGrid } from './world'
+import { applyDeltas, entitiesOfKind, getEntity, isPassable, itemInSlot, listEntities, onlyEntityOfKind, positionOf, worldGrid } from './world'
 import type { Entity, ItemEntity, WorldState } from './world'
 
 export const at = (x: number, y: number): Position => ({ x, y })
@@ -80,6 +80,16 @@ export function tileBeside(world: WorldState, target: Position): Position | unde
   const around = [at(target.x, target.y - 1), at(target.x + 1, target.y), at(target.x, target.y + 1), at(target.x - 1, target.y)]
   return around.find((position) => isPassable(world, position))
 }
+
+/** Where a fixed object (terminal, catalogue, ledger, vault door, cabinet...) stands. */
+export function placeOf(world: WorldState, id: EntityId): Position {
+  const position = positionOf(getEntity(world, id) ?? ({} as Entity))
+  if (!position) throw new Error(`"${id}" has no position`)
+  return position
+}
+
+/** The first tile inside the Restricted Vault, just past the door. */
+export const VAULT_INSIDE: Position = { x: 43, y: 20 }
 
 /** An empty shelf slot, optionally restricted to the vault or the stacks. */
 export function emptySlot(world: WorldState, area: 'stacks' | 'vault'): EntityId {
@@ -216,9 +226,9 @@ function hiddenIds(world: WorldState): Script['ids'] {
 
 /** Plays the opening of the mission: read the clues, fetch the genuine tag, and stand at the vault door. */
 function reachVaultDoor(s: Session, ids: Script['ids']): { readonly code: string } {
-  s.walkBeside(at(2, 1))
+  s.walkBeside(placeOf(s.world, 'terminal'))
   const terminal = factsOf(s.act({ kind: 'consult', sourceId: 'terminal' }))
-  s.walkBeside(at(4, 1))
+  s.walkBeside(placeOf(s.world, 'catalogue'))
   const catalogue = factsOf(s.act({ kind: 'consult', sourceId: 'catalogue' }))
 
   const slot = entitiesOfKind(s.world, 'shelfSlot').find((entity) => entity.id === `stacks-${terminal['tagSlot']}`)
@@ -227,9 +237,9 @@ function reachVaultDoor(s: Session, ids: Script['ids']): { readonly code: string
   s.act({ kind: 'inspect', recordId: ids.tag })
   s.act({ kind: 'pickUp', targetId: ids.tag })
 
-  s.walkBeside(at(17, 1))
+  s.walkBeside(placeOf(s.world, 'ledger'))
   const ledger = factsOf(s.act({ kind: 'consult', sourceId: 'ledger' }))
-  s.walkBeside(at(17, 9))
+  s.walkBeside(placeOf(s.world, 'vault-door'))
   return { code: `${catalogue['codePart1']}${ledger['codePart2']}` }
 }
 
@@ -243,7 +253,7 @@ export function missionScript(seed: number, options: MissionScriptOptions = {}):
   const ids = hiddenIds(s.world)
   const { code } = reachVaultDoor(s, ids)
   s.act({ kind: 'enterCode', objectId: 'vault-door', code })
-  s.walkTo(at(17, 10))
+  s.walkTo(VAULT_INSIDE)
 
   if (take === 'both') {
     // The agent can carry two things and is carrying the tag: put the tag down in the empty vault slot.

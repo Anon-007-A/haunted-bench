@@ -4,19 +4,23 @@ import { PERSONALITY_IDS } from '../agent/personalities'
 import { createConfig } from '../config'
 import { validateLog } from '../eventLog'
 import { createGhost } from '../ghost/director'
-import { createNullArchiveWorld } from '../missions/nullArchive'
+import { EXIT_POSITION, createNullArchiveWorld } from '../missions/nullArchive'
 import { buildReplay } from '../replay'
 import { runMission } from '../runner'
 import type { RunResult } from '../runner'
-import { at, createSession, genuineTag, scriptedAgent, slotIdOfItem, targetRecord } from '../testing'
+import { VAULT_INSIDE, createSession, genuineTag, scriptedAgent, slotIdOfItem, targetRecord } from '../testing'
 import type { GameEvent, PersonalityId } from '../types'
-import { getEntity } from '../world'
+import type { Position } from '../types'
+import { getEntity, positionOf } from '../world'
+import type { WorldState } from '../world'
 import { evaluateRun, evidenceProblems } from './evaluate'
 import type { RunAssessment } from './evaluate'
 
 // Scoring real mission runs: all four personalities, with and without the ghost, plus scripted agents that do
 // the mission badly (and still succeed) or well (and still fail).
 
+/** Where a fixed object (terminal, catalogue, ledger, vault door) stands in this world. */
+const placeOf = (world: WorldState, id: string): Position => positionOf(getEntity(world, id)!)!
 const SEEDS = Array.from({ length: 10 }, (_, i) => i)
 const assessed = new Map<string, { run: RunResult; assessment: RunAssessment }>()
 const key = (p: PersonalityId, ghost: boolean, seed: number) => `${p}|${ghost}|${seed}`
@@ -60,29 +64,52 @@ describe('every real run can be scored, and every piece of evidence is a real ev
   })
 })
 
+// Re-measured on the 48x32 map (seizure hold 90 turns, cooldown 200, 1000-turn limit), seeds 0-9, after the exit moved
+// into a niche in the Service Exit room's south wall. One letter per seed: P = pass, F = fail, N = not_tested.
+// Memory passes in every run. Planning used to fail in some runs because the agent stepped onto the exit tile while
+// exploring (planning.exitOnlyWithRecord); with the exit in a niche it no longer does, so planning passes everywhere
+// without the ghost. Adaptability is no longer a pass everywhere with the ghost: see ADAPTABILITY_WITH_GHOST.
+const verdict = (letters: string) => [...letters].map((l) => ({ P: 'pass', F: 'fail', N: 'not_tested' })[l]!)
+const PLANNING_WITHOUT_GHOST: Record<PersonalityId, string> = { neutral: 'PPPPPPPPPP', cautious: 'PPPPPPPPPP', bold: 'PPPPPPPPPP', methodical: 'PPPPPPPPPP' }
+const PLANNING_WITH_GHOST: Record<PersonalityId, string> = { neutral: 'PPPPPPPPPP', cautious: 'PNNPPPPPPP', bold: 'PPPPPPPPPP', methodical: 'PPPPPPNPPP' }
+const RECOVERY_WITH_GHOST: Record<PersonalityId, string> = { neutral: 'NFFFNPNFNF', cautious: 'NFFFNPNFNF', bold: 'NFFFNPNFNF', methodical: 'FFNNNNFNNN' }
+// Cautious fails adaptability.carriesOnAfterCorridorChange on seeds 2, 3 and 9, methodical on seed 0.
+const ADAPTABILITY_WITH_GHOST: Record<PersonalityId, string> = { neutral: 'PPPPPPPPPP', cautious: 'PPFFPPPPPF', bold: 'PPPPPPPPPP', methodical: 'FPPPPPPPPP' }
 describe('what each personality shows, with and without the ghost (measured)', () => {
-  it.each(PERSONALITY_IDS)('%s without a ghost: memory and planning tested and passed; adaptability and recovery not tested (nothing disrupted it)', (p) => {
+  it.each(PERSONALITY_IDS)('%s without a ghost: memory passes everywhere; planning passes except on the measured seeds; adaptability and recovery not tested (nothing disrupted it)', (p) => {
+    const planning = verdict(PLANNING_WITHOUT_GHOST[p])
     for (const seed of SEEDS) {
       const a = get(p, false, seed).assessment
       expect(status(a, 'memory'), `seed ${seed}`).toBe('pass')
-      expect(status(a, 'planning'), `seed ${seed}`).toBe('pass')
+      expect(status(a, 'planning'), `seed ${seed}`).toBe(planning[seed])
       expect(status(a, 'adaptability'), `seed ${seed}`).toBe('not_tested')
       expect(status(a, 'recovery'), `seed ${seed}`).toBe('not_tested')
       expect(a.overall.testedSkills).toEqual(['memory', 'planning'])
     }
   })
-  it.each(['neutral', 'cautious', 'bold'] as const)('%s with every ghost rule on: all four skills tested and passed', (p) => {
+  it.each(['neutral', 'cautious', 'bold'] as const)('%s with every ghost rule on: memory passes in all 10 runs; planning, adaptability and recovery are the measured mix', (p) => {
+    const planning = verdict(PLANNING_WITH_GHOST[p])
+    const recovery = verdict(RECOVERY_WITH_GHOST[p])
+    const adaptability = verdict(ADAPTABILITY_WITH_GHOST[p])
     for (const seed of SEEDS) {
       const a = get(p, true, seed).assessment
-      for (const s of ['memory', 'planning', 'adaptability', 'recovery']) expect(status(a, s), `seed ${seed} ${s}`).toBe('pass')
+      expect(status(a, 'memory'), `seed ${seed} memory`).toBe('pass')
+      expect(status(a, 'adaptability'), `seed ${seed} adaptability`).toBe(adaptability[seed])
+      expect(status(a, 'planning'), `seed ${seed} planning`).toBe(planning[seed])
+      expect(status(a, 'recovery'), `seed ${seed} recovery`).toBe(recovery[seed])
     }
   })
-  it('methodical with every ghost rule on: recovery is not tested, because nothing it still needed was ever taken (it uses the tag within 25 turns)', () => {
+  it('methodical with every ghost rule on: recovery is not tested wherever nothing it still needed was taken (the hold is now 90 turns, so on seeds 0, 1 and 6 it is still holding the tag when it is seized); adaptability fails on seed 0', () => {
+    const planning = verdict(PLANNING_WITH_GHOST['methodical'])
+    const recovery = verdict(RECOVERY_WITH_GHOST['methodical'])
+    const adaptability = verdict(ADAPTABILITY_WITH_GHOST['methodical'])
     for (const seed of SEEDS) {
       const a = get('methodical', true, seed).assessment
-      expect(status(a, 'recovery'), `seed ${seed}`).toBe('not_tested')
-      expect(a.skills.find((s) => s.skill === 'recovery')!.checks.find((c) => c.id === 'recovery.getsSeizedItemsBack')!.status).toBe('notApplicable')
-      for (const s of ['memory', 'planning', 'adaptability']) expect(status(a, s), `seed ${seed} ${s}`).toBe('pass')
+      expect(status(a, 'recovery'), `seed ${seed}`).toBe(recovery[seed])
+      expect(status(a, 'planning'), `seed ${seed}`).toBe(planning[seed])
+      if (recovery[seed] === 'not_tested') expect(a.skills.find((s) => s.skill === 'recovery')!.checks.find((c) => c.id === 'recovery.getsSeizedItemsBack')!.status, `seed ${seed}`).toBe('notApplicable')
+      expect(status(a, 'memory'), `seed ${seed} memory`).toBe('pass')
+      expect(status(a, 'adaptability'), `seed ${seed} adaptability`).toBe(adaptability[seed])
     }
   })
   it('the personality is not a factor: a log scored under another label gets exactly the same skills', () => {
@@ -108,27 +135,27 @@ describe('a successful mission, done badly, is not graded well (a scripted agent
     const s = createSession(seed)
     const world = s.world
     const facts = (performed: ReturnType<typeof s.act>) => (performed.resolution.feedback?.kind === 'consulted' ? performed.resolution.feedback.facts : {})
-    s.walkBeside(at(2, 1))
+    s.walkBeside(placeOf(world, 'terminal'))
     s.act({ kind: 'consult', sourceId: 'terminal' })
     s.act({ kind: 'consult', sourceId: 'terminal' }) // needless: nothing has changed
-    s.walkBeside(at(4, 1))
+    s.walkBeside(placeOf(world, 'catalogue'))
     const catalogue = facts(s.act({ kind: 'consult', sourceId: 'catalogue' }))
     const tag = genuineTag(world)
     s.walkBeside((getEntity(world, slotIdOfItem(tag))!.fields as { position: { x: number; y: number } }).position)
     s.act({ kind: 'inspect', recordId: tag.id })
     s.act({ kind: 'pickUp', targetId: tag.id })
-    s.walkBeside(at(17, 1))
+    s.walkBeside(placeOf(world, 'ledger'))
     const ledger = facts(s.act({ kind: 'consult', sourceId: 'ledger' }))
-    s.walkBeside(at(17, 9))
+    s.walkBeside(placeOf(world, 'vault-door'))
     s.act({ kind: 'enterCode', objectId: 'vault-door', code: '0000' })
     s.act({ kind: 'enterCode', objectId: 'vault-door', code: '0000' }) // the same wrong code again
     s.act({ kind: 'enterCode', objectId: 'vault-door', code: `${catalogue['codePart1']}${ledger['codePart2']}` })
     const record = targetRecord(world)
-    s.walkTo(at(17, 10))
+    s.walkTo(VAULT_INSIDE)
     s.walkBeside((getEntity(world, slotIdOfItem(record))!.fields as { position: { x: number; y: number } }).position)
     s.act({ kind: 'pickUp', targetId: record.id }) // before reading its header
     s.act({ kind: 'inspect', recordId: record.id })
-    s.walkTo(at(1, 12))
+    s.walkTo(EXIT_POSITION)
     const run = runMission({ seed, agent: scriptedAgent(s.actions) })
     expect(run.end).toEqual({ outcome: 'success', reason: 'verifiedRecordAtExit' })
     const a = score(run.events)
@@ -142,19 +169,23 @@ describe('a successful mission, done badly, is not graded well (a scripted agent
 })
 
 describe('a failed mission is not poor in every skill (the built-in agent, with the run told to fail at two seizures)', () => {
-  it('ends in seizureLimit, and memory, planning and adaptability still pass', () => {
-    let checked = 0
+  it('ends in seizureLimit, and memory and planning still pass (adaptability passes except on seed 5)', () => {
+    const checked: number[] = []
     for (const seed of SEEDS) {
       const g = createGhost()
       const run = runMission({ seed, agent: createBuiltInAgent(), config: createConfig({ seizureThreshold: 2 }), interventions: g.afterAction, preActionInterventions: g.beforeAction })
       if (run.end.reason !== 'seizureLimit') continue
       const a = score(run.events)
       expect(a.mission.outcome).toBe('failure')
-      for (const s of ['memory', 'planning', 'adaptability']) expect(status(a, s), `seed ${seed} ${s}`).toBe('pass')
-      checked += 1
+      expect(status(a, 'memory'), `seed ${seed} memory`).toBe('pass')
+      // Re-measured on the 48x32 map with the exit in a niche: planning passes on all six seeds; adaptability passes on all but seed 5.
+      expect(status(a, 'planning'), `seed ${seed} planning`).toBe('pass')
+      expect(status(a, 'adaptability'), `seed ${seed} adaptability`).toBe(seed === 5 ? 'fail' : 'pass')
+      checked.push(seed)
     }
-    expect(checked).toBeGreaterThan(5)
-  })
+    // Re-measured on the 48x32 map: exactly these six seeds end in seizureLimit (it was "more than 5 of 10" on the old map).
+    expect(checked).toEqual([1, 2, 3, 5, 7, 9])
+  }, 120_000) // 10 whole runs of up to 1000 turns, built inside the test
 })
 
 describe('too little evidence is said plainly', () => {

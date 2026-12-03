@@ -8,7 +8,7 @@ import type { LegalAction } from './legalActions'
 import { createNullArchiveWorld } from './missions/nullArchive'
 import { selectVariant } from './missions/variants'
 import type { MissionVariant } from './missions/variants'
-import { at, createSession, genuineTag, patchFields } from './testing'
+import { VAULT_INSIDE, createSession, genuineTag, patchFields, placeOf } from './testing'
 import type {
   Action,
   ActionFeedback,
@@ -68,14 +68,14 @@ function tour(seed: number) {
   }
 
   look()
-  s.walkBeside(at(2, 1))
+  s.walkBeside(placeOf(s.world, 'terminal'))
   look()
   act({ kind: 'consult', sourceId: 'terminal' })
-  s.walkBeside(at(4, 1))
+  s.walkBeside(placeOf(s.world, 'catalogue'))
   look()
   act({ kind: 'consult', sourceId: 'catalogue' })
 
-  s.walkBeside(at(8, 3))
+  s.walkBeside(placeOf(s.world, 'stacks-A1'))
   const view = look()
   const item = view.visibleEntities.find((entity) => entity.kind === 'record' || entity.kind === 'clearanceTag')
   if (item) {
@@ -83,10 +83,10 @@ function tour(seed: number) {
     act({ kind: 'pickUp', targetId: item.id })
   }
 
-  s.walkBeside(at(17, 1))
+  s.walkBeside(placeOf(s.world, 'ledger'))
   look()
   act({ kind: 'consult', sourceId: 'ledger' })
-  s.walkBeside(at(17, 9))
+  s.walkBeside(placeOf(s.world, 'vault-door'))
   look()
   act({ kind: 'use', objectId: 'vault-door' })
   act({ kind: 'enterCode', objectId: 'vault-door', code: '0000' })
@@ -95,7 +95,7 @@ function tour(seed: number) {
   s.world = patchFields(s.world, genuineTag(s.world).id, { location: 'held' })
   act({ kind: 'enterCode', objectId: 'vault-door', code: '0000' }) // a wrong code (rejected tag or counted attempt)
   act({ kind: 'enterCode', objectId: 'vault-door', code: onlyEntityOfKind(s.world, 'vaultDoor').fields.code })
-  s.walkTo(at(17, 10))
+  s.walkTo(VAULT_INSIDE)
   look()
   act({ kind: 'move', direction: 'west' })
   act({ kind: 'move', direction: 'north' }) // a move that is allowed

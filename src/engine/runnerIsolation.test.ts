@@ -66,7 +66,7 @@ describe('what the agent is handed each turn', () => {
 
   it('has the right clock: the turn about to be played, and the turn limit', () => {
     expect(inputs.map((input) => input.clock.turn)).toEqual(Array.from({ length: inputs.length }, (_, i) => i + 1))
-    for (const input of inputs) expect(input.clock.maxTurns).toBe(300)
+    for (const input of inputs) expect(input.clock.maxTurns).toBe(1000)
     expect(Object.keys(inputs[0]?.clock ?? {}).sort()).toEqual(['maxTurns', 'turn'])
   })
 

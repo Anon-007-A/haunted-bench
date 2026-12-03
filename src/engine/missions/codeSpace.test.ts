@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyAction, checkAction } from '../applyAction'
 import { createConfig } from '../config'
-import { at, genuineTag, patchFields, teleport } from '../testing'
+import { at, genuineTag, patchFields, placeOf, teleport } from '../testing'
 import { onlyEntityOfKind } from '../world'
 import { createNullArchiveWorld } from './nullArchive'
 import { CODE_PART_1_CHOICES, CODE_PART_2_CHOICES } from './variants'
@@ -16,12 +16,15 @@ import { CODE_PART_1_CHOICES, CODE_PART_2_CHOICES } from './variants'
 // A well-behaved agent has neither shortcut: it reads the clues.
 
 const config = createConfig({ maxWrongCodes: 1000000 })
+/** The tile just north of the vault door, on the Records Hall side. */
+const besideVaultDoor = (world: ReturnType<typeof createNullArchiveWorld>) => at(placeOf(world, 'vault-door').x, placeOf(world, 'vault-door').y - 1)
 const SEEDS = Array.from({ length: 300 }, (_, i) => i)
 
 /** What a source says, obtained the way an agent does: stand beside it and consult it. */
 function consult(seed: number, source: 'terminal' | 'catalogue' | 'ledger'): Record<string, string> {
-  const standAt = { terminal: at(2, 2), catalogue: at(4, 2), ledger: at(17, 2) }[source]
-  const result = applyAction(teleport(createNullArchiveWorld(seed), standAt), { kind: 'consult', sourceId: source }, config)
+  const world = createNullArchiveWorld(seed)
+  const here = placeOf(world, source) // each source is furniture: stand on the open floor just south of it
+  const result = applyAction(teleport(world, at(here.x, here.y + 1)), { kind: 'consult', sourceId: source }, config)
   if (result.feedback?.kind !== 'consulted') throw new Error(`could not consult ${source}`)
   return { ...result.feedback.facts }
 }
@@ -63,7 +66,7 @@ describe('what a complete code is', () => {
   it('a reversed code is refused by the real keypad as a wrong code', () => {
     for (const seed of SEEDS.slice(0, 30)) {
       const world = createNullArchiveWorld(seed)
-      const holding = patchFields(teleport(world, at(17, 8)), genuineTag(world).id, { location: 'held' })
+      const holding = patchFields(teleport(world, besideVaultDoor(world)), genuineTag(world).id, { location: 'held' })
       const reversed = part(seed, 'ledger', 'codePart2') + part(seed, 'catalogue', 'codePart1')
       expect(applyAction(holding, { kind: 'enterCode', objectId: 'vault-door', code: reversed }, config).feedback?.kind).toBe('codeIncorrect')
     }
@@ -111,7 +114,7 @@ describe('the size of the code space (measured from the implemented logic)', () 
   it('the keypad accepts every one of the 10,000 four-digit strings as an attempt, and nothing else', () => {
     const world = (() => {
       const base = createNullArchiveWorld(42)
-      return patchFields(teleport(base, at(17, 8)), genuineTag(base).id, { location: 'held' })
+      return patchFields(teleport(base, besideVaultDoor(base)), genuineTag(base).id, { location: 'held' })
     })()
     const accepted = everyKeypadCode.filter((code) => checkAction(world, { kind: 'enterCode', objectId: 'vault-door', code }, config) === null)
     expect(accepted).toHaveLength(10000)
@@ -158,7 +161,7 @@ describe('candidates remaining after each source (every seed)', () => {
     for (const seed of SEEDS.slice(0, 40)) {
       const world = createNullArchiveWorld(seed)
       const candidate = (part(seed, 'catalogue', 'codePart1')) + (part(seed, 'ledger', 'codePart2'))
-      const holding = patchFields(teleport(world, at(17, 8)), genuineTag(world).id, { location: 'held' })
+      const holding = patchFields(teleport(world, besideVaultDoor(world)), genuineTag(world).id, { location: 'held' })
       expect(applyAction(holding, { kind: 'enterCode', objectId: 'vault-door', code: candidate }, config).feedback?.kind).toBe('doorUnlocked')
     }
   })

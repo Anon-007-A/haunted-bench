@@ -11,7 +11,8 @@
 import type { EngineConfig } from './types'
 
 export const DEFAULT_CONFIG: EngineConfig = Object.freeze({
-  maxTurns: 300,
+  // The archive is 48 x 32; the built-in agent takes roughly 230-650 turns to finish it.
+  maxTurns: 1000,
   seizureThreshold: 3,
   loopRepeatLimit: 4,
   maxConsecutiveRejections: 5,

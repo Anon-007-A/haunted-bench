@@ -6,7 +6,7 @@ import { NULL_ARCHIVE_MISSION } from '../missions/nullArchiveRules'
 import type { MissionDefinition } from '../missions/mission'
 import { runMission } from '../runner'
 import type { RunResult } from '../runner'
-import { at, createSession, genuineTag, patchFields, scriptedAgent, slotIdOfItem, teleport } from '../testing'
+import { createSession, genuineTag, patchFields, scriptedAgent, slotIdOfItem, teleport, VAULT_INSIDE } from '../testing'
 import type { Action, GameEvent } from '../types'
 import { getEntity } from '../world'
 import { createGhost } from './director'
@@ -80,7 +80,8 @@ describe('1. a seizure set off by sheltering is not swallowed by the loop guard'
       expect(result.turnsTaken, `seed ${seed}`).toBeGreaterThan(first.turn)
       expect(['loop', 'stall'], `seed ${seed}`).not.toContain(result.end.reason)
     }
-  })
+    // Runs are ~230-650 turns long on the 48x32 map (5 s was enough on the old 20x14 map): ten full runs need a longer timeout.
+  }, 60_000)
 
   describe('genuine loops are still caught (default config)', () => {
     const seed = 5
@@ -112,7 +113,7 @@ describe('1. a seizure set off by sheltering is not swallowed by the loop guard'
         ...NULL_ARCHIVE_MISSION,
         createWorld: (s) => {
           const world = createNullArchiveWorld(s)
-          return patchFields(teleport(world, at(17, 10)), genuineTag(world).id, { location: 'held' })
+          return patchFields(teleport(world, VAULT_INSIDE), genuineTag(world).id, { location: 'held' })
         },
       }
       const result = play(7, scriptedAgent(repeat(SHELTER, 40)), { rules: [createSeizureRule()] }, { mission: lockedIn })

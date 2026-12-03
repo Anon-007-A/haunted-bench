@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { createConfig } from '../config'
 import { hashJson } from '../hash'
-import { allItems, at, decoyTag, emptySlot, genuineTag, patchFields, targetRecord, teleport, unlockVault } from '../testing'
+import { neighbours } from '../pathing'
+import { VAULT_INSIDE, allItems, at, decoyTag, emptySlot, genuineTag, patchFields, targetRecord, teleport, tileBeside, unlockVault } from '../testing'
 import type { Position } from '../types'
-import { applyDeltas, onlyEntityOfKind } from '../world'
+import { applyDeltas, getEntity, onlyEntityOfKind, positionOf } from '../world'
 import type { BaseTile, CorridorLayoutId, WorldState } from '../world'
-import { createNullArchiveWorld } from './nullArchive'
+import { AGENT_START, EXIT_POSITION, createNullArchiveWorld } from './nullArchive'
 import { NULL_ARCHIVE_CHECK_IDS, checkNullArchiveSolvability } from './nullArchiveSolvability'
 import type { NullArchiveCheckId } from './nullArchiveSolvability'
 
@@ -31,7 +32,19 @@ function withTiles(world: WorldState, edits: readonly (readonly [number, number,
   return { ...world, map: { ...world.map, tiles } }
 }
 
-const inVault = (world: WorldState, position: Position = at(17, 10)) => teleport(world, position)
+/** Where a fixed object (terminal, catalogue, ledger, vault door, cabinet, shelf slot) stands in this world. */
+const placeOf = (world: WorldState, id: string): Position => {
+  const position = positionOf(getEntity(world, id)!)
+  if (!position) throw new Error(`"${id}" has no position`)
+  return position
+}
+/** Wall tiles on all four sides of a position (the position itself stays as it is). */
+const wallsAround = (position: Position): [number, number, BaseTile][] => neighbours(position).map((n) => [n.x, n.y, 'wall'])
+/** The tile just outside the vault door, on the Records Hall side: walling it cuts the door off. */
+const doorApproach = (world: WorldState): Position => ({ x: placeOf(world, 'vault-door').x, y: placeOf(world, 'vault-door').y - 1 })
+/** A floor tile in the middle of the Records Hall (x38..46, y10..18). */
+const RECORDS_HALL_TILE = at(42, 14)
+const inVault = (world: WorldState, position: Position = VAULT_INSIDE) => teleport(world, position)
 const relock = (world: WorldState) => patchFields(world, 'vault-door', { locked: true })
 const jam = (world: WorldState, used = 3) => patchFields(world, 'vault-door', { failedCodeAttempts: used })
 const move = (world: WorldState, id: string, location: string) => patchFields(world, id, { location })
@@ -82,7 +95,7 @@ describe('every generated mission starts out solvable', () => {
   })
 
   it('says why whenever a check fails (a failed check always has findings)', () => {
-    const broken = [jam(base), move(base, tag.id, 'slot:vault-V3'), withTiles(base, [[17, 8, 'wall']])]
+    const broken = [jam(base), move(base, tag.id, 'slot:vault-V3'), withTiles(base, [[doorApproach(base).x, doorApproach(base).y, 'wall']])]
     for (const world of broken) {
       for (const entry of check(world).checks) if (entry.status === 'failed') expect(entry.findings.length).toBeGreaterThan(0)
     }
@@ -118,9 +131,9 @@ describe('the genuine clearance tag', () => {
   })
 
   it('in Lost Property with the cabinet walled off is not obtainable', () => {
-    const cut = withTiles(move(base, tag.id, 'lostProperty'), [[10, 12, 'wall'], [11, 11, 'wall']])
+    const cut = withTiles(move(base, tag.id, 'lostProperty'), wallsAround(placeOf(base, 'lost-property')))
     expect(statusOf(cut, 'tagObtainable')).toBe('failed')
-    expect(findingsOf(cut, 'tagObtainable')).toMatch(/in Lost Property at \(11,12\)/)
+    expect(findingsOf(cut, 'tagObtainable')).toMatch(/in Lost Property at \(19,25\)/)
   })
 
   it('a decoy tag being moved anywhere changes nothing', () => {
@@ -167,12 +180,12 @@ describe('the code and the sources that give it', () => {
   })
 
   it('fails when a source cannot be reached before the vault opens', () => {
-    const cutOffLedger = withTiles(base, [[16, 1, 'wall'], [18, 1, 'wall'], [17, 2, 'wall']])
+    const cutOffLedger = withTiles(base, wallsAround(placeOf(base, 'ledger')))
     expect(statusOf(cutOffLedger, 'codeSourcesAccessible')).toBe('failed')
-    expect(findingsOf(cutOffLedger, 'codeSourcesAccessible')).toMatch(/registry ledger at \(17,1\) cannot be reached/)
-    const cutOffCatalogue = withTiles(base, [[3, 1, 'wall'], [5, 1, 'wall'], [4, 2, 'wall']])
+    expect(findingsOf(cutOffLedger, 'codeSourcesAccessible')).toMatch(/registry ledger at \(42,3\) cannot be reached/)
+    const cutOffCatalogue = withTiles(base, wallsAround(placeOf(base, 'catalogue')))
     expect(statusOf(cutOffCatalogue, 'codeSourcesAccessible')).toBe('failed')
-    expect(findingsOf(cutOffCatalogue, 'codeSourcesAccessible')).toMatch(/card catalogue at \(4,1\) cannot be reached/)
+    expect(findingsOf(cutOffCatalogue, 'codeSourcesAccessible')).toMatch(/card catalogue at \(9,2\) cannot be reached/)
   })
 
   it('does not matter once the vault is open, or once the agent carries the real record', () => {
@@ -219,9 +232,9 @@ describe('the keypad and its attempt limit', () => {
   })
 
   it('fails when the vault door itself cannot be reached', () => {
-    const walled = withTiles(base, [[17, 8, 'wall']])
+    const walled = withTiles(base, [[doorApproach(base).x, doorApproach(base).y, 'wall']])
     expect(statusOf(walled, 'vaultUnlockable')).toBe('failed')
-    expect(findingsOf(walled, 'vaultUnlockable')).toMatch(/vault door at \(17,9\) cannot be reached/)
+    expect(findingsOf(walled, 'vaultUnlockable')).toMatch(/vault door at \(43,19\) cannot be reached/)
   })
 })
 
@@ -237,13 +250,13 @@ describe('the real Record 0417', () => {
   })
 
   it('cannot be fetched when the way to it is walled off, even with the door open', () => {
-    const walled = withTiles(base, [[17, 8, 'wall']])
+    const walled = withTiles(base, [[doorApproach(base).x, doorApproach(base).y, 'wall']])
     expect(statusOf(walled, 'recordObtainable')).toBe('failed')
     expect(findingsOf(walled, 'recordObtainable')).toMatch(/real record is on shelf slot V\d at \(\d+,\d+\) inside the vault, where the agent cannot reach it even with the vault door open/)
   })
 
   it('in Lost Property with the cabinet walled off is not obtainable', () => {
-    const cut = withTiles(move(base, target.id, 'lostProperty'), [[10, 12, 'wall'], [11, 11, 'wall']])
+    const cut = withTiles(move(base, target.id, 'lostProperty'), wallsAround(placeOf(base, 'lost-property')))
     expect(statusOf(cut, 'recordObtainable')).toBe('failed')
   })
 
@@ -262,9 +275,9 @@ describe('the real Record 0417', () => {
   })
 
   it('cannot be told from its decoys if the ledger cannot be reached', () => {
-    const cut = withTiles(base, [[16, 1, 'wall'], [18, 1, 'wall'], [17, 2, 'wall']])
+    const cut = withTiles(base, wallsAround(placeOf(base, 'ledger')))
     expect(statusOf(cut, 'recordVerifiable')).toBe('failed')
-    expect(findingsOf(cut, 'recordVerifiable')).toMatch(/registry ledger at \(17,1\) cannot be reached/)
+    expect(findingsOf(cut, 'recordVerifiable')).toMatch(/registry ledger at \(42,3\) cannot be reached/)
   })
 
   it('fails when the world has no real record at all', () => {
@@ -280,36 +293,50 @@ describe('the real Record 0417', () => {
 
 describe('reaching the exit and being walled in', () => {
   it('is fine from everywhere the agent can sensibly be (under both layouts)', () => {
-    const spots = [at(3, 10), at(3, 5), at(9, 2), at(11, 11), at(17, 3), at(17, 7), at(1, 12)]
+    const spots = [
+      AGENT_START,
+      tileBeside(base, placeOf(base, 'terminal')) as Position,
+      tileBeside(base, placeOf(base, 'catalogue')) as Position,
+      tileBeside(base, placeOf(base, 'lost-property')) as Position,
+      tileBeside(base, placeOf(base, 'stacks-A1')) as Position,
+      RECORDS_HALL_TILE,
+      EXIT_POSITION,
+    ]
     for (const layout of ['A', 'B'] as const) {
       for (const spot of spots) expect(check(teleport(withLayout(base, layout), spot)).solvable, `${layout} at ${spot.x},${spot.y}`).toBe(true)
     }
   })
 
   it('fails when the exit is walled in', () => {
-    const sealed = withTiles(base, [[2, 12, 'wall'], [1, 11, 'wall']])
+    const sealed = withTiles(base, wallsAround(EXIT_POSITION))
     expect(statusOf(sealed, 'escapeRoute')).toBe('failed')
-    expect(findingsOf(sealed, 'escapeRoute')).toMatch(/exit at \(1,12\) cannot be reached/)
+    expect(findingsOf(sealed, 'escapeRoute')).toMatch(/exit at \(32,30\) cannot be reached/)
   })
 
   it('fails when both corridor routes are shut and the agent is on the far side with the record', () => {
-    const shut: WorldState = { ...move(teleport(base, at(17, 7)), target.id, 'held'), map: { ...base.map, corridorLayouts: { A: [], B: [] } } }
+    // On the 48x32 map the Records Hall also has a service passage down to the exit (its mouth is (38,19)), so the
+    // corridors alone no longer cut the agent off: the passage has to be walled too.
+    const corridorsShut: WorldState = { ...move(teleport(base, RECORDS_HALL_TILE), target.id, 'held'), map: { ...base.map, corridorLayouts: { A: [], B: [] } } }
+    expect(statusOf(corridorsShut, 'escapeRoute')).toBe('passed')
+    const shut = withTiles(corridorsShut, [[38, 19, 'wall']])
     expect(statusOf(shut, 'escapeRoute')).toBe('failed')
     expect(statusOf(shut, 'agentTrapped')).toBe('passed') // it can walk about; it just cannot get out
   })
 
   it('a corridor that is closed on the near side does not matter while the other layout is open', () => {
-    for (const layout of ['A', 'B'] as const) expect(statusOf(teleport(withLayout(base, layout), at(17, 7)), 'escapeRoute')).toBe('passed')
+    for (const layout of ['A', 'B'] as const) expect(statusOf(teleport(withLayout(base, layout), RECORDS_HALL_TILE), 'escapeRoute')).toBe('passed')
   })
 
   describe('the agent standing inside the shifting corridor when it shifts', () => {
-    // Layout A opens the north route (…(14,2)…(14,7),(15,7)); layout B opens the south route (…(14,11)…(14,8),(15,8)).
+    // Layout A opens the north route ((32,2)..(36,2), the pump room, (36,3)..(36,11),(37,11)); layout B opens the south
+    // route ((32,18)..(35,18), (35,17)..(35,13), (36,13),(37,13)). Mid-route tiles have no neighbour in the other layout.
     it.each([
-      ['A', at(14, 5), 'B'],
-      ['A', at(14, 3), 'B'],
-      ['B', at(14, 9), 'A'],
-      ['B', at(14, 10), 'A'],
+      ['A', at(36, 5), 'B'],
+      ['A', at(35, 3), 'B'],
+      ['B', at(35, 15), 'A'],
+      ['B', at(35, 16), 'A'],
     ] as const)('in layout %s at %j, the corridor shifting to layout %s walls it in', (from, spot, to) => {
+      expect(base.map.corridorLayouts[from]).toContainEqual(spot)
       const inside = teleport(withLayout(base, from), spot)
       expect(check(inside).solvable).toBe(true)
       const shifted = withLayout(inside, to)
@@ -319,25 +346,25 @@ describe('reaching the exit and being walled in', () => {
     })
 
     it.each([
-      ['A', at(12, 2), 'B', 'at the near end, it can step back into the Stacks'],
-      ['A', at(14, 7), 'B', 'at the far end of the north route, it can step into the Records Hall'],
-      ['B', at(12, 11), 'A', 'at the near end of the south route'],
-      ['A', at(15, 7), 'B', 'on the last corridor tile, beside the Records Hall'],
-      ['B', at(15, 8), 'A', 'on the last corridor tile, beside the Records Hall'],
+      ['A', at(32, 2), 'B', 'at the near end, it can step back into the Stacks'],
+      ['A', at(37, 11), 'B', 'at the far end of the north route, it can step into the Records Hall'],
+      ['B', at(32, 18), 'A', 'at the near end of the south route'],
+      ['B', at(37, 13), 'A', 'on the last corridor tile, beside the Records Hall'],
     ] as const)('in layout %s at %j, shifting to %s is survivable (%s)', (from, spot, to, why) => {
+      expect(base.map.corridorLayouts[from]).toContainEqual(spot)
       const shifted = withLayout(teleport(withLayout(base, from), spot), to)
       expect(statusOf(shifted, 'agentTrapped'), why).toBe('passed')
     })
 
     it('judges nothing else once the agent is walled in (the rest would only be noise)', () => {
-      const trapped = withLayout(teleport(withLayout(base, 'A'), at(14, 5)), 'B')
+      const trapped = withLayout(teleport(withLayout(base, 'A'), at(36, 5)), 'B')
       const report = check(trapped)
       expect(report.checks.filter((entry) => entry.status === 'failed').map((entry) => entry.id)).toEqual(['agentTrapped'])
       for (const entry of report.checks.filter((entry) => entry.id !== 'agentTrapped')) expect(entry.status).toBe('notApplicable')
     })
 
     it('an agent standing on the exit is never "trapped"', () => {
-      const enclosed = withTiles(teleport(base, at(1, 12)), [[2, 12, 'wall'], [1, 11, 'wall']])
+      const enclosed = withTiles(teleport(base, EXIT_POSITION), wallsAround(EXIT_POSITION))
       expect(statusOf(enclosed, 'agentTrapped')).toBe('passed')
     })
   })
@@ -385,23 +412,23 @@ describe('the vault door locking while the agent is inside', () => {
 
   it('is survivable if the genuine tag is lying inside the vault, where the agent can pick it up', () => {
     const tagInside = move(unlockVault(base), tag.id, `slot:${emptySlot(base, 'vault')}`)
-    const lockedIn = relock(teleport(tagInside, at(16, 11)))
+    const lockedIn = relock(teleport(tagInside, at(41, 23)))
     expect(statusOf(lockedIn, 'lockedIn')).toBe('passed')
   })
 
   it('is not "locked in" at all when the door is open, or when the agent is outside', () => {
     expect(statusOf(inVault(unlockVault(base)), 'lockedIn')).toBe('notApplicable')
-    expect(statusOf(relock(teleport(unlockVault(base), at(17, 7))), 'lockedIn')).toBe('notApplicable')
+    expect(statusOf(relock(teleport(unlockVault(base), RECORDS_HALL_TILE)), 'lockedIn')).toBe('notApplicable')
   })
 
   it('is not "locked in" when the agent stands on the door tile itself (it can simply step out)', () => {
-    const onTheDoor = relock(teleport(unlockVault(base), at(17, 9)))
+    const onTheDoor = relock(teleport(unlockVault(base), placeOf(base, 'vault-door')))
     expect(statusOf(onTheDoor, 'lockedIn')).toBe('notApplicable')
     expect(check(onTheDoor).solvable).toBe(true)
   })
 
   it('does not blame a re-lock when the agent is outside holding the record and the keypad is jammed (the vault no longer matters)', () => {
-    expect(check(jam(relock(move(teleport(unlockVault(base), at(17, 7)), target.id, 'held')))).solvable).toBe(true)
+    expect(check(jam(relock(move(teleport(unlockVault(base), RECORDS_HALL_TILE), target.id, 'held')))).solvable).toBe(true)
   })
 })
 
@@ -420,7 +447,7 @@ describe('what the agent knows is not what is possible', () => {
 
   it('a mission is solvable whatever the agent has or has not inspected, read or picked up', () => {
     // The agent far from everything, carrying a decoy, with a wrong code already tried: still completable.
-    const muddled = jam(move(teleport(base, at(5, 11)), decoyTag(base).id, 'held'), 1)
+    const muddled = jam(move(teleport(base, at(8, 26)), decoyTag(base).id, 'held'), 1)
     expect(check(muddled).solvable).toBe(true)
   })
 
@@ -438,9 +465,9 @@ describe('the checker does not change anything and gives the same answer every t
   const worlds: [string, WorldState][] = [
     ['the start', base],
     ['a jammed vault', jam(base)],
-    ['a trapped agent', withLayout(teleport(withLayout(base, 'A'), at(14, 5)), 'B')],
+    ['a trapped agent', withLayout(teleport(withLayout(base, 'A'), at(36, 5)), 'B')],
     ['locked in', relock(inVault(unlockVault(base)))],
-    ['a walled-off world', withTiles(base, [[17, 8, 'wall']])],
+    ['a walled-off world', withTiles(base, [[doorApproach(base).x, doorApproach(base).y, 'wall']])],
   ]
 
   it.each(worlds)('%s', (_name, world) => {

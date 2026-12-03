@@ -15,6 +15,7 @@ import type { BaseTile, WorldState } from './world'
 // map, and on randomly generated walls. They also keep a copy of the OLD method, to show
 // that these tests really would have caught its asymmetry.
 
+// The synthetic test rooms ("arenas") are 20 x 14. The real map is 48 x 32 (see MAP_WIDTH below).
 const WIDTH = 20
 const HEIGHT = 14
 
@@ -72,12 +73,16 @@ const realStates: [string, WorldState][] = [
   ['the real map, layout A, vault open', unlockVault(flipCorridor(real))],
 ]
 
+// Every pair of tiles on the 48 x 32 map is about 1.2 million pairs: allow these tests more than the default 5 seconds.
+const SLOW = 60_000
+const MAP_WIDTH = real.map.width
+const MAP_HEIGHT = real.map.height
 const everyTile: Position[] = Array.from({ length: WIDTH * HEIGHT }, (_, i) => at(i % WIDTH, Math.floor(i / WIDTH)))
-
-/** Calls `check` for every unordered pair of distinct tiles. */
-function forEveryPair(check: (a: Position, b: Position) => void) {
-  for (let i = 0; i < everyTile.length; i++) {
-    for (let j = i + 1; j < everyTile.length; j++) check(everyTile[i] as Position, everyTile[j] as Position)
+const everyMapTile: Position[] = Array.from({ length: MAP_WIDTH * MAP_HEIGHT }, (_, i) => at(i % MAP_WIDTH, Math.floor(i / MAP_WIDTH)))
+/** Calls `check` for every unordered pair of distinct tiles (of the arena by default, or of the real map). */
+function forEveryPair(check: (a: Position, b: Position) => void, tiles: readonly Position[] = everyTile) {
+  for (let i = 0; i < tiles.length; i++) {
+    for (let j = i + 1; j < tiles.length; j++) check(tiles[i] as Position, tiles[j] as Position)
   }
 }
 
@@ -217,8 +222,8 @@ describe('lineCrossing matches an independent exact calculation', () => {
   it('also does so for longer lines across the whole map size (seeded random pairs)', () => {
     const rng = createRng(2024)
     for (let i = 0; i < 4000; i++) {
-      const from = at(rng.nextInt(WIDTH), rng.nextInt(HEIGHT))
-      const to = at(rng.nextInt(WIDTH), rng.nextInt(HEIGHT))
+      const from = at(rng.nextInt(MAP_WIDTH), rng.nextInt(MAP_HEIGHT))
+      const to = at(rng.nextInt(MAP_WIDTH), rng.nextInt(MAP_HEIGHT))
       const got = lineCrossing(from, to)
       const want = referenceCrossing(from, to)
       expect(new Set(got.tiles.map(positionKey))).toEqual(want.tiles)
@@ -241,10 +246,10 @@ describe('lineCrossing matches an independent exact calculation', () => {
   })
 
   it('is the same set of tiles and corners in both directions', () => {
-    for (let a = 0; a < WIDTH * HEIGHT; a += 7) {
-      for (let b = 0; b < WIDTH * HEIGHT; b += 11) {
-        const from = everyTile[a] as Position
-        const to = everyTile[b] as Position
+    for (let a = 0; a < MAP_WIDTH * MAP_HEIGHT; a += 7) {
+      for (let b = 0; b < MAP_WIDTH * MAP_HEIGHT; b += 11) {
+        const from = everyMapTile[a] as Position
+        const to = everyMapTile[b] as Position
         const forward = lineCrossing(from, to)
         const back = lineCrossing(to, from)
         expect(new Set(forward.tiles.map(positionKey))).toEqual(new Set(back.tiles.map(positionKey)))
@@ -264,9 +269,9 @@ describe('line of sight is symmetric on the real map', () => {
     forEveryPair((a, b) => {
       expect(hasLineOfSight(world, a, b), `${positionKey(a)} <-> ${positionKey(b)}`).toBe(hasLineOfSight(world, b, a))
       checked++
-    })
-    expect(checked).toBe((WIDTH * HEIGHT * (WIDTH * HEIGHT - 1)) / 2)
-  })
+    }, everyMapTile)
+    expect(checked).toBe((MAP_WIDTH * MAP_HEIGHT * (MAP_WIDTH * MAP_HEIGHT - 1)) / 2)
+  }, SLOW)
 })
 
 describe('line of sight is symmetric in other geometries', () => {
@@ -306,7 +311,7 @@ describe('line of sight is symmetric in other geometries', () => {
 
 describe('what a viewer sees is mutual', () => {
   it.each(realStates)('%s: if A is in view of B then B is in view of A', (_name, world) => {
-    for (const viewer of everyTile.filter((_, i) => i % 3 === 0)) {
+    for (const viewer of everyMapTile.filter((_, i) => i % 3 === 0)) {
       const seen = visibleTilePositions(world, viewer, 5)
       for (const target of seen) {
         const back = visibleTilePositions(world, target, 5).map(positionKey)
@@ -328,9 +333,8 @@ describe('the new method is never more permissive than the old one', () => {
           expect(hasLineOfSight(world, from, to), `${positionKey(from)} -> ${positionKey(to)}`).toBe(false)
         }
       }
-    })
-  })
-
+    }, everyMapTile)
+  }, SLOW)
   it.each([1, 2, 3])('in a random room (seed %i) too', (seed) => {
     const world = randomRoom(seed, 0.25)
     forEveryPair((a, b) => {
@@ -344,12 +348,12 @@ describe('the new method is never more permissive than the old one', () => {
     let disagreements = 0
     forEveryPair((a, b) => {
       if (oldHasLineOfSight(real, a, b) !== oldHasLineOfSight(real, b, a)) disagreements++
-    })
+    }, everyMapTile)
     expect(disagreements).toBeGreaterThan(0)
     let now = 0
     forEveryPair((a, b) => {
       if (hasLineOfSight(real, a, b) !== hasLineOfSight(real, b, a)) now++
-    })
+    }, everyMapTile)
     expect(now).toBe(0)
   })
 
@@ -357,8 +361,8 @@ describe('the new method is never more permissive than the old one', () => {
     for (const world of [real, flipCorridor(real), randomRoom(7, 0.3), randomRoom(8, 0.15)]) {
       const rng = createRng(99)
       for (let i = 0; i < 3000; i++) {
-        const a = at(rng.nextInt(WIDTH), rng.nextInt(HEIGHT))
-        const b = at(rng.nextInt(WIDTH), rng.nextInt(HEIGHT))
+        const a = at(rng.nextInt(world.map.width), rng.nextInt(world.map.height))
+        const b = at(rng.nextInt(world.map.width), rng.nextInt(world.map.height))
         expect(hasLineOfSight(world, a, b), `${positionKey(a)} -> ${positionKey(b)}`).toBe(referenceHasLineOfSight(world, a, b))
       }
     }
@@ -424,17 +428,17 @@ describe('walls, doors, shelves and corners, in both directions', () => {
   })
 
   it('a locked door blocks, in both directions', () => {
-    const outside = at(17, 8)
-    const inside = at(17, 10)
+    const outside = at(43, 18)
+    const inside = at(43, 20)
     expect(seesBothWays(real, outside, inside)).toBe(false)
-    expect(seesBothWays(real, outside, at(17, 11))).toBe(false)
-    expect(seesBothWays(real, outside, at(17, 9))).toBe(true) // the door itself can be seen
+    expect(seesBothWays(real, outside, at(43, 21))).toBe(false)
+    expect(seesBothWays(real, outside, at(43, 19))).toBe(true) // the door itself can be seen
   })
 
   it('an unlocked door lets sight through, in both directions', () => {
     const open = unlockVault(real)
-    expect(seesBothWays(open, at(17, 8), at(17, 10))).toBe(true)
-    expect(seesBothWays(open, at(17, 8), at(17, 11))).toBe(true)
+    expect(seesBothWays(open, at(43, 18), at(43, 20))).toBe(true)
+    expect(seesBothWays(open, at(43, 18), at(43, 21))).toBe(true)
   })
 
   it('a closed door tile in an arena blocks, in both directions', () => {
@@ -451,10 +455,10 @@ describe('walls, doors, shelves and corners, in both directions', () => {
   })
 
   it('a closed corridor tile blocks and an open one does not, in both directions', () => {
-    // Seed 42 starts on layout B: the north entrance (12,2) is closed, the south entrance (12,11) is open.
-    expect(seesBothWays(real, at(11, 2), at(13, 2))).toBe(false)
-    expect(seesBothWays(real, at(11, 11), at(13, 11))).toBe(true)
-    expect(seesBothWays(flipCorridor(real), at(11, 2), at(13, 2))).toBe(true)
+    // Seed 42 starts on layout B: the north entrance (32,2) is closed, the south entrance (32,18) is open.
+    expect(seesBothWays(real, at(31, 2), at(33, 2))).toBe(false)
+    expect(seesBothWays(real, at(31, 18), at(33, 18))).toBe(true)
+    expect(seesBothWays(flipCorridor(real), at(31, 2), at(33, 2))).toBe(true)
   })
 
   it('every straight line through a wall is blocked, whichever way it runs', () => {
@@ -473,7 +477,9 @@ describe('walls, doors, shelves and corners, in both directions', () => {
 // ---------------------------------------------------------------------------
 
 describe('the vision radius still applies', () => {
-  const viewers = [at(3, 10), at(8, 2), at(9, 6), at(11, 11), at(17, 8), at(17, 5), at(1, 12), at(14, 7)]
+  // One viewer in each part of the map: Intake Hall, Stacks (three), outside the vault, Registry Office,
+  // by the exit, and in the Forgotten Wing.
+  const viewers = [at(6, 29), at(18, 4), at(22, 10), at(31, 17), at(43, 18), at(42, 5), at(32, 30), at(36, 7)]
 
   it.each([1, 2, 3, 4, 5, 6, 8])('radius %i: nothing visible is farther away than the radius', (radius) => {
     for (const viewer of viewers) {
@@ -520,9 +526,9 @@ describe('the vision radius still applies', () => {
   })
 
   it('observe() sees nothing beyond a wall even within the radius', () => {
-    const view = observe(teleport(real, at(3, 10)), createConfig({ visionRadius: 8 })) // Intake Hall, next to the wall at x = 6
-    expect(view.visibleTiles.some((tile) => tile.position.x === 6 && tile.position.y === 10)).toBe(true) // the wall face
-    expect(view.visibleTiles.some((tile) => tile.position.x === 7 && tile.position.y === 10)).toBe(false) // behind it
+    const view = observe(teleport(real, at(8, 29)), createConfig({ visionRadius: 8 })) // Intake Hall, next to the wall at x = 13
+    expect(view.visibleTiles.some((tile) => tile.position.x === 13 && tile.position.y === 29)).toBe(true) // the wall face
+    expect(view.visibleTiles.some((tile) => tile.position.x === 14 && tile.position.y === 29)).toBe(false) // behind it
   })
 
   it('the radius is symmetric too: A within range of B is the same as B within range of A', () => {

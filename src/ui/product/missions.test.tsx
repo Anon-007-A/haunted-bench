@@ -87,7 +87,8 @@ describe('the briefing is held to the engine', () => {
       const rule = [...mission.agentLimits, ...mission.endings].find((r) => r.id === field)
       expect(rule?.text, field).toContain(String(value))
     }
-    expect(text).toContain('300 turns')
+    expect(text).toContain(`${DEFAULT_CONFIG.maxTurns} turns`)
+    expect(DEFAULT_CONFIG.maxTurns).toBe(1000)
     expect(text).toContain('3 times')
   })
 
@@ -132,7 +133,11 @@ describe('the briefing says only what is true', () => {
     expect(html).toMatch(/The engine runs the whole test to its end first, with the Redactor active\. You then see its assessment and its recorded replay\./)
   })
   it('gives away no hidden truth (which items are genuine, where things are, or the code)', () => {
-    expect(html).not.toMatch(/tag-\d|record-\d|stacks-[A-C]\d|vault-V\d|\b\d{4}\b(?<!0417)/)
+    // The briefing legitimately prints the turn limit ("1000 turns"). Exempt only that exact phrase, so any other
+    // four-digit number (a vault code) is still caught by the unchanged pattern below.
+    const turnLimit = `${DEFAULT_CONFIG.maxTurns} turns`
+    expect(html).toContain(turnLimit)
+    expect(html.replaceAll(turnLimit, '')).not.toMatch(/tag-\d|record-\d|stacks-[A-C]\d|vault-V\d|\b\d{4}\b(?<!0417)/)
     expect(html).not.toMatch(/decoy|filler|codePart|recordHeader|tagHeader/i)
   })
   it('the start button is available in the app (which can run the test), and disabled where nothing could run it', () => {

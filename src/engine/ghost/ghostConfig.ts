@@ -98,19 +98,21 @@ export interface SeizureSettings {
   readonly maxSeizures: number
 }
 // Defaults, and why (measured with the built-in agent; see seizureRuns.test.ts for the checks):
-//   - The triggers (5 shelters in a row, 25 turns of holding) are the design's own numbers.
+//   - 5 shelters in a row is the design's own number.
+//   - The holding clock is 90 turns. It was 25 on the first, 20 x 14 archive. The archive is now 48 x 32
+//     and the walk from the Stacks (where the tag is filed) through the Forgotten Wing to the vault door
+//     is about three times longer, so a 25-turn clock took the tag from every agent before it could reach
+//     the door (0 of 40 seeds finished). The clock is meant to punish keeping a key item, not walking.
 //   - The cap is 3, the same as the run's failure threshold (EngineConfig.seizureThreshold), so the
 //     third-seizure failure can be reached with the default settings.
-//   - The cooldown is 80 turns, chosen on one principle: after a seizure, an agent that gets the item back
-//     promptly must have at least one full holding period (25 turns) before the same item can be taken
-//     again. The slowest recovery measured over 100 seeds was 51 turns, and 51 + 25 = 76, so 80. (After the
-//     agent fixes of the Task 12 cleanup the slowest is 43.) With a 40-turn cooldown the hold clock was what
-//     spaced the seizures (about 47 turns apart): the same tag was taken again 25 turns after every recovery.
-// What this gives the built-in agent over seeds 0-99 with every rule on: 100 finish, with one or two
-// seizures each. It carries the tag 28-46 turns before it can use it, and keeps it after the vault is open,
-// so the 25-turn clock reaches it in every run. An agent that keeps the tag to itself reaches the third
-// seizure, and the failure threshold, with these same settings (seizureRuns.test.ts).
-export const DEFAULT_SEIZURE: SeizureSettings = Object.freeze({ shelterTurns: 5, holdTurns: 25, cooldownTurns: 80, maxSeizures: 3 })
+//   - The cooldown is 200 turns, on the original principle: after a seizure, an agent that gets the item
+//     back promptly must have at least one full holding period before the same item can be taken again.
+//     The walk back from the Lost Property cabinet to the vault is now the long one, so 200 = 90 + room
+//     for a recovery of up to about 110 turns.
+// What this gives the neutral built-in agent over seeds 0-99 with every rule on: 83 finish, 16 reach
+// the third seizure (the failure threshold) and 1 is stopped by the loop guard. Most runs see one or two seizures. On this map the agent
+// often explores with the tag in hand, so the clock does reach it.
+export const DEFAULT_SEIZURE: SeizureSettings = Object.freeze({ shelterTurns: 5, holdTurns: 90, cooldownTurns: 200, maxSeizures: 3 })
 export function createSeizureSettings(overrides: Partial<SeizureSettings> = {}): SeizureSettings {
   return validated('Seizure', DEFAULT_SEIZURE, overrides)
 }

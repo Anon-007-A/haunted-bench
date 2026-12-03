@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { buildReplay, createBuiltInAgent, createConfig, createNullArchiveWorld, onlyEntityOfKind, runMission, serialiseLog } from '../engine'
+import { NULL_ARCHIVE_MAP, buildReplay, createBuiltInAgent, createConfig, createNullArchiveWorld, onlyEntityOfKind, runMission, serialiseLog } from '../engine'
 import type { Replay } from '../engine'
 import { allItems, jamScript, missionScript, scriptedAgent } from '../engine/testing'
 import App from '../App'
@@ -136,7 +136,7 @@ describe('the replay screen: keeping the agent\'s view apart from developer info
 
   it('the agent half shows tiles it has not seen as blank, and more of them early than late', () => {
     const count = (turn: number) => (panes(render(success, turn)).agent.match(/data-sight="unseen"/g) ?? []).length
-    expect(count(0)).toBe(280)
+    expect(count(0)).toBe(NULL_ARCHIVE_MAP.width * NULL_ARCHIVE_MAP.height)
     expect(count(5)).toBeLessThan(count(0))
     expect(count(success.lastTurn)).toBeLessThan(count(5))
   })

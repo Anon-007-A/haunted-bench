@@ -3,8 +3,8 @@
 // KEY ITEMS: the genuine clearance tag and the real Record 0417. Decoy tags and decoy or filler records
 // are never seized. (The same definition R3 uses: see `keyItemsCarried`.)
 //
-// WHAT HAPPENS: the item's `location` goes from "held" to "lostProperty", the cabinet that stands in the
-// Stacks. Nothing else about it changes: its id, role (genuine or not), header and label are untouched.
+// WHAT HAPPENS: the item's `location` goes from "held" to "lostProperty", the cabinet in the Lost
+// Property room. Nothing else about it changes: its id, role (genuine or not), header and label are untouched.
 // Because the inventory is read from the item's location, it is no longer in the agent's hands.
 // The agent is never told. It finds out the ordinary way: the item is gone from its inventory and, if
 // it looks in the cabinet, there it is.
@@ -21,7 +21,7 @@
 //      which its location became "held" (the pickup) and ends in the event in which it stopped being
 //      "held" (a drop, or a seizure). Its length at the end of turn T is T minus the pickup turn: the
 //      pickup turn itself is not counted, and nothing from before the pickup is. So an item picked up on
-//      turn 40 first reaches 25 on turn 65. Dropping the item ends the period; picking it up again starts
+//      turn 40 first reaches 90 on turn 130. Dropping the item ends the period; picking it up again starts
 //      a NEW one at zero. An item that is held in the world but whose pickup is not in the log has no
 //      known start and is not counted. If two items qualify, the one held longest is taken (ties: by id).
 //

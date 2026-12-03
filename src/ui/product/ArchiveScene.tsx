@@ -34,10 +34,10 @@ import './archiveScene.css'
 
 /** One tile of the archive on desktop (16 × 16 art at 5×), and the world it makes. Smaller screens use smaller tiles. */
 export const SCENE_TILE = 80
-export const SCENE_COLUMNS = 20
-export const SCENE_ROWS = 14
-export const SCENE_WIDTH = SCENE_TILE * SCENE_COLUMNS // 1600
-export const SCENE_HEIGHT = SCENE_TILE * SCENE_ROWS // 1120
+export const SCENE_COLUMNS = 48
+export const SCENE_ROWS = 32
+export const SCENE_WIDTH = SCENE_TILE * SCENE_COLUMNS // 3840
+export const SCENE_HEIGHT = SCENE_TILE * SCENE_ROWS // 2560
 /** The camera's window on desktop, in tiles: 960 × 640, well under the world. */
 export const VIEW_COLUMNS = 12
 export const VIEW_ROWS = 8

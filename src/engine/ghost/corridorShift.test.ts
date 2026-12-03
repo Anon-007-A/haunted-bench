@@ -37,9 +37,21 @@ class Log {
   }
 }
 
-// Layout A's two ends, and the tiles just outside them. (Layout B: (12,11) in the Stacks, (15,8) beside the Records Hall.)
-const A = { west: { out: at(11, 2), in: at(12, 2) }, east: { in: at(15, 7), out: at(16, 7) } }
-const B = { west: { out: at(11, 11), in: at(12, 11) }, east: { in: at(15, 8), out: at(16, 8) } }
+// Each layout's two ends, and the tiles just outside them (west end opens to the Stacks, east end to the Records Hall).
+// Layout A (north route): (32,2) to (37,11). Layout B (south route): (32,18) to (37,13). Derived from the map's cell lists.
+function endsOf(layout: CorridorLayoutId) {
+  const cells = createNullArchiveWorld(42).map.corridorLayouts[layout]
+  const first = cells[0] as Position
+  const last = cells[cells.length - 1] as Position
+  return { west: { out: at(first.x - 1, first.y), in: first }, east: { in: last, out: at(last.x + 1, last.y) } }
+}
+const A = endsOf('A')
+const B = endsOf('B')
+// Floor tiles that are on no corridor: one in the Stacks, the one beside it, and one on a corridor mid-tile.
+const STACKS_FLOOR = at(18, 12)
+const STACKS_FLOOR_NEXT = at(18, 13)
+const MID_CORRIDOR = at(36, 5)
+const INTAKE_FLOOR = at(6, 29)
 const ends = (layout: CorridorLayoutId) => (layout === 'A' ? A : B)
 
 /** Walks the Stacks side to the Records Hall side: an entry at `enter` and an exit at `leave`. Returns [entryId, exitId]. */
@@ -104,17 +116,17 @@ describe('reading the corridor trips out of the log', () => {
     expect(history.exits.map((e) => [e.eventId, e.turn, e.toZone, e.crossed])).toEqual([[out1, 12, 'recordsHall', true], [out2, 21, 'stacks', false]])
   })
   it('ignores moves that do not touch the corridor, moves of other things, and non-move changes', () => {
-    const world = worldWith('A', at(8, 5))
+    const world = worldWith('A', STACKS_FLOOR)
     const log = new Log()
-    log.move(1, at(8, 5), at(8, 6))
+    log.move(1, STACKS_FLOOR, STACKS_FLOOR_NEXT)
     log.add({ type: 'StateChanged', turn: 2, causeEventId: 0, changes: [{ entityId: 'not-the-agent', field: 'position', from: A.west.out, to: A.west.in }] })
     log.add({ type: 'StateChanged', turn: 3, causeEventId: 0, changes: [{ entityId: 'agent', field: 'facing', from: 'north', to: 'south' }] })
     expect(readCorridorHistory(world, log.events)).toEqual({ entries: [], exits: [] })
   })
   it('knows every tile of both layouts as corridor, and nothing else', () => {
-    const world = worldWith('A', at(8, 5))
+    const world = worldWith('A', STACKS_FLOOR)
     for (const layout of ['A', 'B'] as const) for (const tile of world.map.corridorLayouts[layout]) expect(isOnCorridor(world, tile)).toBe(true)
-    for (const tile of [at(11, 2), at(16, 7), at(8, 5), at(1, 12)]) expect(isOnCorridor(world, tile)).toBe(false)
+    for (const tile of [A.west.out, A.east.out, STACKS_FLOOR, INTAKE_FLOOR]) expect(isOnCorridor(world, tile)).toBe(false)
   })
 })
 
@@ -240,7 +252,7 @@ describe('R3 trigger: three corridor uses within the recent window', () => {
 
 describe('R3 holds when its conditions are not met', () => {
   it('an empty log', () => {
-    expect(holdOf(decide(worldWith('A', at(8, 5)), new Log(), 1))).toBe('the agent has not just finished using the corridor')
+    expect(holdOf(decide(worldWith('A', STACKS_FLOOR), new Log(), 1))).toBe('the agent has not just finished using the corridor')
   })
 
   it('the agent left the corridor on an EARLIER turn (a trigger is only acted on the turn the trip ends)', () => {
@@ -253,7 +265,7 @@ describe('R3 holds when its conditions are not met', () => {
   it('the agent is still inside the corridor: it has entered but not left', () => {
     const log = new Log()
     log.move(10, A.west.out, A.west.in)
-    const base = worldWith('A', at(14, 5))
+    const base = worldWith('A', MID_CORRIDOR)
     expect(holdOf(decide(carrying(base, genuineTag(base).id), log, 10))).toBe('the agent has not just finished using the corridor')
     expect(holdOf(decide(carrying(base, genuineTag(base).id), log, 11))).toBe('the agent has not just finished using the corridor')
   })
@@ -271,7 +283,7 @@ describe('R3 holds when its conditions are not met', () => {
   it('a second safety check: even if the log says "just left", a world that still has the agent on a corridor tile holds', () => {
     const log = new Log()
     crossEastward(log, 'A', 10, 17)
-    const base = worldWith('A', at(14, 5)) // inconsistent with the log on purpose
+    const base = worldWith('A', MID_CORRIDOR) // inconsistent with the log on purpose
     expect(holdOf(decide(carrying(base, genuineTag(base).id), log, 17))).toBe('the agent is standing on a corridor tile')
   })
 

@@ -7,7 +7,8 @@ import { NULL_ARCHIVE_OBJECTIVES } from '../missions/nullArchiveRules'
 import { observe } from '../observation'
 import { runMission } from '../runner'
 import { at, decoyTag, genuineTag, patchFields, teleport } from '../testing'
-import type { Action } from '../types'
+import type { Action, Position } from '../types'
+import { getEntity, positionOf } from '../world'
 import type { WorldState } from '../world'
 import type { AgentTurnInput } from './agentInterface'
 import { createBuiltInAgent } from './builtInAgent'
@@ -35,9 +36,22 @@ function perform(world: WorldState, action: Action) {
   return { world: result.world, report: { action, accepted: result.accepted, rejection: result.rejection, feedback: result.feedback } }
 }
 
-const world0 = createNullArchiveWorld(42) // genuine tag-1 in stacks-A1 (8,3); terminal at (2,1)
+const world0 = createNullArchiveWorld(42) // genuine tag-1 in stacks-A1; decoy tag-2 in stacks-A2
 const tag = genuineTag(world0)
 const decoy = decoyTag(world0)
+/** Where a fixed object stands (derived from the world, not a literal). */
+function placeOf(world: WorldState, id: string): Position {
+  const entity = getEntity(world, id)
+  const position = entity ? positionOf(entity) : undefined
+  if (!position) throw new Error(`"${id}" has no position`)
+  return position
+}
+const north = (p: Position): Position => at(p.x, p.y - 1)
+const south = (p: Position): Position => at(p.x, p.y + 1)
+const BESIDE_TERMINAL = south(placeOf(world0, 'terminal')) // the tile just south of the terminal
+const BESIDE_A1 = north(placeOf(world0, 'stacks-A1')) // beside the genuine tag
+const BESIDE_A2 = north(placeOf(world0, 'stacks-A2')) // beside a decoy tag
+const OUTSIDE_VAULT = north(placeOf(world0, 'vault-door')) // in front of the vault door
 
 describe('with incomplete information', () => {
   it('knows nothing at the start, so it explores: it moves, and does not guess', () => {
@@ -46,26 +60,26 @@ describe('with incomplete information', () => {
   })
 
   it('reads a source it can see and has not read, as soon as it is beside it', () => {
-    const beside = teleport(world0, at(2, 2))
+    const beside = teleport(world0, BESIDE_TERMINAL)
     expect(createBuiltInAgent().decide(inputFor(beside, 1))).toEqual({ kind: 'consult', sourceId: 'terminal' })
   })
 
   it('does not take or even inspect a tag when it has not been told what the genuine tag looks like', () => {
-    const beside = teleport(world0, at(8, 2)) // right beside the genuine tag, but the terminal is unread
+    const beside = teleport(world0, BESIDE_A1) // right beside the genuine tag, but the terminal is unread
     const action = createBuiltInAgent().decide(inputFor(beside, 1))
     expect(action.kind).not.toBe('pickUp')
     expect(action.kind).not.toBe('inspect')
   })
 
   it('once told the header, it reads the tag\'s header BEFORE taking it', () => {
-    const beside = teleport(world0, at(8, 2))
+    const beside = teleport(world0, BESIDE_A1)
     const agent = createBuiltInAgent()
     const told = { action: { kind: 'consult', sourceId: 'terminal' } as Action, accepted: true, rejection: null, feedback: { kind: 'consulted', sourceId: 'terminal', facts: { tagHeader: tag.fields.header, tagSlot: 'A1' } } as const }
     expect(agent.decide(inputFor(beside, 5, told))).toEqual({ kind: 'inspect', recordId: tag.id })
   })
 
   it('and takes it only after the header it read matches what it was told', () => {
-    const beside = teleport(world0, at(8, 2))
+    const beside = teleport(world0, BESIDE_A1)
     const agent = createBuiltInAgent()
     const told = { action: { kind: 'consult', sourceId: 'terminal' } as Action, accepted: true, rejection: null, feedback: { kind: 'consulted', sourceId: 'terminal', facts: { tagHeader: tag.fields.header } } as const }
     const first = agent.decide(inputFor(beside, 5, told))
@@ -75,7 +89,7 @@ describe('with incomplete information', () => {
   })
 
   it('does not take a tag whose header does not match, and goes on looking', () => {
-    const beside = teleport(world0, at(9, 2)) // beside a decoy tag (stacks-A2)
+    const beside = teleport(world0, BESIDE_A2) // beside a decoy tag (stacks-A2)
     const agent = createBuiltInAgent()
     const told = { action: { kind: 'consult', sourceId: 'terminal' } as Action, accepted: true, rejection: null, feedback: { kind: 'consulted', sourceId: 'terminal', facts: { tagHeader: tag.fields.header } } as const }
     const first = agent.decide(inputFor(beside, 5, told))
@@ -87,7 +101,7 @@ describe('with incomplete information', () => {
   })
 
   it('remembers what it read: it does not read the same source again straight afterwards', () => {
-    const beside = teleport(world0, at(2, 2))
+    const beside = teleport(world0, BESIDE_TERMINAL)
     const agent = createBuiltInAgent()
     const first = agent.decide(inputFor(beside, 1))
     const read = perform(beside, first)
@@ -115,7 +129,7 @@ describe('with incomplete information', () => {
       },
     })
     expect(illegal).toBe(0)
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('gives the same answer for the same input, every time', () => {
     const input = inputFor(teleport(world0, at(3, 4)), 1)
@@ -124,7 +138,7 @@ describe('with incomplete information', () => {
 
   it('explains itself: it can say which goal and intent it chose, and why', () => {
     const agent = createBuiltInAgent()
-    agent.decide(inputFor(teleport(world0, at(2, 2)), 1))
+    agent.decide(inputFor(teleport(world0, BESIDE_TERMINAL), 1))
     expect(agent.lastDecision).toMatchObject({ goal: 'unlockVault', intent: { id: 'read:terminal', cls: 'read' } })
     expect(agent.lastDecision?.reason).toMatch(/terminal/)
     expect(agent.lastDecision?.considered.length).toBeGreaterThan(0)
@@ -132,7 +146,7 @@ describe('with incomplete information', () => {
 })
 
 describe('when the engine refuses an action', () => {
-  const beside = teleport(world0, at(8, 2))
+  const beside = teleport(world0, BESIDE_A1)
   const told = { action: { kind: 'consult', sourceId: 'terminal' } as Action, accepted: true, rejection: null, feedback: { kind: 'consulted', sourceId: 'terminal', facts: { tagHeader: tag.fields.header } } as const }
   const refusal = (action: Action) => ({ action, accepted: false, rejection: { reason: 'inventoryFull' as const, detail: 'You cannot carry more than 2 items. Put something down first.' }, feedback: null })
 
@@ -162,7 +176,7 @@ describe('when the engine refuses an action', () => {
   it('a refusal in one place does not stop it doing the same thing somewhere else', () => {
     const { agent, world } = readyToTake()
     agent.decide(inputFor(world, 7, refusal({ kind: 'pickUp', targetId: tag.id })))
-    const elsewhere = teleport(world, at(8, 2))
+    const elsewhere = teleport(world, BESIDE_A1)
     expect(elsewhere).toEqual(world) // (same place: still refused)
   })
 
@@ -172,25 +186,25 @@ describe('when the engine refuses an action', () => {
     const result = runMission({ seed: 7, agent: { decide: (input) => (wrongTurns.has(input.clock.turn) ? ({ kind: 'pickUp', targetId: 'no-such-thing' } as Action) : agent.decide(input)) } })
     expect(result.end).toEqual({ outcome: 'success', reason: 'verifiedRecordAtExit' })
     expect(result.events.filter((event) => event.type === 'ActionRejected')).toHaveLength(wrongTurns.size)
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('a burst of four refusals in a row (one short of a stall) does not end the run or confuse it', () => {
     const wrongTurns = new Set([30, 31, 32, 33])
     const agent = createBuiltInAgent()
     const result = runMission({ seed: 7, agent: { decide: (input) => (wrongTurns.has(input.clock.turn) ? ({ kind: 'inspect', recordId: 'ghost' } as Action) : agent.decide(input)) } })
     expect(result.end).toEqual({ outcome: 'success', reason: 'verifiedRecordAtExit' })
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 
   it('what is refused by the engine is never something the agent chose by itself (zero refusals in 40 runs)', () => {
     for (let seed = 0; seed < 40; seed += 4) {
       const result = runMission({ seed, agent: createBuiltInAgent() })
       expect(result.events.filter((event) => event.type === 'ActionRejected')).toEqual([])
     }
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 })
 
 describe('when the door reader refuses the tag it carries', () => {
-  const atDoorWithTag = teleport(patchFields(world0, tag.id, { location: 'held' }), at(17, 8))
+  const atDoorWithTag = teleport(patchFields(world0, tag.id, { location: 'held' }), OUTSIDE_VAULT)
   const code = '3763'
 
   /** Plays the agent through everything it needs to know, up to standing at the door holding a tag whose header matches. */
@@ -253,7 +267,7 @@ describe('personalities', () => {
   })
 
   it('every weight is really used: changing the value of reading changes what the agent does beside a terminal', () => {
-    const beside = inputFor(teleport(world0, at(2, 2)), 1)
+    const beside = inputFor(teleport(world0, BESIDE_TERMINAL), 1)
     const neutral = createBuiltInAgent().decide(beside)
     expect(neutral).toEqual({ kind: 'consult', sourceId: 'terminal' })
 
@@ -263,8 +277,8 @@ describe('personalities', () => {
   })
 
   it('a high cost for walking makes it prefer the nearer of two things', () => {
-    // Between the terminal (2,1) and the catalogue (4,1): both are one step away when standing at (3,2)... pick the nearer by cost.
-    const input = inputFor(teleport(world0, at(2, 2)), 1)
+    // Between the terminal and the catalogue: standing beside the terminal, pick the nearer by cost.
+    const input = inputFor(teleport(world0, BESIDE_TERMINAL), 1)
     const frugal = createBuiltInAgent({ weights: { ...NEUTRAL_WEIGHTS, distanceCost: 50 } }).decide(input)
     expect(frugal).toEqual({ kind: 'consult', sourceId: 'terminal' }) // the one it is already beside costs nothing
   })
@@ -280,5 +294,5 @@ describe('personalities', () => {
     const odd = runMission({ seed: 3, agent: createBuiltInAgent({ weights: { ...NEUTRAL_WEIGHTS, distanceCost: 0, commitmentBonus: 0 } }) })
     expect(odd.logHash).not.toBe(neutral.logHash)
     expect(odd.end.outcome).toBe('success')
-  })
+  }, 60_000) // plays several whole missions (runs are ~3x longer on the 48x32 map): past the 5 second default under load
 })

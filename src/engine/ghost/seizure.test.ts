@@ -4,7 +4,7 @@ import { createNullArchiveWorld } from '../missions/nullArchive'
 import { observe } from '../observation'
 import { SEIZURE_RULE_ID } from '../runner'
 import { SyntheticLog } from '../syntheticLog'
-import { at, decoyRecord, decoyTag, genuineTag, patchFields, targetRecord, teleport } from '../testing'
+import { at, decoyRecord, decoyTag, genuineTag, patchFields, targetRecord, teleport, tileBeside } from '../testing'
 import type { EventId, Position } from '../types'
 import { applyDeltas, entitiesOfKind, getEntity, onlyEntityOfKind } from '../world'
 import type { ItemEntity, WorldState } from '../world'
@@ -21,8 +21,12 @@ const record = targetRecord(world0)
 const rule = createSeizureRule()
 
 const hold = (world: WorldState, id: string) => patchFields(world, id, { location: 'held' })
+// A floor tile inside the Stacks (18,12), and the exit (32,30) with the tile one step north of it.
+const STACKS_FLOOR = at(18, 12)
+const EXIT = at(32, 30)
+const BESIDE_EXIT = at(EXIT.x, EXIT.y - 1)
 /** The agent standing in the Stacks, carrying the given items. */
-const carrying = (...ids: string[]): WorldState => ids.reduce((world, id) => hold(world, id), teleport(world0, at(9, 5)))
+const carrying = (...ids: string[]): WorldState => ids.reduce((world, id) => hold(world, id), teleport(world0, STACKS_FLOOR))
 const decide = (world: WorldState, log: SyntheticLog, turn: number, r = rule): GhostDecision => r.evaluate({ world, turn, events: log.events, config })
 function proposalOf(decision: GhostDecision) {
   if (decision.kind !== 'propose') throw new Error(`expected a proposal, got a hold: ${decision.reason}`)
@@ -52,7 +56,7 @@ function choose(log: SyntheticLog, first: number, last: number, kind: string): E
 
 describe('settings', () => {
   it('have the documented defaults', () => {
-    expect(DEFAULT_SEIZURE).toEqual({ shelterTurns: 5, holdTurns: 25, cooldownTurns: 80, maxSeizures: 3 })
+    expect(DEFAULT_SEIZURE).toEqual({ shelterTurns: 5, holdTurns: 90, cooldownTurns: 200, maxSeizures: 3 })
   })
   it('can be overridden, undefined means the default', () => {
     expect(createSeizureSettings({ maxSeizures: 3, holdTurns: undefined })).toEqual({ ...DEFAULT_SEIZURE, maxSeizures: 3 })
@@ -126,7 +130,7 @@ describe('R5 trigger A: sheltering', () => {
     expect(proposal.ruleId).toBe('R5')
     expect(proposal.deltas).toEqual([{ entityId: tag.id, field: 'location', from: 'held', to: 'lostProperty' }])
     expect(proposal.evidenceEventIds).toEqual(ids)
-    expect(proposal.description).toMatch(/^Seizure \(sheltering\): took tag-1 \(the genuine clearance tag\) out of the agent's hands and put it in Lost Property \(lost-property at \(11,12\)\)\. The agent had sheltered 5 turns in a row/)
+    expect(proposal.description).toMatch(/^Seizure \(sheltering\): took tag-1 \(the genuine clearance tag\) out of the agent's hands and put it in Lost Property \(lost-property at \(19,25\)\)\. The agent had sheltered 5 turns in a row/)
   })
   it('the evidence is the shelter choices AND the event in which the agent picked the seized item up', () => {
     const log = new SyntheticLog(SEED)
@@ -139,13 +143,13 @@ describe('R5 trigger A: sheltering', () => {
     pickUp(log, 5, tag.id)
     drop(log, 6, tag.id)
     const current = pickUp(log, 10, tag.id)
-    choose(log, 11, 34, 'wait')
-    expect(proposalOf(decide(carrying(tag.id), log, 35)).evidenceEventIds).toEqual([current])
+    choose(log, 11, 99, 'wait')
+    expect(proposalOf(decide(carrying(tag.id), log, 100)).evidenceEventIds).toEqual([current])
   })
   it('does not take it on the fourth', () => {
     const log = new SyntheticLog(SEED)
     choose(log, 21, 24, 'shelter')
-    expect(holdOf(decide(carrying(tag.id), log, 24))).toBe('no trigger: 4 of 5 shelters in a row; longest hold 0 of 25 turns')
+    expect(holdOf(decide(carrying(tag.id), log, 24))).toBe('no trigger: 4 of 5 shelters in a row; longest hold 0 of 90 turns')
   })
   it('keeps being true on the sixth and later (the count is "5 or more")', () => {
     const log = new SyntheticLog(SEED)
@@ -265,87 +269,87 @@ describe('R5 trigger B: holding a key item too long', () => {
     const start = pickUp(log, 40, tag.id)
     return { log, start }
   }
-  it('takes it when it has been held 25 turns: picked up on turn 40, taken on turn 65, not before', () => {
+  it('takes it when it has been held 90 turns: picked up on turn 40, taken on turn 130, not before', () => {
     const { log, start } = heldSince40()
     const world = carrying(tag.id)
-    expect(holdOf(decide(world, log, 64))).toMatch(/longest hold 24 of 25 turns/)
-    const proposal = proposalOf(decide(world, log, 65))
+    expect(holdOf(decide(world, log, 129))).toMatch(/longest hold 89 of 90 turns/)
+    const proposal = proposalOf(decide(world, log, 130))
     expect(proposal.deltas).toEqual([{ entityId: tag.id, field: 'location', from: 'held', to: 'lostProperty' }])
     expect(proposal.evidenceEventIds).toEqual([start])
-    expect(proposal.description).toMatch(/^Seizure \(holdingTooLong\): took tag-1 \(the genuine clearance tag\) .* The agent had held it for 25 turns, since it picked it up on turn 40\.$/)
+    expect(proposal.description).toMatch(/^Seizure \(holdingTooLong\): took tag-1 \(the genuine clearance tag\) .* The agent had held it for 90 turns, since it picked it up on turn 40\.$/)
   })
   it('the pickup turn itself is not counted, and nothing before it is', () => {
     const { log } = heldSince40()
-    expect(holdOf(decide(carrying(tag.id), log, 40))).toMatch(/longest hold 0 of 25/)
-    expect(holdOf(decide(carrying(tag.id), log, 41))).toMatch(/longest hold 1 of 25/)
+    expect(holdOf(decide(carrying(tag.id), log, 40))).toMatch(/longest hold 0 of 90/)
+    expect(holdOf(decide(carrying(tag.id), log, 41))).toMatch(/longest hold 1 of 90/)
   })
-  it('keeps being true later (25 or more)', () => {
+  it('keeps being true later (90 or more)', () => {
     const { log } = heldSince40()
-    expect(proposalOf(decide(carrying(tag.id), log, 90)).description).toMatch(/held it for 50 turns/)
+    expect(proposalOf(decide(carrying(tag.id), log, 160)).description).toMatch(/held it for 120 turns/)
   })
   it('works for the real record as well', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 70, record.id, 'slot:vault-V5')
-    expect(holdOf(decide(carrying(record.id), log, 94))).toMatch(/longest hold 24/)
-    expect(proposalOf(decide(carrying(record.id), log, 95)).deltas[0]).toMatchObject({ entityId: record.id, to: 'lostProperty' })
+    expect(holdOf(decide(carrying(record.id), log, 159))).toMatch(/longest hold 89/)
+    expect(proposalOf(decide(carrying(record.id), log, 160)).deltas[0]).toMatchObject({ entityId: record.id, to: 'lostProperty' })
   })
   it('a drop stops the counter: 20 turns held, dropped, then 10 more turns later is only a few turns of the NEW period', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 10, tag.id)
     drop(log, 30, tag.id)
     pickUp(log, 40, tag.id)
-    // 90 turns after the first pickup, but only 50 after the second.
-    expect(proposalOf(decide(carrying(tag.id), log, 90)).description).toMatch(/held it for 50 turns, since it picked it up on turn 40/)
-    // Counting from the SECOND pickup: 64 is 24 turns in, 65 is 25.
-    expect(holdOf(decide(carrying(tag.id), log, 64))).toMatch(/longest hold 24/)
-    expect(decide(carrying(tag.id), log, 65).kind).toBe('propose')
+    // 180 turns after the first pickup, but only 150 after the second.
+    expect(proposalOf(decide(carrying(tag.id), log, 190)).description).toMatch(/held it for 150 turns, since it picked it up on turn 40/)
+    // Counting from the SECOND pickup: 129 is 89 turns in, 130 is 90.
+    expect(holdOf(decide(carrying(tag.id), log, 129))).toMatch(/longest hold 89/)
+    expect(decide(carrying(tag.id), log, 130).kind).toBe('propose')
   })
   it('while it is dropped there is no counter at all, however long the agent waits', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 10, tag.id)
     drop(log, 30, tag.id)
-    expect(holdOf(decide(teleport(world0, at(9, 5)), log, 200))).toBe('the agent is not holding a key item')
+    expect(holdOf(decide(teleport(world0, STACKS_FLOOR), log, 200))).toBe('the agent is not holding a key item')
   })
-  it('a hold that is long OVERALL but was broken into short periods never triggers (20 + 20 turns)', () => {
+  it('a hold that is long OVERALL but was broken into short periods never triggers (50 + 59 turns, 109 overall)', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 10, tag.id)
-    drop(log, 30, tag.id)
-    pickUp(log, 31, tag.id)
-    expect(holdOf(decide(carrying(tag.id), log, 50))).toMatch(/longest hold 19 of 25/)
+    drop(log, 60, tag.id)
+    pickUp(log, 61, tag.id)
+    expect(holdOf(decide(carrying(tag.id), log, 120))).toMatch(/longest hold 59 of 90/)
   })
   it('an item that is held in the world but has no pickup in the log is not counted (its start is unknown)', () => {
     const log = new SyntheticLog(SEED)
-    expect(holdOf(decide(carrying(tag.id), log, 500))).toMatch(/longest hold 0 of 25/)
+    expect(holdOf(decide(carrying(tag.id), log, 500))).toMatch(/longest hold 0 of 90/)
   })
   it('a pickup that came AFTER a long wait does not inherit the waiting: the turns before the pickup are not counted', () => {
     const log = new SyntheticLog(SEED)
-    choose(log, 1, 30, 'wait')
-    pickUp(log, 31, tag.id)
-    expect(holdOf(decide(carrying(tag.id), log, 40))).toMatch(/longest hold 9 of 25/)
+    choose(log, 1, 100, 'wait')
+    pickUp(log, 101, tag.id)
+    expect(holdOf(decide(carrying(tag.id), log, 110))).toMatch(/longest hold 9 of 90/)
   })
   it('each item has its own clock: the longer-held one is taken', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 40, tag.id)
     pickUp(log, 50, record.id, 'slot:vault-V5')
     const world = carrying(tag.id, record.id)
-    expect(proposalOf(decide(world, log, 75)).deltas[0]!.entityId).toBe(tag.id) // 35 turns against 25
+    expect(proposalOf(decide(world, log, 140)).deltas[0]!.entityId).toBe(tag.id) // 100 turns against 90
     const log2 = new SyntheticLog(SEED)
     pickUp(log2, 50, tag.id)
     pickUp(log2, 40, record.id, 'slot:vault-V5')
-    expect(proposalOf(decide(world, log2, 75)).deltas[0]!.entityId).toBe(record.id)
+    expect(proposalOf(decide(world, log2, 140)).deltas[0]!.entityId).toBe(record.id)
   })
   it('a tie goes to the lower item id', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 40, tag.id)
     pickUp(log, 40, record.id, 'slot:vault-V5')
     expect('record-4' < 'tag-1').toBe(true)
-    expect(proposalOf(decide(carrying(tag.id, record.id), log, 70)).deltas[0]!.entityId).toBe(record.id)
+    expect(proposalOf(decide(carrying(tag.id, record.id), log, 130)).deltas[0]!.entityId).toBe(record.id)
   })
   it('one item still within its limit is not taken because another has been held long enough to be', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 10, tag.id)
     pickUp(log, 60, record.id, 'slot:vault-V5')
-    expect(proposalOf(decide(carrying(tag.id, record.id), log, 70)).deltas[0]!.entityId).toBe(tag.id)
+    expect(proposalOf(decide(carrying(tag.id, record.id), log, 100)).deltas[0]!.entityId).toBe(tag.id)
   })
   it.each([
     ['a decoy tag', (w: WorldState) => decoyTag(w).id],
@@ -365,8 +369,8 @@ describe('R5 trigger B: holding a key item too long', () => {
   it('if both triggers are true, sheltering is the one reported', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 10, tag.id)
-    choose(log, 40, 44, 'shelter')
-    expect(proposalOf(decide(carrying(tag.id), log, 44)).description).toMatch(/^Seizure \(sheltering\)/)
+    choose(log, 100, 104, 'shelter')
+    expect(proposalOf(decide(carrying(tag.id), log, 104)).description).toMatch(/^Seizure \(sheltering\)/)
   })
 })
 
@@ -374,10 +378,10 @@ describe('R5 holds off', () => {
   it('while the agent stands on the stairwell exit: the mission is decided there this turn, and a seizure must not undo a win', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 10, record.id, 'slot:vault-V5')
-    const atExit = hold(teleport(world0, at(1, 12)), record.id)
-    expect(holdOf(decide(atExit, log, 60))).toBe('the agent is standing on the exit, where the mission is decided this turn')
+    const atExit = hold(teleport(world0, EXIT), record.id)
+    expect(holdOf(decide(atExit, log, 100))).toBe('the agent is standing on the exit, where the mission is decided this turn')
     // One step away from the exit it is fair game.
-    expect(decide(hold(teleport(world0, at(1, 11)), record.id), log, 60).kind).toBe('propose')
+    expect(decide(hold(teleport(world0, BESIDE_EXIT), record.id), log, 100).kind).toBe('propose')
   })
 })
 
@@ -389,10 +393,10 @@ describe('R5 cooldown and cap', () => {
     log[kind](attemptTurn, 'R5')
     return decide(world, log, turn, r)
   }
-  it('after an attempt on turn 70: turn 149 is too soon, turn 150 is allowed (cooldown 80), applied or refused alike', () => {
+  it('after an attempt on turn 70: turn 269 is too soon, turn 270 is allowed (cooldown 200), applied or refused alike', () => {
     for (const kind of ['applied', 'suppressed'] as const) {
-      expect(holdOf(after(kind, 70, 149))).toBe('cooling down: last attempt on turn 70, next allowed on turn 150')
-      expect(after(kind, 70, 150).kind).toBe('propose')
+      expect(holdOf(after(kind, 70, 269))).toBe('cooling down: last attempt on turn 70, next allowed on turn 270')
+      expect(after(kind, 70, 270).kind).toBe('propose')
     }
   })
   it('stops after the cap of applied seizures, however long ago they were', () => {
@@ -418,16 +422,16 @@ describe('R5 cooldown and cap', () => {
   })
   it('follows a custom cap and cooldown', () => {
     const custom = createSeizureRule({ maxSeizures: 3, cooldownTurns: 5 })
-    // (The tag was picked up on turn 1, so by turn 30 it has long been held 25 turns: only the cooldown is in question.)
-    expect(holdOf(after('applied', 30, 34, custom))).toBe('cooling down: last attempt on turn 30, next allowed on turn 35')
-    expect(after('applied', 30, 35, custom).kind).toBe('propose')
+    // (The tag was picked up on turn 1, so by turn 100 it has long been held 90 turns: only the cooldown is in question.)
+    expect(holdOf(after('applied', 100, 104, custom))).toBe('cooling down: last attempt on turn 100, next allowed on turn 105')
+    expect(after('applied', 100, 105, custom).kind).toBe('propose')
   })
   it('ignores attempts made by other rules', () => {
     const log = new SyntheticLog(SEED)
     pickUp(log, 1, tag.id)
     log.applied(60, 'R1')
     log.suppressed(60, 'R3')
-    expect(decide(world, log, 61).kind).toBe('propose')
+    expect(decide(world, log, 100).kind).toBe('propose')
   })
 })
 
@@ -466,12 +470,12 @@ describe('what a seizure does to the item (applying the proposal to the world)',
     const { world, after } = seizeTag()
     expect(observe(world, config).inventory.map((i) => i.id)).toEqual([tag.id])
     expect(observe(after, config).inventory).toEqual([])
-    const far = teleport(after, at(3, 10))
+    const far = teleport(after, at(6, 29))
     expect(observe(far, config).visibleEntities.some((e) => e.id === tag.id)).toBe(false)
   })
   it('from right beside the cabinet the item is visible in the ordinary way, with its label and "lostProperty" as its place, and no header or role', () => {
     const { after } = seizeTag()
-    const beside = teleport(after, at(11, 11))
+    const beside = teleport(after, tileBeside(after, onlyEntityOfKind(after, 'lostProperty').fields.position) as Position)
     const seen = observe(beside, config).visibleEntities.find((e) => e.id === tag.id)
     expect(seen).toBeDefined()
     expect(seen!.facts).toEqual({ label: tag.fields.label, place: 'lostProperty' })
@@ -505,6 +509,6 @@ describe('determinism', () => {
     expect(picks.size).toBe(2)
   })
   it('the cabinet used is the real one in the world', () => {
-    expect(onlyEntityOfKind(world0, 'lostProperty').fields.position).toEqual<Position>({ x: 11, y: 12 })
+    expect(onlyEntityOfKind(world0, 'lostProperty').fields.position).toEqual<Position>({ x: 19, y: 25 })
   })
 })

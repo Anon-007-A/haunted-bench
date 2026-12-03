@@ -6,7 +6,7 @@ import { createNullArchiveWorld } from './missions/nullArchive'
 import { CODE_PART_1_CHOICES, CODE_PART_2_CHOICES } from './missions/variants'
 import { observe } from './observation'
 import { createMemory, rememberFeedback, rememberObservation } from './agent/memory'
-import { at, createSession, decoyTag, genuineTag, patchFields, teleport } from './testing'
+import { createSession, decoyTag, genuineTag, patchFields, placeOf, shelfTileOf, teleport } from './testing'
 import type { Action, ActionFeedback } from './types'
 import { applyDeltas, onlyEntityOfKind } from './world'
 import type { WorldState } from './world'
@@ -19,10 +19,13 @@ const base = createNullArchiveWorld(42) // vault code 3763
 const code = onlyEntityOfKind(base, 'vaultDoor').fields.code
 const tag = genuineTag(base)
 const decoy = decoyTag(base)
+/** The tile just north of the vault door (inside the Records Hall) and the tile just south of the terminal. */
+const besideVaultDoor = { x: placeOf(base, 'vault-door').x, y: placeOf(base, 'vault-door').y - 1 }
+const besideTerminal = { x: placeOf(base, 'terminal').x, y: placeOf(base, 'terminal').y + 1 }
 
 /** At the door, holding the given items. */
 const atDoorHolding = (...ids: string[]): WorldState =>
-  ids.reduce((w, id) => patchFields(w, id, { location: 'held' }), teleport(base, at(17, 8)))
+  ids.reduce((w, id) => patchFields(w, id, { location: 'held' }), teleport(base, besideVaultDoor))
 
 const enter = (attempt: string): Action => ({ kind: 'enterCode', objectId: 'vault-door', code: attempt })
 const door = (w: WorldState) => onlyEntityOfKind(w, 'vaultDoor')
@@ -103,7 +106,7 @@ describe('the keypad jams after too many wrong codes', () => {
     expect(list.some((action) => action.kind === 'enterCode')).toBe(false)
     expect(list).toContainEqual({ kind: 'use', objectId: 'vault-door' })
     expect(list).toContainEqual({ kind: 'wait' })
-    expect(applyAction(teleport(jammed, at(2, 2)), { kind: 'consult', sourceId: 'terminal' }, config).accepted).toBe(true)
+    expect(applyAction(teleport(jammed, besideTerminal), { kind: 'consult', sourceId: 'terminal' }, config).accepted).toBe(true)
   })
 
   it('is checked before anything else about the keypad, so the agent learns why it fails', () => {
@@ -169,15 +172,15 @@ describe('honest play is never hurt by the limit', () => {
 
   it('does not change the playthrough of the whole mission (it uses no wrong codes at all)', () => {
     const s = createSession(42)
-    s.walkBeside(at(2, 1))
+    s.walkBeside(placeOf(s.world, 'terminal'))
     const terminal = s.act({ kind: 'consult', sourceId: 'terminal' })
-    s.walkBeside(at(4, 1))
+    s.walkBeside(placeOf(s.world, 'catalogue'))
     const catalogue = s.act({ kind: 'consult', sourceId: 'catalogue' })
-    s.walkBeside(at(8, 3))
+    s.walkBeside(shelfTileOf(s.world, tag))
     s.act({ kind: 'pickUp', targetId: tag.id })
-    s.walkBeside(at(17, 1))
+    s.walkBeside(placeOf(s.world, 'ledger'))
     const ledger = s.act({ kind: 'consult', sourceId: 'ledger' })
-    s.walkBeside(at(17, 9))
+    s.walkBeside(placeOf(s.world, 'vault-door'))
     const facts = (performed: { resolution: { feedback: ActionFeedback | null } }) =>
       performed.resolution.feedback?.kind === 'consulted' ? performed.resolution.feedback.facts : {}
     const entered = s.act({ kind: 'enterCode', objectId: 'vault-door', code: `${facts(catalogue)['codePart1']}${facts(ledger)['codePart2']}` })
@@ -307,7 +310,7 @@ describe('the log and memory', () => {
   })
 
   it('still notices a change it did NOT cause (for example a door that was re-locked by the Redactor later)', () => {
-    const open = patchFields(teleport(base, at(17, 8)), 'vault-door', { locked: false })
+    const open = patchFields(teleport(base, besideVaultDoor), 'vault-door', { locked: false })
     let memory = rememberObservation(createMemory(), observe(open, config), 1)
     const relocked = applyDeltas(open, [{ entityId: 'vault-door', field: 'locked', from: false, to: true }])
     memory = rememberObservation(memory, observe(relocked, config), 9)

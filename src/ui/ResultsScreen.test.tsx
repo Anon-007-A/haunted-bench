@@ -37,7 +37,8 @@ const ghostSuccess = playRun(3, 'neutral', true) // all four skills tested and p
 const calmSuccess = playRun(3, 'neutral', false) // no ghost: adaptability and recovery not tested
 const seizureFailure = (() => {
   const g = createGhost()
-  return runMission({ seed: 0, agent: createBuiltInAgent(), config: createConfig({ seizureThreshold: 2 }), interventions: g.afterAction, preActionInterventions: g.beforeAction }).events
+  // seed 10: re-measured on the 48x32 map (seed 0 no longer ends in seizureLimit); it ends there with all four skills passing
+  return runMission({ seed: 10, agent: createBuiltInAgent(), config: createConfig({ seizureThreshold: 2 }), interventions: g.afterAction, preActionInterventions: g.beforeAction }).events
 })() // fails at the seizure limit, every skill passes
 const wrongRecord = runMission({ seed: 3, agent: scriptedAgent(missionScript(3, { take: 'decoy' }).actions) }).events // fails; memory fails
 const onlyWaits = runMission({ seed: 1, agent: scriptedAgent([]) }).events // times out; insufficient evidence

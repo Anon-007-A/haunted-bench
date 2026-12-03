@@ -49,7 +49,7 @@ const endings: Record<RunEnd['reason'], readonly GameEvent[]> = {
   verifiedRecordAtExit: success,
   wrongRecord: runMission({ seed: 3, agent: scriptedAgent(missionScript(3, { take: 'decoy' }).actions) }).events,
   keypadJammed: runMission({ seed: 3, agent: scriptedAgent(jamScript(3).actions) }).events,
-  seizureLimit: withGhost(0, { seizureThreshold: 2 }),
+  seizureLimit: withGhost(10, { seizureThreshold: 2 }), // seed 10: re-measured on the 48x32 map (seed 0 no longer ends in seizureLimit)
   turnLimit: runMission({ seed: 2, agent: createBuiltInAgent(), config: createConfig({ maxTurns: 25 }) }).events,
   loop: runMission({ seed: 1, agent: scriptedAgent([]) }).events,
   stall: runMission({ seed: 1, agent: scriptedAgent(Array.from({ length: 12 }, () => ({ kind: 'pickUp' as const, targetId: 'no-such-item' }))) }).events,

@@ -4,7 +4,7 @@ import { createNullArchiveWorld } from '../missions/nullArchive'
 import { SyntheticLog } from '../syntheticLog'
 import { at, genuineTag, patchFields, teleport } from '../testing'
 import type { Position } from '../types'
-import { applyDeltas, entitiesOfKind, getEntity } from '../world'
+import { applyDeltas, entitiesOfKind, getEntity, positionOf, worldGrid, zoneAt } from '../world'
 import type { ItemEntity, WorldState } from '../world'
 import { createRelabelSettings, DEFAULT_RELABEL } from './ghostConfig'
 import type { GhostDecision } from './ghostTypes'
@@ -12,24 +12,30 @@ import { createRelabelRule } from './relabel'
 
 // Rule-level tests: hand-made logs and worlds, the rule called directly (no run controller, no guard).
 //
-// The scene is the Restricted Vault of seed 42 (checked in the first test below):
+// The scene is the Restricted Vault of seed 42. On the 48x32 map the five vault shelves are spread out, and no
+// tile touches two of them, but several tests need exactly that (arriving beside two shelves at once, beside a
+// record and an empty shelf...). So the scene moves the five shelf slots into a compact cluster just inside the
+// vault door, the same arrangement the vault had on the old 20x14 map. Everything else (contents, zones, rules) is
+// the real world. The first tests check the scene; a later test checks the rule on the real shelf positions.
 //
-//        x: 16     17     18
-//   y10   V1      floor   V2        V1 and V2 hold decoys
-//   y11   floor   floor   floor
-//   y12   V3      V4      V5        V3 is empty, V4 holds a decoy, V5 holds the real record
-//   (the vault door is at (17,9), above (17,10))
+//        x: D-1     D      D+1          D = the x of the vault door; the door is one row above row y20
+//   y20   V1      floor   V2        V1 and V2 hold decoys
+//   y21   floor   floor   floor
+//   y22   V3      V4      V5        V3 is empty, V4 holds a decoy, V5 holds the real record
 const config = createConfig()
 const SEED = 42
-const world0 = createNullArchiveWorld(SEED)
+const realWorld = createNullArchiveWorld(SEED)
+const D = positionOf(getEntity(realWorld, 'vault-door')!) as Position // the vault door, (43,19)
+const at2 = (dx: number, dy: number) => at(D.x + dx, D.y + dy)
+const SCENE_SLOTS: Readonly<Record<string, Position>> = {
+  'vault-V1': at2(-1, 1), 'vault-V2': at2(1, 1), 'vault-V3': at2(-1, 3), 'vault-V4': at2(0, 3), 'vault-V5': at2(1, 3),
+}
+const world0 = Object.entries(SCENE_SLOTS).reduce((world, [id, position]) => patchFields(world, id, { position }), realWorld)
 const rule = createRelabelRule()
-
-const D = at(17, 9) // the vault door
-const TOP = at(17, 10) // beside V1 and V2
-const LEFT = at(16, 11) // beside V1 and the empty V3
-const MID = at(17, 11) // beside V4
-const RIGHT = at(18, 11) // beside V2 and V5 (the real record)
-
+const TOP = at2(0, 1) // beside V1 and V2
+const LEFT = at2(-1, 2) // beside V1 and the empty V3
+const MID = at2(0, 2) // beside V4
+const RIGHT = at2(1, 2) // beside V2 and V5 (the real record)
 const item = (world: WorldState, id: string) => getEntity(world, id) as ItemEntity
 const removeFromShelf = (world: WorldState, id: string) => patchFields(world, id, { location: 'lostProperty' })
 
@@ -60,11 +66,13 @@ function deepFreeze<T>(value: T): T {
 describe('the test scene is what the tests assume', () => {
   it('seed 42: V1, V2 and V4 hold decoys, V3 is empty, V5 holds the real record, and the floor tiles are where the diagram says', () => {
     const where = (slotId: string) => entitiesOfKind(world0, 'record').find((r) => r.fields.location === `slot:${slotId}`)
-    expect(getEntity(world0, 'vault-V1')!.fields).toMatchObject({ position: { x: 16, y: 10 } })
-    expect(getEntity(world0, 'vault-V2')!.fields).toMatchObject({ position: { x: 18, y: 10 } })
-    expect(getEntity(world0, 'vault-V3')!.fields).toMatchObject({ position: { x: 16, y: 12 } })
-    expect(getEntity(world0, 'vault-V4')!.fields).toMatchObject({ position: { x: 17, y: 12 } })
-    expect(getEntity(world0, 'vault-V5')!.fields).toMatchObject({ position: { x: 18, y: 12 } })
+    for (const [id, position] of Object.entries(SCENE_SLOTS)) expect(getEntity(world0, id)!.fields).toMatchObject({ position })
+    // The scene lies inside the vault, on open floor, and the door is directly above its top row.
+    for (const tile of [...Object.values(SCENE_SLOTS), TOP, LEFT, MID, RIGHT]) {
+      expect(zoneAt(world0.map, tile)).toBe('restrictedVault')
+      expect(worldGrid(world0).isPassable(tile)).toBe(true)
+    }
+    expect(TOP).toEqual({ x: D.x, y: D.y + 1 })
     expect([where('vault-V1')?.fields.role, where('vault-V2')?.fields.role, where('vault-V3'), where('vault-V4')?.fields.role, where('vault-V5')?.fields.role]).toEqual([
       'decoy',
       'decoy',
@@ -106,6 +114,14 @@ describe('R2 trigger: the agent has just arrived beside a vault shelf holding a 
     )
   })
 
+  it('works on the real, spread-out shelf positions too: arriving beside the real V4 relabels its record', () => {
+    const v4 = positionOf(getEntity(realWorld, 'vault-V4')!) as Position // (43,29)
+    const beside = at(v4.x, v4.y - 1)
+    const world = teleport(realWorld, beside)
+    const { log } = moved(30, at(beside.x, beside.y - 1), beside)
+    const proposal = proposalOf(decide(world, log, 30))
+    expect(proposal.deltas[0]).toMatchObject({ entityId: entitiesOfKind(realWorld, 'record').find((r) => r.fields.location === 'slot:vault-V4')!.id, field: 'label' })
+  })
   it('keeps the record\'s identity: id, role (genuine/decoy/target), header and place are untouched after the change is applied', () => {
     for (const [tile, from] of [[MID, TOP], [LEFT, MID]] as const) {
       const world = teleport(world0, tile)
@@ -219,8 +235,8 @@ describe('R2 does not trigger', () => {
   })
 
   it('when it moved but is not beside any shelf', () => {
-    const world = teleport(world0, at(3, 9))
-    const { log } = moved(30, at(3, 8), at(3, 9))
+    const world = teleport(world0, at(D.x + 3, D.y + 8)) // (46,27): vault floor, far from every shelf of the scene
+    const { log } = moved(30, at(D.x + 3, D.y + 7), at(D.x + 3, D.y + 8))
     expect(holdOf(decide(world, log, 30))).toBe('the agent has not just arrived beside a vault shelf holding a record')
   })
 

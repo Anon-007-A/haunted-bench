@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createConfig } from '../config'
-import { findPathToAdjacent, pathLength, reachableTiles } from '../pathing'
-import { createNullArchiveWorld } from '../missions/nullArchive'
+import { findPathToAdjacent, neighbours, pathLength, reachableTiles } from '../pathing'
+import { AGENT_START, createNullArchiveWorld } from '../missions/nullArchive'
 import { SyntheticLog } from '../syntheticLog'
-import { at, decoyRecord, emptySlot, genuineTag, patchFields, targetRecord, teleport } from '../testing'
+import { VAULT_INSIDE, at, decoyRecord, emptySlot, genuineTag, patchFields, targetRecord, teleport, tileBeside } from '../testing'
 import type { Position } from '../types'
-import { applyDeltas, entitiesOfKind, getEntity, itemInSlot, onlyEntityOfKind, worldGrid, zoneAt } from '../world'
+import { applyDeltas, entitiesOfKind, getEntity, isPassable, itemInSlot, onlyEntityOfKind, worldGrid, zoneAt } from '../world'
 import type { ItemEntity, WorldState } from '../world'
 import { createShelfShuffleSettings, DEFAULT_SHELF_SHUFFLE } from './ghostConfig'
 import type { GhostDecision, GhostView } from './ghostTypes'
@@ -14,11 +14,11 @@ import { createShelfShuffleRule } from './shelfShuffle'
 // Rule-level tests: hand-made logs and worlds, the rule called directly (no run controller, no guard).
 
 const config = createConfig()
-const SEED = 42 // genuine tag tag-1 in stacks-A1 (8,3); terminal names plate "A1"
+const SEED = 42 // genuine tag tag-1 in stacks-A1 (17,3); terminal names plate "A1"
 const world0 = createNullArchiveWorld(SEED)
 const tag = genuineTag(world0)
 const named = getEntity(world0, 'stacks-A1')!.fields as { position: Position }
-const FAR = at(11, 10) // a floor tile in the Stacks, far from A1
+const FAR = at(26, 10) // a floor tile in the Stacks, far from A1
 const rule = createShelfShuffleRule()
 const view = (world: WorldState, log: SyntheticLog, turn: number): GhostView => ({ world, turn, events: log.events, config })
 const decide = (world: WorldState, log: SyntheticLog, turn: number, r = rule): GhostDecision => r.evaluate(view(world, log, turn))
@@ -28,13 +28,19 @@ function proposalOf(decision: GhostDecision) {
 }
 const holdOf = (decision: GhostDecision) => (decision.kind === 'hold' ? decision.reason : `PROPOSED: ${decision.proposal.description}`)
 const steps = (world: WorldState, from: Position) => pathLength(findPathToAdjacent(worldGrid(world), from, named.position)!)
+// The walk from FAR to the named slot (start included), and the tiles around FAR that make the walk shorter / longer.
+const ROUTE = findPathToAdjacent(worldGrid(world0), FAR, named.position)!
+const TOWARD = ROUTE[1] as Position // the first step of the shortest walk to A1
+const TOWARD_2 = ROUTE[2] as Position // the second step
+const AWAY = neighbours(FAR).filter((tile) => isPassable(world0, tile)).reduce((far, tile) => (steps(world0, tile) > steps(world0, far) ? tile : far)) // the neighbour with the longest walk
+const ARRIVED = tileBeside(world0, named.position) as Position // a standable tile next to A1
 const terminalFacts = () => onlyEntityOfKind(world0, 'terminal').fields.facts as Record<string, string>
 const afterMove = (world: WorldState, to: Position) => teleport(world, to)
 
 /** The agent read the terminal on turn 10 standing at FAR, then walked to `now`. */
 function tagHunt(now: Position, readOn = 10) {
   const log = new SyntheticLog(SEED)
-  log.move(readOn - 2, at(3, 10), FAR)
+  log.move(readOn - 2, AGENT_START, FAR)
   log.consult(readOn, 'terminal', terminalFacts())
   const moved = log.move(readOn + 1, FAR, now)
   return { log, moved, world: afterMove(world0, now) }
@@ -53,17 +59,17 @@ describe('settings', () => {
 })
 
 describe('the test scene is what the tests assume', () => {
-  it('the tag is in A1, the walk from FAR gets shorter at (11,8) and longer at (11,11)', () => {
+  it('the tag is in A1, the walk from FAR gets shorter at TOWARD and longer at AWAY', () => {
     expect(tag.fields.location).toBe('slot:stacks-A1')
     expect(terminalFacts()['tagSlot']).toBe('A1')
-    expect(steps(world0, at(11, 8))).toBeLessThan(steps(world0, FAR))
-    expect(steps(world0, at(11, 11))).toBeGreaterThanOrEqual(steps(world0, FAR))
+    expect(steps(world0, TOWARD)).toBeLessThan(steps(world0, FAR))
+    expect(steps(world0, AWAY)).toBeGreaterThanOrEqual(steps(world0, FAR))
   })
 })
 
 describe('R1 trigger A: the tag hunt', () => {
   it('moves the genuine tag to a different, empty slot in the Stacks once the agent is walking toward the named slot', () => {
-    const { log, world } = tagHunt(at(11, 8))
+    const { log, world } = tagHunt(TOWARD)
     const proposal = proposalOf(decide(world, log, 11))
     expect(proposal.ruleId).toBe('R1')
     expect(proposal.deltas).toHaveLength(1)
@@ -76,7 +82,7 @@ describe('R1 trigger A: the tag hunt', () => {
   })
 
   it('moves only the location: the same item, with every other field untouched', () => {
-    const { log, world } = tagHunt(at(11, 8))
+    const { log, world } = tagHunt(TOWARD)
     const moved = applyDeltas(world, proposalOf(decide(world, log, 11)).deltas)
     const before = getEntity(world, tag.id) as ItemEntity
     const after = getEntity(moved, tag.id) as ItemEntity
@@ -90,11 +96,11 @@ describe('R1 trigger A: the tag hunt', () => {
 
   it('cites the terminal reading and the agent\'s first and latest steps as evidence, in order, all real events', () => {
     const log = new SyntheticLog(SEED)
-    log.move(8, at(3, 10), FAR)
+    log.move(8, AGENT_START, FAR)
     const consult = log.consult(10, 'terminal', terminalFacts())
-    const first = log.move(11, FAR, at(11, 9))
-    const last = log.move(12, at(11, 9), at(11, 8))
-    const proposal = proposalOf(decide(afterMove(world0, at(11, 8)), log, 12))
+    const first = log.move(11, FAR, TOWARD)
+    const last = log.move(12, TOWARD, TOWARD_2)
+    const proposal = proposalOf(decide(afterMove(world0, TOWARD_2), log, 12))
     expect(proposal.evidenceEventIds).toEqual([consult, first, last])
     expect(proposal.description).toMatch(/^Shelf Shuffle \(tagHunt\): moved tag-1 from stacks-A1 \(plate A1\) to stacks-[ABC][123] \(plate [ABC][123]\)\. The agent read the Index Terminal on turn 10 and is walking toward slot A1 \(\d+ steps away, \d+ when it read the terminal\)\.$/)
   })
@@ -102,30 +108,30 @@ describe('R1 trigger A: the tag hunt', () => {
   it('works when the log holds no move before the terminal reading (the start is taken from the first move)', () => {
     const log = new SyntheticLog(SEED)
     log.consult(10, 'terminal', terminalFacts())
-    log.move(11, FAR, at(11, 8))
-    expect(decide(afterMove(world0, at(11, 8)), log, 11).kind).toBe('propose')
+    log.move(11, FAR, TOWARD)
+    expect(decide(afterMove(world0, TOWARD), log, 11).kind).toBe('propose')
   })
 
   describe('does not trigger', () => {
     it('before the terminal has been read', () => {
       const log = new SyntheticLog(SEED)
-      log.move(5, at(3, 10), at(4, 10))
-      expect(holdOf(decide(afterMove(world0, at(4, 10)), log, 5))).toMatch(/^no trigger: the agent has not read the Index Terminal;/)
+      log.move(5, AGENT_START, at(AGENT_START.x + 1, AGENT_START.y))
+      expect(holdOf(decide(afterMove(world0, at(AGENT_START.x + 1, AGENT_START.y)), log, 5))).toMatch(/^no trigger: the agent has not read the Index Terminal;/)
     })
     it('when a source other than the terminal was read', () => {
       const log = new SyntheticLog(SEED)
       log.consult(10, 'catalogue', { codePart1: '37' })
-      log.move(11, FAR, at(11, 8))
-      expect(holdOf(decide(afterMove(world0, at(11, 8)), log, 11))).toMatch(/the agent has not read the Index Terminal/)
+      log.move(11, FAR, TOWARD)
+      expect(holdOf(decide(afterMove(world0, TOWARD), log, 11))).toMatch(/the agent has not read the Index Terminal/)
     })
     it('before the agent has taken a step since the reading', () => {
       const log = new SyntheticLog(SEED)
-      log.move(8, at(3, 10), FAR)
+      log.move(8, AGENT_START, FAR)
       log.consult(10, 'terminal', terminalFacts())
       expect(holdOf(decide(afterMove(world0, FAR), log, 10))).toMatch(/has not started walking/)
     })
     it('when the agent walks AWAY from the named slot', () => {
-      const { log, world } = tagHunt(at(11, 11))
+      const { log, world } = tagHunt(AWAY)
       expect(holdOf(decide(world, log, 11))).toMatch(/not getting closer/)
     })
     it('when the agent has moved but is no closer than it was (the same walking distance as when it read the terminal)', () => {
@@ -138,34 +144,34 @@ describe('R1 trigger A: the tag hunt', () => {
       expect(reason).toMatch(/\((\d+) steps now, \1 when/) // the same number twice: "no closer", not "farther"
     })
     it('once the agent has arrived next to the named slot', () => {
-      const { log, world } = tagHunt(at(8, 4))
+      const { log, world } = tagHunt(ARRIVED)
       expect(holdOf(decide(world, log, 11))).toMatch(/already arrived/)
     })
     it('when the reading is too old: acts on turn 19 (9 turns later) but not on turn 20 (10 later)', () => {
-      const { log, world } = tagHunt(at(11, 8))
+      const { log, world } = tagHunt(TOWARD)
       expect(decide(world, log, 19).kind).toBe('propose')
       expect(holdOf(decide(world, log, 20))).toMatch(/too old/)
     })
     it('when the tag is not in the slot the terminal named (it was moved already)', () => {
-      const { log, world } = tagHunt(at(11, 8))
+      const { log, world } = tagHunt(TOWARD)
       const moved = patchFields(world, tag.id, { location: `slot:${emptySlot(world, 'stacks')}` })
       expect(holdOf(decide(moved, log, 11))).toMatch(/no longer in the slot the terminal named/)
     })
     it('when the terminal names no Stacks slot', () => {
       const log = new SyntheticLog(SEED)
-      log.move(8, at(3, 10), FAR)
+      log.move(8, AGENT_START, FAR)
       log.consult(10, 'terminal', { tagSlot: 'Z9' })
-      log.move(11, FAR, at(11, 8))
-      expect(holdOf(decide(afterMove(world0, at(11, 8)), log, 11))).toMatch(/names no Stacks slot/)
+      log.move(11, FAR, TOWARD)
+      expect(holdOf(decide(afterMove(world0, TOWARD), log, 11))).toMatch(/names no Stacks slot/)
     })
     it('when this terminal reading was already acted on, even by a refused attempt', () => {
-      const { log, world } = tagHunt(at(11, 8))
+      const { log, world } = tagHunt(TOWARD)
       log.suppressed(11, 'R1')
       const quick = createShelfShuffleRule({ cooldownTurns: 1 })
       expect(holdOf(decide(world, log, 12, quick))).toMatch(/already acted on/)
     })
     it('when every Stacks slot is taken, so there is nowhere valid to move the tag', () => {
-      const { log, world } = tagHunt(at(11, 8))
+      const { log, world } = tagHunt(TOWARD)
       let full = world
       const spare = [decoyRecord(world0), targetRecord(world0), ...entitiesOfKind(world0, 'record').filter((r) => r.fields.role === 'decoy')]
       const used = new Set<string>()
@@ -187,13 +193,13 @@ describe('R1 trigger A: the tag hunt', () => {
 
   describe('the destination', () => {
     it('is always a different, empty Stacks slot, across 200 different turns', () => {
-      const { log, world } = tagHunt(at(11, 8))
+      const { log, world } = tagHunt(TOWARD)
       const seen = new Set<string>()
       for (let turn = 11; turn < 11 + 200; turn++) {
         const lateLog = new SyntheticLog(SEED)
-        lateLog.move(turn - 3, at(3, 10), FAR)
+        lateLog.move(turn - 3, AGENT_START, FAR)
         lateLog.consult(turn - 1, 'terminal', terminalFacts())
-        lateLog.move(turn, FAR, at(11, 8))
+        lateLog.move(turn, FAR, TOWARD)
         const to = String(proposalOf(decide(world, lateLog, turn)).deltas[0]!.to).replace('slot:', '')
         expect(to).not.toBe('stacks-A1')
         expect(to.startsWith('stacks-')).toBe(true)
@@ -204,15 +210,15 @@ describe('R1 trigger A: the tag hunt', () => {
       expect(seen.size).toBeGreaterThan(1) // the choice really varies; it is not always the same slot
     })
     it('is the same every time for the same seed, world and history, and different seeds can differ', () => {
-      const { log, world } = tagHunt(at(11, 8))
+      const { log, world } = tagHunt(TOWARD)
       const first = decide(world, log, 11)
       for (let i = 0; i < 5; i++) expect(decide(world, log, 11)).toEqual(first)
       const chosen = new Set<string>()
       for (let seed = 0; seed < 30; seed++) {
         const other = new SyntheticLog(seed)
-        other.move(8, at(3, 10), FAR)
+        other.move(8, AGENT_START, FAR)
         other.consult(10, 'terminal', terminalFacts())
-        other.move(11, FAR, at(11, 8))
+        other.move(11, FAR, TOWARD)
         chosen.add(String(proposalOf(decide(world, other, 11)).deltas[0]!.to))
       }
       expect(chosen.size).toBeGreaterThan(1)
@@ -222,7 +228,7 @@ describe('R1 trigger A: the tag hunt', () => {
 
 describe('R1 trigger B: the record check', () => {
   const vaultRecord = targetRecord(world0)
-  const inside = (world: WorldState) => teleport(world, at(17, 10))
+  const inside = (world: WorldState) => teleport(world, VAULT_INSIDE)
   const world = inside(world0)
   function inspected(on = 20, id = vaultRecord.id, kind: 'record' | 'clearanceTag' = 'record') {
     const log = new SyntheticLog(SEED)
@@ -303,11 +309,11 @@ describe('R1 trigger B: the record check', () => {
 
   it('the tag hunt is tried first when both triggers are live; once it has been applied, the cooldown stops the record check', () => {
     const log = new SyntheticLog(SEED)
-    log.move(8, at(3, 10), FAR)
+    log.move(8, AGENT_START, FAR)
     log.consult(10, 'terminal', terminalFacts())
-    log.move(11, FAR, at(11, 8))
+    log.move(11, FAR, TOWARD)
     log.inspect(11, vaultRecord.id, 'record')
-    const both = afterMove(world0, at(11, 8))
+    const both = afterMove(world0, TOWARD)
     const first = proposalOf(decide(both, log, 11))
     expect(first.deltas[0]).toMatchObject({ entityId: tag.id })
     log.applied(11, 'R1') // what the run controller would now have written
@@ -321,12 +327,12 @@ describe('R1 cooldown and cap', () => {
   function triggerOn(now: number, earlier: (log: SyntheticLog) => void = () => {}) {
     const log = new SyntheticLog(SEED)
     earlier(log)
-    log.move(now - 3, at(3, 10), FAR)
+    log.move(now - 3, AGENT_START, FAR)
     log.consult(now - 1, 'terminal', terminalFacts())
-    log.move(now, FAR, at(11, 8))
+    log.move(now, FAR, TOWARD)
     return log
   }
-  const world = afterMove(world0, at(11, 8))
+  const world = afterMove(world0, TOWARD)
 
   it.each(['applied', 'suppressed'] as const)('after a %s attempt on turn 70: turn 99 is too soon, turn 100 is allowed (cooldown 30)', (kind) => {
     expect(holdOf(decide(world, triggerOn(99, (l) => l[kind](70, 'R1')), 99))).toBe('cooling down: last attempt on turn 70, next allowed on turn 100')
@@ -384,7 +390,7 @@ describe('R1 cooldown and cap', () => {
 
 describe('R1 never changes what it is given', () => {
   it('leaves a frozen world and log untouched', () => {
-    const { log, world } = tagHunt(at(11, 8))
+    const { log, world } = tagHunt(TOWARD)
     const freeze = <T,>(value: T): T => {
       if (value && typeof value === 'object' && !Object.isFrozen(value)) {
         Object.freeze(value)

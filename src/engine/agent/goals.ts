@@ -30,6 +30,7 @@ import {
   sourcesKnown,
 } from './beliefs'
 import type { Intent } from './intents'
+import { exploreIntent } from './search'
 import { CLAIM, KIND, OBJECTIVE } from './vocabulary'
 
 /** The parts of a personality that decide what a goal proposes (not just how it is scored). */
@@ -55,11 +56,17 @@ export interface Goal {
 /**
  * Is the locked vault door in the way of what the agent wants to do next?
  *   - Before it has the record: yes, unless it already knows of a reachable record that could be the one.
- *   - Once it has the record: only if the door is between the agent and the exit (it has been locked in).
+ *   - Once it has the record: only if the door is between the agent and the exit (it has been locked in),
+ *     or, when it has not seen the exit yet, if nothing is left to explore on its side of the door.
  */
 function vaultStillInTheWay(b: Beliefs): boolean {
   if (b.doorLocked === false) return false
-  if (holdsVerifiedRecord(b)) return b.exitTile !== undefined && !b.nav.distance.has(positionKey(b.exitTile))
+  if (holdsVerifiedRecord(b)) {
+    if (b.exitTile !== undefined) return !b.nav.distance.has(positionKey(b.exitTile))
+    // It has not seen the way out yet. The door is in the way once there is nothing left to explore on
+    // its own side of it (the vault locked again behind an agent that went in before finding the exit).
+    return exploreIntent(b) === undefined
+  }
   return reachableRecordCandidates(b).length === 0
 }
 

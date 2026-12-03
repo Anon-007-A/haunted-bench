@@ -11,6 +11,7 @@ import {
   slotIdOf,
   terrainAt,
   worldGrid,
+  zoneAt,
 } from '../world'
 import type { Entity, WorldState } from '../world'
 import {
@@ -36,16 +37,20 @@ function patchFields(world: WorldState, id: string, patch: Record<string, unknow
 }
 
 describe('the map', () => {
-  it('is 20 x 14 with a solid border', () => {
-    expect(NULL_ARCHIVE_MAP.width).toBe(20)
-    expect(NULL_ARCHIVE_MAP.height).toBe(14)
-    expect(NULL_ARCHIVE_MAP.tiles).toHaveLength(14)
-    for (const row of NULL_ARCHIVE_MAP.tiles) expect(row).toHaveLength(20)
+  it('is 48 x 32 with a solid border', () => {
+    expect(NULL_ARCHIVE_MAP.width).toBe(48)
+    expect(NULL_ARCHIVE_MAP.height).toBe(32)
+    expect(NULL_ARCHIVE_MAP.tiles).toHaveLength(32)
+    for (const row of NULL_ARCHIVE_MAP.tiles) expect(row).toHaveLength(48)
+    const { width, height, tiles } = NULL_ARCHIVE_MAP
+    for (let x = 0; x < width; x++) expect([tiles[0]?.[x], tiles[height - 1]?.[x]]).toEqual(['wall', 'wall'])
+    for (let y = 0; y < height; y++) expect([tiles[y]?.[0], tiles[y]?.[width - 1]]).toEqual(['wall', 'wall'])
   })
-
-  it('has the exit in the Intake Hall and the agent starting inside the Intake Hall', () => {
+  it('has the exit in the Service Exit room and the agent starting inside the Intake Hall', () => {
     const world = createNullArchiveWorld(0)
     expect(terrainAt(world, EXIT_POSITION)).toBe('exit')
+    expect(zoneAt(world.map, EXIT_POSITION)).toBe('serviceExit')
+    expect(zoneAt(world.map, AGENT_START)).toBe('intakeHall')
     expect(terrainAt(world, AGENT_START)).toBe('floor')
     expect(onlyEntityOfKind(world, 'agent').fields.position).toEqual(AGENT_START)
   })
@@ -54,15 +59,16 @@ describe('the map', () => {
     const a = NULL_ARCHIVE_MAP.corridorLayouts.A.map(positionKey)
     const b = NULL_ARCHIVE_MAP.corridorLayouts.B.map(positionKey)
     expect(a.filter((key) => b.includes(key))).toEqual([])
-    expect(a).toHaveLength(9)
-    expect(b).toHaveLength(7)
+    // (Re-measured on the 48x32 map: the layouts were 9 and 7 tiles long on the old 20x14 map.)
+    expect(a).toHaveLength(21) // the north route, with its pump room
+    expect(b).toHaveLength(11) // the south route
   })
 
   it('has exactly one door, 14 shelf tiles, and the mission id', () => {
     const flat = NULL_ARCHIVE_MAP.tiles.flat()
     expect(flat.filter((tile) => tile === 'door')).toHaveLength(1)
     expect(flat.filter((tile) => tile === 'shelf')).toHaveLength(STACKS_SLOT_IDS.length + VAULT_SLOT_IDS.length)
-    expect(flat.filter((tile) => tile === 'corridor')).toHaveLength(16)
+    expect(flat.filter((tile) => tile === 'corridor')).toHaveLength(32) // 21 + 11 (was 16 on the old map)
     expect(NULL_ARCHIVE_MISSION_ID).toBe('null-archive')
   })
 })
@@ -120,20 +126,22 @@ describe('map connectivity', () => {
     const world = createNullArchiveWorld(0)
     const reachable = new Set(reachableTiles(worldGrid(world, { layout }), start).map(positionKey))
     // Spot checks in every zone.
-    // (11,11) is the tile you stand on to use the Lost Property cabinet, which is furniture and cannot be stood on.
-    for (const tile of [at(3, 10), at(1, 12), at(3, 7), at(2, 2), at(6, 4), at(9, 2), at(11, 11), at(17, 2), at(17, 5), at(17, 7)]) {
-      expect(reachable.has(positionKey(tile))).toBe(true)
+    // (18,25) is the tile you stand on to use the Lost Property cabinet at (19,25), which is furniture and cannot be stood on.
+    // (5,5), (9,3) and (42,2) are beside the terminal, the catalogue and the ledger.
+    const spots = [AGENT_START, EXIT_POSITION, at(6, 15), at(2, 7), at(5, 5), at(9, 3), at(18, 5), at(18, 25), at(42, 2), at(40, 5), at(42, 14)]
+    for (const tile of spots) {
+      expect(reachable.has(positionKey(tile)), positionKey(tile)).toBe(true)
     }
     // The vault is sealed while the door is locked.
-    for (const tile of [at(17, 10), at(17, 11), at(16, 11), at(17, 9)]) {
-      expect(reachable.has(positionKey(tile))).toBe(false)
+    for (const tile of [at(43, 20), at(43, 22), at(42, 22), at(43, 19)]) {
+      expect(reachable.has(positionKey(tile)), positionKey(tile)).toBe(false)
     }
   })
 
   it.each(['A', 'B'] as const)('under layout %s, the vault is reachable once the door is open', (layout) => {
     const world = createNullArchiveWorld(0)
     const reachable = new Set(reachableTiles(worldGrid(world, { layout, lockedDoorsOpen: true }), start).map(positionKey))
-    for (const tile of [at(17, 9), at(17, 10), at(16, 11), at(17, 11), at(18, 11)]) {
+    for (const tile of [at(43, 19), at(43, 20), at(42, 22), at(43, 22), at(44, 22)]) {
       expect(reachable.has(positionKey(tile))).toBe(true)
     }
   })
@@ -142,23 +150,23 @@ describe('map connectivity', () => {
     const world = createNullArchiveWorld(0)
     const grid = worldGrid(world, { layout, lockedDoorsOpen: true })
     expect(findPathTo(grid, start, EXIT_POSITION)).not.toBeNull()
-    expect(findPathTo(grid, EXIT_POSITION, at(17, 11))).not.toBeNull()
+    expect(findPathTo(grid, EXIT_POSITION, at(43, 22))).not.toBeNull()
   })
 
   it('has only one way across: the corridor. Closing both layouts would cut the map in two.', () => {
     const world = createNullArchiveWorld(0)
     const none: WorldState = { ...world, map: { ...world.map, corridorLayouts: { A: [], B: [] } } }
     const reachable = new Set(reachableTiles(worldGrid(none, { lockedDoorsOpen: true }), start).map(positionKey))
-    expect(reachable.has(positionKey(at(9, 2)))).toBe(true) // the Stacks
-    expect(reachable.has(positionKey(at(17, 7)))).toBe(false) // the Records Hall
-    expect(reachable.has(positionKey(at(17, 2)))).toBe(false) // the Registry Office
+    expect(reachable.has(positionKey(at(18, 5)))).toBe(true) // the Stacks
+    expect(reachable.has(positionKey(at(42, 14)))).toBe(false) // the Records Hall
+    expect(reachable.has(positionKey(at(42, 2)))).toBe(false) // the Registry Office
   })
 
   it('has no other way into the Records Wing than the corridor', () => {
     // With the active layout closed in A, the only route is B; with A open, only A. Never neither.
     for (const layout of ['A', 'B'] as const) {
       const world = createNullArchiveWorld(0)
-      const route = findPathTo(worldGrid(world, { layout }), start, at(17, 7))
+      const route = findPathTo(worldGrid(world, { layout }), start, at(42, 14))
       expect(route).not.toBeNull()
       const cells = route?.filter((tile) => NULL_ARCHIVE_MAP.tiles[tile.y]?.[tile.x] === 'corridor') ?? []
       const layoutCells = NULL_ARCHIVE_MAP.corridorLayouts[layout].map(positionKey)
@@ -318,15 +326,17 @@ describe('the mission validator catches broken data', () => {
   })
 
   it('flags a vault that can be reached while it is still locked', () => {
-    // Knock a hole in the vault wall at (16,9): now you can walk round the locked door.
-    const tiles = good.map.tiles.map((row, y) => row.map((tile, x) => (x === 16 && y === 9 ? ('floor' as const) : tile)))
-    expect(problemsFor({ ...good, map: { ...good.map, tiles } })).toMatch(/vault slot "vault-V1" can be reached while the vault is still locked/)
+    // Knock a hole in the vault wall at (39,22), from the service passage: now you can walk round the locked door.
+    // (The hole is made part of the vault zone, so the world still passes the structural checks.)
+    const tiles = good.map.tiles.map((row, y) => row.map((tile, x) => (x === 39 && y === 22 ? ('floor' as const) : tile)))
+    const zones = good.map.zones.map((zone) => (zone.id === 'restrictedVault' ? { ...zone, rects: [...zone.rects, { x: 39, y: 22, width: 1, height: 1 }] } : zone))
+    expect(problemsFor({ ...good, map: { ...good.map, tiles, zones } })).toMatch(/vault slot "vault-V1" can be reached while the vault is still locked/)
   })
 
   it('flags furniture in the wrong room', () => {
     // The ledger belongs in the Registry Office, not the Index Hall.
-    const tiles = good.map.tiles.map((row, y) => row.map((tile, x) => (x === 5 && y === 1 ? ('furniture' as const) : tile)))
-    const moved = patchFields({ ...good, map: { ...good.map, tiles } }, 'ledger', { position: { x: 5, y: 1 } })
+    // (3,2) is a filing drawer in the Index Hall.
+    const moved = patchFields(good, 'ledger', { position: { x: 3, y: 2 } })
     expect(problemsFor(moved)).toMatch(/ledger "ledger" should be in registryOffice, found indexHall/)
   })
 

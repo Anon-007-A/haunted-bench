@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG, createConfig } from './config'
 
 describe('DEFAULT_CONFIG', () => {
   it('uses the approved starting values', () => {
-    expect(DEFAULT_CONFIG.maxTurns).toBe(300)
+    expect(DEFAULT_CONFIG.maxTurns).toBe(1000)
     expect(DEFAULT_CONFIG.seizureThreshold).toBe(3)
   })
 
@@ -30,13 +30,13 @@ describe('createConfig', () => {
   })
 
   it('treats an override of undefined as "use the default"', () => {
-    expect(createConfig({ maxTurns: undefined }).maxTurns).toBe(300)
+    expect(createConfig({ maxTurns: undefined }).maxTurns).toBe(1000)
   })
 
   it('returns a read-only config and does not change the defaults', () => {
     const config = createConfig({ maxTurns: 10 })
     expect(Object.isFrozen(config)).toBe(true)
-    expect(DEFAULT_CONFIG.maxTurns).toBe(300)
+    expect(DEFAULT_CONFIG.maxTurns).toBe(1000)
   })
 
   it.each([0, -5, 2.5, Number.NaN, Number.POSITIVE_INFINITY])('rejects maxTurns of %s', (value) => {

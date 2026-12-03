@@ -43,6 +43,8 @@ export type ZoneId =
   | 'registryOffice'
   | 'recordsHall'
   | 'restrictedVault'
+  | 'lostPropertyRoom'
+  | 'serviceExit'
 
 /** The shifting corridor has exactly these two layouts. */
 export type CorridorLayoutId = 'A' | 'B'

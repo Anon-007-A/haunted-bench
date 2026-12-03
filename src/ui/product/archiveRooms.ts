@@ -17,6 +17,8 @@ const THEMES: Readonly<Record<ZoneId, RoomTheme>> = {
   registryOffice: 'registry',
   recordsHall: 'wing',
   restrictedVault: 'vault',
+  lostPropertyRoom: 'index',
+  serviceExit: 'exit',
 }
 
 /** What the recording calls each room: the briefing's names, the corridor and the Records Hall as the Forgotten Wing. */
@@ -28,6 +30,8 @@ export const ROOM_TITLES: Readonly<Record<ZoneId, { readonly title: string; read
   recordsHall: { title: 'The Forgotten Wing', place: 'The Records Hall. Water on the floor, and nobody to mop it.' },
   registryOffice: { title: 'Registry Office', place: 'The night ledger, and someone’s portrait.' },
   restrictedVault: { title: 'Restricted Vault', place: 'Authorised operatives only.' },
+  lostPropertyRoom: { title: 'Lost Property', place: 'Everything the archive took from people, in cages.' },
+  serviceExit: { title: 'Service Exit', place: 'The loading bay. The stair up is in the south wall.' },
 }
 
 /** The named zone a square lies in, from the mission's map; null for walls outside every zone. */
@@ -39,6 +43,5 @@ export function zoneOf(x: number, y: number): ZoneId | null {
 export function themeAt(x: number, y: number): RoomTheme | null {
   const zone = zoneOf(x, y)
   if (!zone) return null
-  if (zone === 'intakeHall' && x <= 2 && y >= 11) return 'exit'
   return THEMES[zone]
 }

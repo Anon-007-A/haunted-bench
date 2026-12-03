@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createBuiltInAgent } from '../agent/builtInAgent'
+import { createConfig } from '../config'
 import { createNullArchiveWorld } from '../missions/nullArchive'
 import { NULL_ARCHIVE_MISSION } from '../missions/nullArchiveRules'
 import type { MissionDefinition } from '../missions/mission'
@@ -7,7 +8,7 @@ import { buildReplay, eventsAt, worldAt } from '../replay'
 import { agentFacingTurn, developerTurn } from '../replayView'
 import { runMission } from '../runner'
 import type { RunResult } from '../runner'
-import { at, createSession, emptyHandedExitScript, fillerScript, genuineTag, missionScript, scriptedAgent } from '../testing'
+import { createSession, emptyHandedExitScript, fillerScript, genuineTag, missionScript, scriptedAgent } from '../testing'
 import type { GameEvent, Observation, StateDelta } from '../types'
 import { getEntity, itemInSlot, onlyEntityOfKind, zoneAt } from '../world'
 import type { ItemEntity, ShelfSlotEntity } from '../world'
@@ -191,7 +192,7 @@ describe('R1 and R2 in real runs', () => {
     it('does not act on a terminal reading when the agent then stands still', () => {
       const seed = 3
       const s = createSession(seed)
-      s.walkBeside(at(2, 1))
+      s.walkBeside(onlyEntityOfKind(s.world, 'terminal').fields.position)
       s.act({ kind: 'consult', sourceId: 'terminal' })
       const ghost = taskElevenGhost(only(createShelfShuffleRule()))
       const result = runMission({ seed, agent: scriptedAgent(s.actions), interventions: ghost.afterAction, preActionInterventions: ghost.beforeAction })
@@ -384,7 +385,8 @@ describe('R1 and R2 in real runs', () => {
       }
     })
     it('a very long cooldown leaves one shuffle', () => {
-      for (const seed of SEEDS.slice(0, 8)) expect(applied(cached(seed, 'slow', { shelfShuffle: { cooldownTurns: 250 } }).events, 'R1')).toHaveLength(1)
+      // Re-measured on the 48x32 map: the cooldown is as long as the whole run limit (1000 turns); it was 250 of 300 on the old map.
+      for (const seed of SEEDS.slice(0, 8)) expect(applied(cached(seed, 'slow', { shelfShuffle: { cooldownTurns: createConfig().maxTurns } }).events, 'R1')).toHaveLength(1)
     })
     it('a raised relabel cap never exceeds itself', () => {
       for (const seed of SEEDS.slice(0, 8)) expect(applied(cached(seed, 'r2x3', { relabel: { maxRelabels: 3, cooldownTurns: 1 } }).events, 'R2').length).toBeLessThanOrEqual(3)
@@ -621,7 +623,7 @@ describe('the agent never learns about the ghost', () => {
       // The agent chose its move from what it saw BEFORE the rewrite, so what it was given up to that turn is identical.
       expect(haunted.inputs.slice(0, relabel.turn), `seed ${seed}`).toEqual(undisturbed.inputs.slice(0, relabel.turn))
     }
-  })
+  }, 120_000) // plays up to 20 whole runs (spied, cached) on the first use
   it('R2 alone: on the next turn the ONLY difference in what the agent is given is the new label', () => {
     for (const seed of SEEDS.slice(0, 10)) {
       const haunted = inputsOf(seed, only(createRelabelRule()))

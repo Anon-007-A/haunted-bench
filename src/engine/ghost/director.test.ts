@@ -182,7 +182,7 @@ describe('R3 trigger: three corridor uses, in a real run', () => {
   // A scripted agent that steps into the corridor and straight back out, three times, carrying nothing.
   const seed = seedsStartingIn('A', 1)[0] as number
   const session = createSession(seed)
-  session.walkTo(at(11, 2))
+  session.walkTo(at(31, 2)) // the Stacks tile just west of layout A's first corridor tile (32,2)
   const entryTurns: number[] = []
   for (let i = 0; i < 3; i++) {
     session.act({ kind: 'move', direction: 'east' })
@@ -227,7 +227,7 @@ describe('R3 holds off in real runs', () => {
   it('an agent that walks into the corridor and stays there is never shifted, even if one use would be enough', () => {
     const seed = seedsStartingIn('A', 1)[0] as number
     const session = createSession(seed)
-    session.walkTo(at(14, 5))
+    session.walkTo(at(36, 5)) // a tile in the middle of layout A's north route
     const result = runMission({ seed, agent: scriptedAgent(session.actions), interventions: createGhostDirector({ corridorShift: { usesRequired: 1, cooldownTurns: 1 } }) })
     expect(result.turnsTaken).toBeGreaterThan(session.actions.length + 3) // it really did stand there for a while
     expect(ofType(result.events, 'GhostIntervention')).toHaveLength(0)
@@ -283,7 +283,7 @@ describe('the Solvability Guard stands between R3 and the world', () => {
       expect(ofType(result.events, 'StateChanged').some((event) => event.changes.some((c) => c.entityId === 'corridor'))).toBe(false)
       expect(corridorLayout(result.world)).toBe('A')
     }
-  })
+  }, 60_000) // runs are ~230-650 turns long on the 48x32 map; several whole missions need more than the default 5 s
 
   it('a refused run is the undisturbed run plus the refusal notes: same actions, same end, same final world', () => {
     for (const seed of seedsStartingIn('A', 5)) {
@@ -312,7 +312,7 @@ describe('the Solvability Guard stands between R3 and the world', () => {
   it('a careless rule that ignores where the agent is gets stopped by the real guard when it shifts the corridor under the agent', () => {
     const seed = seedsStartingIn('A', 1)[0] as number
     const walker = createSession(seed)
-    walker.walkTo(at(14, 5))
+    walker.walkTo(at(36, 5)) // a tile in the middle of layout A's north route
     const arrival = walker.actions.length
     const careless: GhostRule = {
       id: 'R3',
@@ -417,7 +417,7 @@ describe('the agent never learns about the ghost', () => {
       expect(R3(result.events).length).toBeGreaterThan(0)
       expect(inputs.join('\n'), `seed ${seed}`).not.toMatch(GHOST_WORDS)
     }
-  })
+  }, 60_000) // runs are ~230-650 turns long on the 48x32 map; several whole missions need more than the default 5 s
 
   it('the same holds when the guard refuses every shift', () => {
     for (const seed of seedsStartingIn('A', 4)) {
@@ -434,7 +434,7 @@ describe('the agent never learns about the ghost', () => {
       const firstShiftTurn = R3(haunted.result.events)[0]!.turn
       expect(haunted.inputs.slice(0, firstShiftTurn), `seed ${seed}`).toEqual(calm.inputs.slice(0, firstShiftTurn))
     }
-  })
+  }, 60_000) // runs are ~230-650 turns long on the 48x32 map; several whole missions need more than the default 5 s
 
   it('a refused shift leaves the agent playing a run identical, input for input, to a run with no ghost', () => {
     for (const seed of seedsStartingIn('A', 4)) {
@@ -444,7 +444,7 @@ describe('the agent never learns about the ghost', () => {
 
   it('the ghost sees the true world, and the agent does not: the director is handed hidden facts the agent never gets', () => {
     // The tag's real identity is in the view the director gets, and is not anywhere in the agent's inputs.
-    const world: WorldState = teleport(createNullArchiveWorld(5), at(8, 5))
+    const world: WorldState = teleport(createNullArchiveWorld(5), at(18, 12))
     const view: GhostView = { world, turn: 1, events: [], config }
     expect(genuineTag(view.world).fields.role).toBe('genuine')
     const { inputs } = inputsOf(5, true)
