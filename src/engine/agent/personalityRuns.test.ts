@@ -388,7 +388,7 @@ describe('determinism and the traces themselves', () => {
   it('a real trace has everything the task asks for, in plain data', () => {
     const t = run('methodical', true, 3).sample!
     expect(t).toBeDefined()
-    expect(Object.keys(t).sort()).toEqual(['action', 'alternatives', 'goal', 'goalLacksInformation', 'information', 'intent', 'personality', 'score', 'turn', 'unreachable', 'weights', 'why'].sort())
+    expect(Object.keys(t).sort()).toEqual(['action', 'alternatives', 'goal', 'goalLacksInformation', 'information', 'intent', 'missing', 'personality', 'score', 'turn', 'unreachable', 'weights', 'why'].sort())
     expect(JSON.parse(JSON.stringify(t))).toEqual(t)
     expect(t.why.length).toBeGreaterThan(10)
     expect(t.alternatives.every((a) => a.whyNot.length > 10)).toBe(true)

@@ -119,7 +119,7 @@ describe('the Experiment Director’s interventions', () => {
         }
       }
     }
-  })
+  }, 300_000) // 40 whole runs; past 60 s when the whole suite runs in parallel
 
   it('the agent is never told: nothing it receives mentions the Director', () => {
     const inputs: string[] = []

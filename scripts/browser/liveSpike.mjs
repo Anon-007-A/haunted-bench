@@ -66,7 +66,7 @@ await runChecks(async (check) => {
   // 2. The agent's intention, before the attack.
   const intentBefore = await p.eval(`document.querySelector('[data-testid=spike-intent]').innerText`)
   const tileBefore = await p.eval(`document.querySelector('.scene__tile[data-x="32"][data-y="2"]')?.dataset.kind ?? null`)
-  check('before the attack: the intent line shows what the agent means to do, from its own view', /Exploring The Stacks|Exploring The Forgotten Wing|Going/.test(intentBefore) && !/tag-\d|record-\d|header|genuine|decoy/.test(intentBefore), intentBefore)
+  check('before the attack: the intent line shows what the agent means to do, from its own view', /^(Searching|Exploring|Going|Carrying)/.test(intentBefore) && !/tag-\d|record-\d|header|genuine|decoy/.test(intentBefore), intentBefore)
   await shot('1-intention-before-attack')
 
   // 3. The attack, at displayed turn T.

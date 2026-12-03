@@ -17,6 +17,7 @@ import type { PolicyWeights } from './personalities'
 import { staleStepsTo } from './policy'
 import type { Blocked, Decision, ScoreParts, ScoredIntent } from './policy'
 import { nearestBeside } from './navigation'
+import { activeGoal } from './goals'
 import { CLAIM } from './vocabulary'
 
 export interface AlternativeTrace {
@@ -33,6 +34,11 @@ export interface DecisionTrace {
   /** The personality whose weights made the decision ("custom" for hand-set weights). */
   readonly personality: PersonalityId | 'custom'
   readonly goal: string | null
+  /**
+   * What the active goal still needs to be told, as the names of claims (for example "codePart2"). From the agent's own
+   * beliefs; never a value.
+   */
+  readonly missing: readonly string[]
   readonly intent: {
     readonly id: string
     readonly cls: IntentClass
@@ -198,6 +204,7 @@ export function explainDecision(b: Beliefs, decision: Decision, weights: PolicyW
     turn: b.turn,
     personality,
     goal: decision.goal,
+    missing: [...(activeGoal(b)?.missingInformation?.(b) ?? [])].map(String),
     intent: decision.intent
       ? {
           id: decision.intent.id,
