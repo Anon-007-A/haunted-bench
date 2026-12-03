@@ -63,6 +63,7 @@ export const REDACTOR_VERBS: Readonly<Record<string, { readonly did: string; rea
 export const DIRECTOR_VERBS: Readonly<Record<string, { readonly did: string; readonly tried: string }>> = {
   D1: { did: 'shuffled the Stacks: an item there was moved to a different shelf', tried: 'shuffle the Stacks' },
   D2: { did: 'shifted the corridor: one route closed and the other opened', tried: 'shift the corridor' },
+  D3: { did: 'took what the agent was carrying and put it in Lost Property', tried: 'take what the agent was carrying' },
 }
 const UNKNOWN_REDACTOR = { did: 'changed something in the archive', tried: 'change something in the archive' }
 const verbsFor = (ruleId: string) => REDACTOR_VERBS[ruleId] ?? UNKNOWN_REDACTOR

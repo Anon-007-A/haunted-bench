@@ -61,6 +61,12 @@ export interface Intervention {
   readonly deltas: readonly StateDelta[]
   /** The Experiment Director's command behind this intervention, copied onto its logged event (experiment.ts). */
   readonly directorCommand?: DirectorCommandRecord
+  /**
+   * The proposer already knows the act cannot be carried out as given (a Director command whose target is gone by the
+   * time it acts). It is logged as refused, with this check and finding, and nothing changes. Never used to bypass the
+   * Solvability Guard: a proposal without it is always vetted.
+   */
+  readonly refusal?: { readonly check: string; readonly finding: string }
 }
 
 export interface InterventionContext {
@@ -130,6 +136,8 @@ export interface RunController {
   result(): RunResult
   /** The log so far, as a copy (for a live experiment's screen). Engine-side: never given to the agent. */
   events(): readonly GameEvent[]
+  /** The true world now (for a live experiment checking a command before queueing it). Engine-side only. */
+  world(): WorldState
 }
 
 /** The run was told one personality and given an agent that plays another. Nothing was run or logged. */
@@ -221,6 +229,19 @@ export function createRun(options: RunOptions): RunController {
   function applyInterventions(source: InterventionSource | undefined): void {
     if (!source) return
     for (const intervention of source({ world, turn, events: recorder.snapshot(), config })) {
+      if (intervention.refusal) {
+        recorder.append({
+          type: 'InterventionSuppressed',
+          turn,
+          ruleId: intervention.ruleId,
+          failedChecks: [intervention.refusal.check],
+          evidenceEventIds: [...intervention.evidenceEventIds],
+          description: intervention.description,
+          findings: [intervention.refusal.finding],
+          ...(intervention.directorCommand ? { directorCommand: intervention.directorCommand } : {}),
+        })
+        continue
+      }
       // Every proposed change is checked against the TRUE world first. A change that would make the
       // mission impossible is refused whole: no part of it is applied, and only the engine's log
       // hears about it (the agent is never told).
@@ -351,6 +372,9 @@ export function createRun(options: RunOptions): RunController {
     },
     events() {
       return recorder.snapshot()
+    },
+    world() {
+      return world
     },
   }
 }

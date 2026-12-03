@@ -58,7 +58,7 @@ export interface Experiment {
 export const DIRECTOR_TOKENS = 1
 /** The rule IDs the Director's interventions are logged under. Never a Redactor rule's ID. */
 export const DIRECTOR_RULE_IDS: Readonly<Record<DirectorAct, string>> = { shuffleShelves: 'D1', shiftCorridor: 'D2' }
-export const isDirectorRule = (ruleId: string) => ruleId === 'D1' || ruleId === 'D2'
+export const isDirectorRule = (ruleId: string) => ruleId === 'D1' || ruleId === 'D2' || ruleId === 'D3'
 
 /** The standard experiment: every rule, default settings, normal sight. The same run the client flow always made. */
 export const STANDARD_PLAN: ExperimentPlan = Object.freeze({ rules: [...EXPERIMENT_RULES], intensity: 'standard', lighting: 'lit' })

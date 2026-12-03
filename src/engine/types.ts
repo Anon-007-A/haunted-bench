@@ -339,6 +339,8 @@ export interface GhostInterventionEvent extends EventBase {
 export interface DirectorCommandRecord {
   readonly act: string
   readonly target?: Position
+  /** For taking what the agent carries: which kind of item, when it carries two kinds. */
+  readonly item?: string
 }
 
 /**

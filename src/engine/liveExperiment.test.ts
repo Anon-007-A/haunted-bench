@@ -126,13 +126,16 @@ describe('a live experiment', () => {
     expect(inputs.join('\n')).not.toMatch(/Director|\bD[123]\b|experiment/i)
   })
 
-  it('a spent act, an unknown act, or a command after the end is refused and changes nothing', () => {
+  it('a queued act cannot be queued again, a spent act cannot be used again, and nothing can be commanded after the end', () => {
     const live = createLiveExperiment({ seed: SEED, agent: agent(), plan: PLAN })
     live.step()
     expect(live.command({ act: 'shiftCorridor' }).ok).toBe(true)
-    expect(live.command({ act: 'shiftCorridor' })).toEqual({ ok: false, reason: 'That act has already been used in this experiment.' })
-    expect(live.command({ act: 'shuffleShelves' }).ok).toBe(false)
-    expect(directed.command({ act: 'shiftCorridor' }).ok).toBe(false)
+    expect(live.command({ act: 'shiftCorridor' })).toEqual({ ok: false, reason: 'That act is already on its way: it takes effect this turn.' })
+    live.step()
+    expect(live.acts().spent).toEqual(['shiftCorridor'])
+    expect(live.command({ act: 'shiftCorridor' })).toEqual({ ok: false, reason: 'You have already used that act in this experiment.' })
+    expect(live.command({ act: 'nonsense' as never }).ok).toBe(false)
+    expect(directed.command({ act: 'shiftCorridor' })).toEqual({ ok: false, reason: 'The experiment has ended.' })
   })
 
   it('a shift the Solvability Guard refuses is logged as refused, with the command, and nothing changes', () => {
