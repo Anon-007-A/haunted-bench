@@ -190,8 +190,8 @@ await runChecks(async (check) => {
     const m = await p.eval(layoutProbe)
     check(`#/recording at ${width}px: no horizontal overflow, nothing spills`, m.scrollW === m.vw && m.offscreen.length === 0 && m.spilled.length === 0, m)
     const fit = await p.eval(`(() => { const b = document.querySelector('[data-testid=recording] .recording__frame'); const c = [...document.querySelectorAll('.playback > *')].map((el) => el.getBoundingClientRect()); return { box: b.clientWidth, content: b.scrollWidth, controlsInside: c.every((r) => r.left >= 0 && r.right <= document.documentElement.clientWidth) } })()`)
-    // At 320px the 320px-wide scene scrolls sideways inside its frame; at every other width it fits.
-    check(`#/recording at ${width}px: ${width <= 320 ? 'the scene scrolls inside its frame' : 'the scene fits its frame'} and every control is on screen`, (width <= 320 ? fit.content > fit.box : fit.content <= fit.box) && fit.controlsInside, fit)
+    // The scene is a camera window that is never wider than its frame: it fits at every width.
+    check(`#/recording at ${width}px: the scene fits its frame and every control is on screen`, fit.content <= fit.box && fit.controlsInside, fit)
     await p.click(`document.querySelector('.playback [aria-label=Pause]')`)
     await p.click($('[aria-label="Last turn"]'))
     const end = await p.eval(layoutProbe)

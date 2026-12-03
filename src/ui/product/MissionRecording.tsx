@@ -9,6 +9,9 @@ import { useReplayPlayback } from '../useReplayPlayback'
 import { feedBefore, feedForTurn, outcomeAt, redactorSoFar } from './missionFeed'
 import type { FeedTurn } from './missionFeed'
 import { ArchiveScene, SceneMinimap } from './ArchiveScene'
+import type { SceneCaption } from './ArchiveScene'
+import { ROOM_TITLES, zoneOf } from './archiveRooms'
+import type { AgentView } from '../agentViewModel'
 import { RecordingLegend } from './RecordingLegend'
 import { currentAgent } from './currentAgent'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
@@ -116,13 +119,15 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
   const redactor = redactorSoFar(replay, turn)
   const outcome = outcomeAt(replay, turn)
   const redactorActs = now.lines.some((line) => line.tone === 'redactor' || line.tone === 'redactorRefused')
+  const recent = [view, ...[1, 2, 3].map((back) => (turn - back >= 0 ? buildAgentView(replay, turn - back) : null))]
+  const caption = turn === replay.lastTurn && outcome?.end?.outcome === 'success' ? ESCAPED : captionFor(recent)
   return (
     <section className="recording" aria-label="Recording" data-testid="recording" data-turn={turn} data-last-turn={replay.lastTurn}>
       <div className="recording__stage">
         <section className={`recording__main${redactorActs ? ' recording__main--redactor' : ''}`} aria-label="What the agent saw">
           <div className="recording__screen">
             <div className="recording__frame">
-              <ArchiveScene view={view} look={look} redactor={{ active: redactorActs, level: redactor.changed }} />
+              <ArchiveScene view={view} look={look} redactor={{ active: redactorActs, level: redactor.changed }} caption={caption} />
             </div>
             {/* The playback overlay on the screen: decoration repeating what the controls and the log say. */}
             <div className="recording__overlay" aria-hidden="true">
@@ -204,6 +209,36 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
       )}
     </section>
   )
+}
+
+const roomAt = (view: AgentView | null) => (view?.position ? zoneOf(view.position.x, view.position.y) : null)
+
+const ESCAPED: SceneCaption = { kind: 'escaped', title: 'Out', line: 'Up the service stairwell, out of the Null Archive.' }
+
+/** What happened between two consecutive views that earns a card: a new room walked into, or an item picked up. */
+function eventBetween(now: AgentView, before: AgentView | null): SceneCaption | null {
+  const room = roomAt(now)
+  const was = roomAt(before)
+  if (room && before && (!before.position || ROOM_TITLES[room].title !== ROOM_TITLES[was ?? room].title || (was !== room && room === 'recordsHall')))
+    return { kind: 'room', title: ROOM_TITLES[room].title, line: ROOM_TITLES[room].place }
+  const had = new Set((before?.inventory ?? []).map((item) => `${item.kind}:${item.label}`))
+  const taken = now.inventory.find((item) => !had.has(`${item.kind}:${item.label}`))
+  if (taken) return { kind: 'taken', title: 'Taken', line: `${taken.kind === 'record' ? 'A record' : 'A clearance tag'} labelled “${taken.label}”.` }
+  return null
+}
+
+/**
+ * The card over the scene this turn, from the agent's own views of this turn and the three before it: the room it has
+ * just walked into, or an item it has just picked up (what the Carrying line already says), held for three turns.
+ */
+function captionFor(recent: readonly (AgentView | null)[]): SceneCaption | null {
+  for (let i = 0; i < 3; i++) {
+    const now = recent[i]
+    if (!now) return null
+    const event = eventBetween(now, recent[i + 1] ?? null)
+    if (event) return event
+  }
+  return null
 }
 
 function FeedEntry({ entry, current = false }: { readonly entry: FeedTurn; readonly current?: boolean }) {

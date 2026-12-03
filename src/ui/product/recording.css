@@ -214,7 +214,7 @@
 
 .recording__stage {
   display: grid;
-  grid-template-columns: max-content minmax(16rem, 20rem);
+  grid-template-columns: minmax(0, max-content) minmax(16rem, 20rem);
   justify-content: center;
   gap: 0.9rem;
   align-items: stretch;
@@ -267,7 +267,7 @@
   position: relative;
   max-width: 100%;
   width: max-content;
-  overflow-x: auto;
+  overflow: hidden;
   border: 1px solid #000;
   background: #040506;
   box-shadow: 0 0 0 1px #2a241b;

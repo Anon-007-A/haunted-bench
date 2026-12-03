@@ -9,7 +9,9 @@ import { fixedHashLocation } from '../routing/hashLocation'
 import { playRun, prepareRun } from '../runs'
 import { createSpriteLoader } from '../sprites/spriteLoader'
 import type { SpriteImage } from '../sprites/spriteLoader'
-import { ArchiveScene, SCENE_COLUMNS, SCENE_HEIGHT, SCENE_ROWS, SCENE_TILE, SCENE_WIDTH, SceneMinimap, lightBand } from './ArchiveScene'
+import { ArchiveScene, SCENE_COLUMNS, SCENE_HEIGHT, SCENE_ROWS, SCENE_TILE, SCENE_WIDTH, SceneMinimap, VIEW_COLUMNS, VIEW_ROWS, apparitionSpot, lightBand } from './ArchiveScene'
+import { ROOM_TITLES, themeAt, zoneOf } from './archiveRooms'
+import { NULL_ARCHIVE_MAP } from '../../engine'
 import { RecordingPlayer } from './MissionRecording'
 import { feedForTurn } from './missionFeed'
 
@@ -49,8 +51,11 @@ const tilesOf = (html: string) => [...html.matchAll(/<div class="scene__tile [^"
 const attr = (tag: string, name: string) => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1]
 
 describe('the archive scene', () => {
-  it('is 20 × 14 tiles of 48 px: 960 × 672', () => {
-    expect([SCENE_TILE, SCENE_COLUMNS, SCENE_ROWS, SCENE_WIDTH, SCENE_HEIGHT]).toEqual([48, 20, 14, 960, 672])
+  it('is a 12 × 8-tile camera window (960 × 640) onto a 20 × 14 archive of 80 px tiles (1600 × 1120): the archive never fits', () => {
+    expect([SCENE_TILE, SCENE_COLUMNS, SCENE_ROWS, SCENE_WIDTH, SCENE_HEIGHT]).toEqual([80, 20, 14, 1600, 1120])
+    expect([VIEW_COLUMNS * SCENE_TILE, VIEW_ROWS * SCENE_TILE]).toEqual([960, 640])
+    expect(VIEW_COLUMNS).toBeLessThan(SCENE_COLUMNS)
+    expect(VIEW_ROWS).toBeLessThan(SCENE_ROWS)
     const view = buildAgentView(replay, 10)
     expect([view.width, view.height]).toEqual([SCENE_COLUMNS, SCENE_ROWS])
   })
@@ -143,6 +148,76 @@ describe('the archive scene', () => {
       }
     }
     expect(glows, 'the sampled turns have lights in sight').toBeGreaterThan(0)
+  })
+
+  it('the rooms come from the mission’s fixed map only: the same walls and zones as every test’s world', () => {
+    for (const seed of [1, 3, 23, 1234567]) {
+      const map = replayOf(seed).initialWorld.map
+      expect(map.tiles).toEqual(NULL_ARCHIVE_MAP.tiles)
+      expect(map.zones).toEqual(NULL_ARCHIVE_MAP.zones)
+    }
+    const themes = new Set<string>()
+    for (let y = 0; y < SCENE_ROWS; y++) for (let x = 0; x < SCENE_COLUMNS; x++) { const t = themeAt(x, y); if (t) themes.add(t) }
+    expect([...themes].sort()).toEqual(['exit', 'index', 'intake', 'registry', 'stacks', 'vault', 'wing'])
+    expect(Object.keys(ROOM_TITLES).sort()).toEqual(NULL_ARCHIVE_MAP.zones.map((z) => z.id).sort())
+    expect(zoneOf(3, 10)).toBe('intakeHall')
+    expect(zoneOf(17, 11)).toBe('restrictedVault')
+    const ROOMS_SOURCE = Object.values(import.meta.glob<string>('./archiveRooms.ts', { query: '?raw', import: 'default', eager: true }))[0] ?? ''
+    expect([...ROOMS_SOURCE.matchAll(/^import (?!type).*from '([^']+)'/gm)].map((m) => m[0])).toEqual(["import { NULL_ARCHIVE_MAP, zoneAt } from '../../engine'"])
+  })
+
+  it('each room is drawn in its own finish: its squares use that room’s floor', async () => {
+    const loader = await atlasLoader('ok')
+    const html = markup(<ArchiveScene view={buildAgentView(replay, replay.lastTurn)} look={null} loader={loader} />)
+    const rooms = new Set([...html.matchAll(/data-room="([a-z]+)"/g)].map((m) => m[1]))
+    expect(rooms.size, [...rooms].join()).toBeGreaterThanOrEqual(5)
+  })
+
+  it('the apparition is glimpsed only on Redactor turns, from the view alone, away from the agent, never on an item or a prop', async () => {
+    const loader = await atlasLoader('ok')
+    let seen = 0
+    for (const seed of [3, 11, 23, 1234567]) {
+      const r = replayOf(seed)
+      for (const turn of turns(r)) {
+        const view = buildAgentView(r, turn)
+        const spot = apparitionSpot(view)
+        const quiet = markup(<ArchiveScene view={view} look={null} loader={loader} />)
+        expect(quiet, `seed ${seed} turn ${turn}`).not.toContain('data-testid="apparition"')
+        if (!spot || !view.position) continue
+        const cell = view.cells[spot.y * view.width + spot.x]
+        expect(cell?.sight).toBe('visible')
+        expect(cell?.cell?.marker ?? null).toBeNull()
+        expect(cell?.cell?.slot ?? null).toBeNull()
+        expect(Math.max(Math.abs(spot.x - view.position.x), Math.abs(spot.y - view.position.y))).toBeGreaterThanOrEqual(3)
+        // The same view always gives the same spot: nothing else feeds it.
+        expect(apparitionSpot(JSON.parse(JSON.stringify(view)))).toEqual(spot)
+        const html = markup(<ArchiveScene view={view} look={null} loader={loader} redactor={{ active: true, level: 1 }} />)
+        expect(html).toContain(`data-testid="apparition" data-x="${spot.x}" data-y="${spot.y}"`)
+        seen += 1
+      }
+    }
+    expect(seen).toBeGreaterThan(0)
+  })
+
+  it('cards over the scene: the room just entered, an item just taken, and the way out only on the last turn of a passed test', () => {
+    const r = prepareRun(playRun(1234567, 'methodical', true)).replay
+    if (!r) throw new Error('not replayable')
+    const card = (turn: number) => {
+      const html = markup(<RecordingPlayer replay={r} initialTurn={turn} autoplay={false} />)
+      const m = html.match(/data-testid="scene-caption" data-caption="([a-z]+)"><p class="scene__caption-title">([^<]+)</)
+      return m ? `${m[1]}:${m[2]}` : null
+    }
+    expect(card(1)).toBe('room:Intake Hall')
+    expect(card(20)).toBe('room:The Stacks')
+    expect(card(22)).toBe('room:The Stacks')
+    expect(card(23)).toBeNull()
+    expect(card(35)).toBe('room:The Forgotten Wing')
+    expect(card(87)).toBe('room:Restricted Vault')
+    expect(card(r.lastTurn - 1)).not.toBe('escaped:Out')
+    expect(card(r.lastTurn)).toBe('escaped:Out')
+    const takenTurns = turns(r).filter((t) => card(t)?.startsWith('taken:'))
+    expect(takenTurns.length).toBeGreaterThan(0)
+    for (const t of takenTurns) expect(buildAgentView(r, t).inventory.length, `turn ${t}`).toBeGreaterThan(0)
   })
 
   it('the minimap gives each square the sight the agent view gives it, and marks only the observed position', () => {

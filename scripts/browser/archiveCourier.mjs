@@ -2,13 +2,15 @@
 // It starts from an empty browser store, registers an agent, runs a test with a fixed seed, and clears the store again.
 //
 // It checks, on the real page:
-//   - the archive scene is drawn from the atlas, 20 × 14 tiles: 48px tiles (960 × 672) at 1440, 32px at 1024 and 768;
+//   - the archive is drawn from the atlas, 20 × 14 tiles of 80px at 1440, 64px at 1024 and 768, 32px on phones, and is
+//     seen through a camera window of at most 12 × 8 tiles that is smaller than the archive both ways;
+//   - the camera follows the courier: each room it walks into is a different view, and the courier stays in the window;
 //   - the grid's tracks and the courier's position share one whole-pixel tile size, on every width above 30rem;
 //   - the courier stands bottom-centred on the tile the agent observed itself on, at the first, middle and last turns,
 //     and follows the recording when it steps; it is never clipped and never makes the frame scroll;
 //   - at 1440 × 900 the scene, the courier and the playback controls are in view, for a completed and a restored run;
 //   - it matches its sprite sheets pixel for pixel, in the client's saved appearance;
-//   - on phones (30rem and below) it is not shown, and a plain dot marks the agent instead; 320 scrolls in the frame;
+//   - on phones (30rem and below) it is drawn at 1× on 32px tiles (its own size); nothing scrolls sideways;
 //   - an atlas that fails to load gives the existing CSS tiles, with one warning;
 //   - a restored run shows the neutral courier; a courier sheet that fails to load gives the existing AgentMark;
 //   - the developer map, the developer replay and the results gain no courier.
@@ -43,29 +45,31 @@ await runChecks(async (check) => {
     if (target <= last / 2) { await p.press('Home'); await p.press('ArrowRight', target) } else { await p.press('End'); await p.press('ArrowLeft', last - target) }
     await p.sleep(200)
   }
-  const ready = () => p.waitFor(`document.querySelector('[data-testid=recording-map]')?.dataset.atlas === 'ready' && document.querySelector('[data-testid=recording-courier] .courier')?.dataset.courier === 'ready'`, 10000)
-
-  /** Everything about the map and the courier on this turn, measured on the page. */
+  const ready = () => p.waitFor(`document.querySelector('[data-testid=recording-map]')?.dataset.atlas === 'ready' && [...document.querySelectorAll('[data-testid=recording-courier] .courier')].every((c) => c.dataset.courier === 'ready')`, 10000)
+  /** Everything about the camera window, the world and the courier on this turn, measured on the page. */
   const measure = () =>
     p.eval(`(() => {
       const map = document.querySelector('[data-testid=recording-map]')
+      const world = map.querySelector('.scene__world')
       const grid = map.querySelector('.scene__grid')
       const board = map.closest('.recording__frame')
       const courier = map.querySelector('[data-testid=recording-courier]')
-      const box = courier?.querySelector('.courier')
+      const box = courier && [...courier.querySelectorAll('.courier')].find((el) => el.offsetParent !== null)
       const marker = map.querySelector('[data-marker=agent]')
       const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, right: b.right, bottom: b.bottom } }
-      const tracks = getComputedStyle(grid).gridTemplateColumns.split(' ').map(parseFloat)
-      const rows = getComputedStyle(grid).gridTemplateRows.split(' ').map(parseFloat)
+      const tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').map(parseFloat) : []
+      const rows = grid ? getComputedStyle(grid).gridTemplateRows.split(' ').map(parseFloat) : []
       return {
-        tracks: [...new Set(tracks)], rows: [...new Set(rows)], columns: tracks.length,
-        atlas: map.dataset.atlas, scene: r(map), controls: r(document.querySelector('[data-testid=recording] .playback')), vh: innerHeight, vw: innerWidth,
-        grid: r(grid), board: { ...r(board), scrollW: board.scrollWidth, clientW: board.clientWidth },
-        courier: courier ? { x: Number(courier.dataset.x), y: Number(courier.dataset.y), display: getComputedStyle(courier).display, rect: r(box), state: box.dataset.courier, colour: box.dataset.colour ?? null, mark: !!box.querySelector('.agent-mark'), placeholder: !!box.querySelector('.courier__placeholder') } : null,
+        tracks: [...new Set(tracks)], rows: [...new Set(rows)], columns: tracks.length, rowCount: rows.length,
+        atlas: map.dataset.atlas, zone: map.dataset.zone ?? null, scene: r(map), world: r(world), transform: getComputedStyle(world).left + ' ' + getComputedStyle(world).top,
+        controls: r(document.querySelector('[data-testid=recording] .playback')), vh: innerHeight, vw: innerWidth,
+        grid: grid ? r(grid) : null, board: { ...r(board), scrollW: board.scrollWidth, clientW: board.clientWidth },
+        courier: courier ? { x: Number(courier.dataset.x), y: Number(courier.dataset.y), display: getComputedStyle(courier).display, rect: box ? r(box) : null, state: box?.dataset.courier, colour: box?.dataset.colour ?? null, mark: !!box?.querySelector('.agent-mark'), scale: box ? Math.round(box.getBoundingClientRect().width / 32) : 0 } : null,
         marker: marker ? { x: Number(marker.dataset.x), y: Number(marker.dataset.y), rect: r(marker), visibility: getComputedStyle(marker.querySelector('.scene__agent-dot')).visibility } : null,
       }
     })()`)
-
+  /** After a step or a seek: the glide and the camera's easing have come to rest. */
+  const settle = () => p.sleep(800)
   // ---- A test with a fixed seed, so every run measures the same recording ----
   await p.open('#/')
   await p.eval('localStorage.clear()')
@@ -77,43 +81,43 @@ await runChecks(async (check) => {
   await p.sleep(300)
 
   const inView = (b, m) => b.x >= 0 && b.y >= 0 && b.right <= m.vw && b.bottom <= m.vh
+  const inside = (b, s) => b.x >= s.x - 0.5 && b.y >= s.y - 0.5 && b.right <= s.right + 0.5 && b.bottom <= s.bottom + 0.5
   // On opening (no scrolling yet), once the agent is on the map: everything that matters is in view.
   await goTo(1)
   await p.eval('scrollTo(0, 0)')
   await ready()
+  await settle()
   const opening = await measure()
   check('1440 × 900, as the recording opens: the scene, the courier and the playback controls are all in view', inView(opening.scene, opening) && inView(opening.courier.rect, opening) && inView(opening.controls, opening), { scene: opening.scene, courier: opening.courier.rect, controls: opening.controls })
-  // ---- Wide screens: the courier on the scene ----
-  for (const [width, wantTile] of [[1440, 48], [1024, 32], [768, 32]]) {
+
+  // ---- The camera window, the courier on its tile, at three widths ----
+  for (const [width, wantTile, wantScale] of [[1440, 80, 2], [1024, 64, 2], [768, 64, 2], [390, 32, 1], [375, 32, 1], [320, 32, 1]]) {
     await p.viewport(width, 900)
     await p.sleep(300)
     const last = await lastTurn()
     for (const [name, target] of [['first', 1], ['middle', Math.floor(last / 2)], ['last', last]]) {
       await goTo(target)
       await ready()
+      await settle()
       const m = await measure()
       const tile = m.tracks[0]
-      check(`${width}px, ${name} turn: the scene is drawn from the atlas, 20 × 14 tiles of ${wantTile}px (${20 * wantTile} × ${14 * wantTile})`, m.atlas === 'ready' && tile === wantTile && m.columns === 20 && m.scene.w === 20 * wantTile && m.scene.h === 14 * wantTile, { atlas: m.atlas, tile, columns: m.columns, scene: m.scene })
-      check(`${width}px, ${name} turn (${target}): the grid's tracks are one whole-pixel tile size, and its rows the same`, m.tracks.length === 1 && Number.isInteger(tile) && m.rows.length === 1 && m.rows[0] === tile, { tracks: m.tracks, rows: m.rows })
+      check(`${width}px, ${name} turn: the archive is drawn from the atlas, 20 × 14 tiles of ${wantTile}px, in whole-pixel tracks`, m.atlas === 'ready' && tile === wantTile && m.tracks.length === 1 && m.rows.length === 1 && m.rows[0] === tile && m.columns === 20 && m.rowCount === 14, { atlas: m.atlas, tracks: m.tracks, rows: m.rows })
+      check(`${width}px, ${name} turn: the camera window is at most 12 × 8 tiles and smaller than the archive both ways (the archive never fits)`, m.scene.w <= 12 * tile + 0.5 && m.scene.h === 8 * tile && m.world.w === 20 * tile && m.world.h === 14 * tile && m.scene.w < m.world.w && m.scene.h < m.world.h, { scene: m.scene, world: m.world })
       const t = m.marker
       const c = m.courier
-      check(`${width}px, ${name} turn: the courier is on the tile the agent observed itself on (the circle's tile)`, c && t && c.x === t.x && c.y === t.y, { courier: c && [c.x, c.y], marker: t && [t.x, t.y] })
-      const expectLeft = m.grid.x + c.x * tile + Math.floor((tile - 32) / 2)
-      const expectBottom = m.grid.y + (c.y + 1) * tile
-      check(`${width}px, ${name} turn: bottom-centred on that tile, computed from the same ${tile}px tile (feet on the tile's bottom edge, centred within half a pixel)`, c.rect.x === expectLeft && c.rect.bottom === expectBottom && Math.abs((c.rect.x + 16) - (t.rect.x + t.rect.w / 2)) <= 0.5 && c.rect.bottom === t.rect.bottom, { courier: c.rect, tile: t.rect, expectLeft, expectBottom })
-      // The page may put the whole map at a fractional offset (text above it); the courier must sit a whole number of
-      // pixels from the grid, so both land on the same pixels when the browser paints them.
-      const offset = { x: c.rect.x - m.grid.x, y: c.rect.y - m.grid.y }
-      check(`${width}px, ${name} turn: a whole number of pixels from the grid, drawn, in the client's appearance, never clipped, and the frame does not scroll`, Number.isInteger(offset.x) && Number.isInteger(offset.y) && c.state === 'ready' && c.colour === 'verdigris' && c.rect.y >= m.board.y && c.rect.x >= m.board.x && c.rect.right <= m.board.right && m.board.scrollW <= m.board.clientW, { offset, rect: c.rect, board: m.board })
-      check(`${width}px, ${name} turn: the dot under the courier is hidden`, t.visibility === 'hidden', t.visibility)
+      check(`${width}px, ${name} turn: the courier is on the tile the agent observed itself on, at ${wantScale}×`, c && t && c.x === t.x && c.y === t.y && c.scale === wantScale, { courier: c && [c.x, c.y, c.scale], marker: t && [t.x, t.y] })
+      const cw = 32 * wantScale
+      check(`${width}px, ${name} turn: bottom-centred on that tile (feet on its bottom edge), a whole number of pixels from the archive's grid`, Math.abs(c.rect.x - (t.rect.x + (tile - cw) / 2)) < 0.01 && Math.abs(c.rect.bottom - t.rect.bottom) < 0.01 && Number.isInteger(c.rect.x - m.grid.x) && Number.isInteger(c.rect.y - m.grid.y), { courier: c.rect, tile: t.rect, grid: m.grid })
+      check(`${width}px, ${name} turn: the camera keeps the courier inside its window, drawn in the client's appearance; the frame does not scroll`, inside(c.rect, m.scene) && c.state === 'ready' && c.colour === 'verdigris' && m.board.scrollW <= m.board.clientW, { courier: c.rect, scene: m.scene, board: m.board })
+      check(`${width}px, ${name} turn: the dot under the courier stays hidden`, t.visibility === 'hidden', t.visibility)
       const layout = await p.eval(layoutProbe)
       check(`${width}px, ${name} turn: no horizontal overflow, nothing spills`, layout.scrollW === layout.vw && layout.offscreen.length === 0 && layout.spilled.length === 0, layout)
-      if (name === 'middle') {
-        // Pixel for pixel: every opaque pixel of the courier on screen is its body or pin sheet's pixel.
+      if (name === 'middle' && width >= 1024) {
+        // Pixel for pixel: every opaque pixel of the courier on screen is its body or pin sheet's pixel, at its scale.
         await p.eval(`document.querySelector('[data-testid=recording-courier]').scrollIntoView({ block: 'center' })`)
         await p.sleep(200)
         const r = (await measure()).courier.rect
-        const box = { x: Math.round(r.x), y: Math.round(r.y) } // where the browser paints it: snapped to whole device pixels
+        const box = { x: Math.round(r.x), y: Math.round(r.y) }
         const { data } = await p.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
         const shot = decodePng(Buffer.from(data, 'base64'))
         let mismatched = 0, compared = 0
@@ -121,20 +125,35 @@ await runChecks(async (check) => {
           const pin = px(PIN, x, y), body = px(BODY, x, y)
           const want = pin[3] === 255 ? pin : body[3] === 255 ? body : null
           if (!want) continue
-          compared += 1
-          const got = px(shot, box.x + x, box.y + y)
-          if (got[0] !== want[0] || got[1] !== want[1] || got[2] !== want[2]) mismatched += 1
+          for (let dy = 0; dy < wantScale; dy++) for (let dx = 0; dx < wantScale; dx++) {
+            compared += 1
+            const got = px(shot, box.x + x * wantScale + dx, box.y + y * wantScale + dy)
+            if (got[0] !== want[0] || got[1] !== want[1] || got[2] !== want[2]) mismatched += 1
+          }
         }
-        check(`${width}px: the courier matches its sprite sheets pixel for pixel (${compared} opaque pixels)`, compared > 500 && mismatched === 0, { compared, mismatched })
+        check(`${width}px: the courier matches its sprite sheets pixel for pixel at ${wantScale}× (${compared} screen pixels)`, compared > 2000 && mismatched === 0, { compared, mismatched })
       }
     }
-    // It follows the recording: one step on, it is on the new observed tile.
+    // It follows the recording: one step on, it is on the new observed tile, still inside the window.
     await goTo(Math.floor(last / 2))
     await p.click(`document.querySelector('.playback [aria-label="Next turn"]')`)
-    await p.sleep(200)
+    await settle()
     const step = await measure()
-    check(`${width}px: one step on (turn ${await turn()}), the courier is on that turn's observed tile`, step.courier.x === step.marker.x && step.courier.y === step.marker.y, { courier: [step.courier.x, step.courier.y], marker: [step.marker.x, step.marker.y] })
+    check(`${width}px: one step on (turn ${await turn()}), the courier is on that turn's observed tile, inside the window`, step.courier.x === step.marker.x && step.courier.y === step.marker.y && inside(step.courier.rect, step.scene), { courier: [step.courier.x, step.courier.y], marker: [step.marker.x, step.marker.y] })
   }
+
+  // ---- The camera follows the courier from room to room ----
+  // In this run the agent leaves the Index Hall for the Stacks on turn 20, and the Stacks for the Forgotten Wing on 35.
+  await p.viewport(1440, 900)
+  await p.sleep(300)
+  const rooms = []
+  for (const target of [12, 26, 44, 95]) {
+    await goTo(target)
+    await settle()
+    const m = await measure()
+    rooms.push({ turn: target, zone: m.zone, transform: m.transform, courier: m.courier.rect, scene: m.scene })
+  }
+  check('the camera moves with the courier: four rooms, four different views of the archive, the courier inside the window each time', new Set(rooms.map((r) => r.zone)).size === 4 && new Set(rooms.map((r) => r.transform)).size === 4 && rooms.every((r) => inside(r.courier, r.scene)), rooms.map((r) => [r.turn, r.zone, r.transform]))
 
   // ---- Motion: the scene is still; light, mood and the courier change only when the turn does ----
   await p.viewport(1440, 900)
@@ -150,25 +169,11 @@ await runChecks(async (check) => {
     if (value === 'reduce') check('prefers-reduced-motion: reduce: nothing in the recording is animated', moving.length === 0, moving)
     else {
       const AMBIENT = /^(scene__glow scene__glow--(tube|green|red)|scene__motes|recording__overlay-lamp)$/
-      const ONCE = /^(scene__interference|recording__overlay-alert|recording__screen|scene( |$))/
+      const ONCE = /^(scene__interference|scene__apparition|scene__caption|recording__overlay-alert|recording__screen|scene( |$))/
       check('prefers-reduced-motion: no-preference: only the ambient lights and dust loop; the interference, arrival and glide run once, briefly', moving.every((m) => AMBIENT.test(m.target) || (ONCE.test(m.target) && m.iterations === 1 && m.duration <= 2000)), moving)
     }
   }
   await p.send('Emulation.setEmulatedMedia', { features: [] })
-
-  // ---- Phones: the dot, no courier ----
-  for (const width of [390, 375, 320]) {
-    await p.viewport(width, 900)
-    await p.sleep(300)
-    await goTo(Math.floor((await lastTurn()) / 2))
-    const m = await measure()
-    check(`${width}px: the courier is not shown and the dot marks the agent, on 16px tiles`, m.courier.display === 'none' && m.marker.visibility === 'visible' && m.tracks[0] === 16 && m.marker.rect.w === 16, { display: m.courier.display, dot: m.marker.visibility, tracks: m.tracks })
-    if (width === 320) check('320px: the scene scrolls inside its frame, not the page', m.board.scrollW > m.board.clientW, m.board)
-    else check(`${width}px: the scene fits its frame`, m.board.scrollW <= m.board.clientW, m.board)
-    // The scene may scroll inside its frame (320px); what is inside that scroll box is not page overflow.
-    const layout = await p.eval(layoutProbe)
-    check(`${width}px: no horizontal overflow, nothing spills (the scene may scroll inside its frame)`, layout.scrollW === layout.vw && layout.offscreen.length === 0 && layout.spilled.length === 0, layout)
-  }
 
   // ---- A restored run: the neutral courier ----
   await p.viewport(1440, 900)

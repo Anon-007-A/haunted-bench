@@ -12,7 +12,14 @@ copied from another source.
 - Overlays have transparent pixels and are drawn over a base: floor wear (papers, a stain, a crack, dust) and a pipe
   run for wall faces; the terminal, card catalogue, ledger with its lamp, Lost Property, the vault door locked and open,
   the exit sign; a record and a clearance tag on a shelf.
+- Each room has its own finish (the multi-room pass): linoleum, painted walls, a security grille, signs and a clock in
+  the Intake Hall, with a hazard-striped landing at the stairwell; parquet, catalogue drawers, a window and a runner in
+  the Index Hall; floorboards, wall shelving and spilled files in the Stacks; oily concrete, standing water, pipes, a
+  broken wall, a hanging tube and scratched marks in the Forgotten Wing (the Shifting Corridor and the Records Hall);
+  carpet, panelling, steel files, a sconce and a defaced portrait in the Registry Office; steel plate, deposit boxes,
+  red lamps, hazard stripes round the door and steel storage in the Restricted Vault; steel frames on the doorways.
+  Rooms come from the mission's map (`src/ui/product/archiveRooms.ts`).
 - Which variant a square uses depends only on its kind, its position and the kinds of the neighbouring squares the
   agent has seen (`baseCell` in `src/ui/sprites/archiveManifest.ts`).
-- Drawn at 3× (48 CSS px) on desktop, with `image-rendering: pixelated`; pixels are fully opaque or fully transparent.
+- Drawn at 5× (80 CSS px) on desktop, seen through a 12 × 8-tile camera window, with `image-rendering: pixelated`; pixels are fully opaque or fully transparent.
 - Regenerate: `node scripts/sprites/make-archive-tiles.mjs`; check: `node scripts/sprites/make-archive-tiles.mjs --check`.

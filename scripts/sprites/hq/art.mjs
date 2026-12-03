@@ -7,6 +7,7 @@
 //   lobby-front.png   320 × 144  the reception desk and what is on it, drawn over the registrar (transparent elsewhere)
 //   registrar.png      96 × 48   the night registrar, 32 × 48 frames: 0 still, 1 blinking, 2 speaking
 //   lift.png          128 × 88   the archive lift: its lit shaft (64 × 88), then the left and right doors (32 × 88 each)
+//   apparition.png     64 × 48   the Redactor as the recording glimpses it, 32 × 48 frames: 0 still, 1 turned
 export const PALETTE = {
   K: '#07080a', k: '#0e1013', d: '#181b1f', D: '#22272c', e: '#323840',
   v: '#18201c', V: '#1f2a24', x: '#2a3830', // wallpaper: damp green
@@ -253,6 +254,65 @@ function liftDoor(side) {
   return c
 }
 
+
+// ---- The apparition (presentation only): the Redactor as the recording glimpses it. A tall, stooped shape of ink and
+// torn paper, its face a blank sheet crossed out by a black bar, arms too long, fingers like nibs, the hem of it
+// dissolving into strips of redacted paper. Two frames: still, and the head turned. ----
+const APPARITION_STILL = [
+  '................................',
+  '................................',
+  '.............kkkkk..............',
+  '...........kkPPPPPkk............',
+  '..........kPPPqPPPPPk...........',
+  '..........kPPPPPPPqPk...........',
+  '.........kPqPPPPPPPPPk..........',
+  '.........kKKKKKKKKKKKk..........',
+  '.........kKKKKKKKKKKKk..........',
+  '.........kPPPPPPqPPPPk..........',
+  '.........kPPqPPPPPPRPk..........',
+  '..........kPPPPPPPRPk...........',
+  '...........kkqPPPPkk............',
+  '.............kKKKk..............',
+  '..........kkKKKKKKKkk...........',
+  '........kKKKKKdKKKKKKKk.........',
+  '.......kKKKdKKKKKKKdKKKk........',
+  '......kKKKKKKKKKKKKKKKKKk.......',
+  '......kKKdKKKKKKKKKKKdKKk.......',
+  '.....kKKKkKKKKKdKKKKKkKKKk......',
+  '.....kKKk.kKKKKKKKKKKk.kKKk.....',
+  '.....kKKk.kKKKdKKKKKKk.kKKk.....',
+  '....kKKk..kKKKKKKKKKKk..kKKk....',
+  '....kKKk..kKKKKKKdKKKk..kKKk....',
+  '....kKKk..kKKKKKKKKKKk..kKKk....',
+  '....kKk...kKdKKKKKKKKk...kKk....',
+  '....kKk...kKKKKKKKKKKk...kKk....',
+  '...kKKk...kKKKKKKKKdKk...kKKk...',
+  '...kKk....kKKKKKKKKKKk....kKk...',
+  '...kKk....kKKKKKKKKKKk....kKk...',
+  '..kKKk....kKKKKdKKKKKk....kKKk..',
+  '..kK.Kk...kKKKKKKKKKKk...kK.Kk..',
+  '..k..kK...kKKKKKKKKKKk...Kk..k..',
+  '..k...k...kKKKKKKKKKKk...k...k..',
+  '..........kKPKKKKPKKKk..........',
+  '..........kPPKKKKPPKKk..........',
+  '.........kKPPKKKKPPKKKk.........',
+  '.........kKqPKKdKKPqKKk.........',
+  '.........kKKPKKKKKPKKKk.........',
+  '........kKKKKKKKKKKKKKKk........',
+  '........kKqKKPKKKKqKPKKk........',
+  '........k.KK.PKK.KK.PK.k........',
+  '..........K..P.K..K..P..........',
+  '..........K....K..K.............',
+  '...............K................',
+  '................................',
+  '................................',
+  '................................',
+]
+const APPARITION_TURNED = APPARITION_STILL.map((row, y) => {
+  if (y >= 2 && y <= 12) return '.' + row.slice(0, 31) // the head turned, a pixel aside
+  return row
+})
+
 export function art() {
   const lift = canvas(128, 88)
   lift.stamp(0, 0, liftShaft().rows())
@@ -260,7 +320,11 @@ export function art() {
   lift.stamp(96, 0, liftDoor('right').rows())
   const registrar = canvas(96, 48)
   REGISTRAR_FRAMES.forEach((frame, i) => registrar.stamp(i * 32, 0, frame))
+  const apparition = canvas(64, 48)
+  apparition.stamp(0, 0, APPARITION_STILL)
+  apparition.stamp(32, 0, APPARITION_TURNED)
   return [
+    ['apparition.png', apparition],
     ['lobby-back.png', lobbyBack()],
     ['lobby-front.png', lobbyFront()],
     ['registrar.png', registrar],

@@ -42,6 +42,24 @@ export const PALETTE = {
   R: '#8e332a', //  rust red
   y: '#d99a45', //  amber lamp
   Y: '#f4d48c', //  lamp core
+  // The rooms (the multi-room pass)
+  a: '#34463b', //  institutional green paint, shaded
+  A: '#4d6455', //  institutional green paint
+  l: '#7d7a6c', //  linoleum, light square
+  L: '#9a9684', //  linoleum, lit edge
+  n: '#262825', //  linoleum, dark square
+  v: '#2e1717', //  carpet, dark wine
+  V: '#381c1a', //  carpet
+  x: '#55302a', //  carpet pattern
+  H: '#a8862c', //  hazard yellow
+  j: '#1a241d', //  oily damp
+  J: '#33402a', //  moss, slime
+  M: '#6b777d', //  steel plate, raised
+  i: '#3f484e', //  steel plate
+  O: '#b0382b', //  warning lamp
+  Q: '#f07a5c', //  warning lamp core
+  U: '#16222c', //  dark glass, standing water
+  X: '#dfe8da', //  tube light
 }
 const SIZE = 16
 const fill = (letter) => Array.from({ length: SIZE }, () => Array(SIZE).fill(letter))
@@ -348,6 +366,133 @@ const VAULT_OPEN = overlay([
 const EXIT_SIGN = overlay(['....kkkkkkkk....', '....kcEEEEck....', '....kcCEECck....', '....kccEEcck....', '....kkkkkkkk....'])
 const RECORD = overlay(['....RR..........', '...pPPPPPPp.....', '...pPPgPPPp.....', '...pPgPPgPp.....', '...ppppppppk....', '....kkkkkkk.....'], 8)
 const CLEARANCE_TAG = overlay(['..........b.....', '..........b.....', '.........bBBb...', '.........BkBB...', '.........BBBB...', '.........BBIB...', '.........bBBb...', '..........k.....'], 3)
+
+// ---- The rooms (the multi-room pass): each part of the archive has its own floor, its own wall faces and its own
+// light, so that entering one is seeing somewhere else. ----
+/** A wall's south face in a room's own finish: `upper` and `lower` paint either side of a dado line. */
+function themedFace(seed, upper, lower, dado) {
+  const g = wallCap(seed)
+  for (let x = 0; x < SIZE; x++) { g[3][x] = 'k'; g[4][x] = 'h' }
+  for (let y = 5; y < 14; y++) for (let x = 0; x < SIZE; x++) {
+    g[y][x] = y < 10 ? upper : lower
+    if (y === 10) g[y][x] = dado
+    if (hash(seed + 7, x, y) < 0.06) g[y][x] = y < 10 ? lower : 'k'
+  }
+  for (let x = 0; x < SIZE; x++) { g[14][x] = 'k'; g[15][x] = 'K' }
+  return g
+}
+// Intake Hall: worn linoleum in a checker, green institutional paint, a security grille, signs, a clock.
+function lino(seed) {
+  const g = fill('l')
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const dark = ((x >> 3) + (y >> 3)) % 2 === 1
+    g[y][x] = dark ? 'n' : x % 8 === 0 || y % 8 === 0 ? 'L' : 'l'
+    if (x % 8 === 7 || y % 8 === 7) g[y][x] = dark ? 'k' : 'g'
+    if (hash(seed, x, y) < 0.04) g[y][x] = dark ? 'g' : 'G'
+  }
+  if (seed === 2) for (const [x, y] of [[9, 2], [10, 3], [10, 4], [11, 5], [12, 5]]) g[y][x] = 'k'
+  if (seed === 2) stamp(g, ['.mm..', 'mmmm.', '.mmm.'], 2, 11)
+  return g
+}
+const faceIntake = () => themedFace(11, 'A', 'a', 'H')
+const faceIntakeGrille = () => stamp(faceIntake(), ['TTTTTTTTTTTT', 'TUIUIUIUIUIT', 'TUIcIUIUIcIT', 'TUIUIUIUIUIT', 'TTTTTTTTTTTT', 'tBBBBBBBBBBt'], 2, 5)
+const faceIntakeSign = () => stamp(faceIntake(), ['BBBBBBBBBBBB', 'BPPPPPPPPkPB', 'BPkkkkkkkkkB', 'BPPPPPPPPkPB', 'BBBBBBBBBBBB'], 2, 5)
+const faceIntakeClock = () => stamp(faceIntake(), ['..bBBb..', '.bPPkPb.', 'bPPPkPPb', 'bPPPkkPb', 'bPPPPPPb', '.bPPPPb.', '..bBBb..'], 4, 5)
+function hazard() {
+  const g = floorQuad('a', 0, 0)
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (x < 3 || y > 12) g[y][x] = (x + y) % 6 < 3 ? 'H' : 'k'
+  return g
+}
+// The Stacks: dark floorboards, wall-to-wall shelving, files spilled in the aisles.
+function boards(seed) {
+  const g = fill('w')
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const plank = x >> 2
+    const joint = (y + plank * 5 + seed * 3) % 16 === 0
+    g[y][x] = x % 4 === 3 || joint ? 'k' : x % 4 === 0 ? 'W' : 'w'
+    if (hash(seed, x, y) < 0.05) g[y][x] = 'd'
+  }
+  return g
+}
+function faceStacks(seed) {
+  const g = shelf('m', seed)
+  for (let x = 0; x < SIZE; x++) { g[0][x] = 'k'; g[1][x] = 'h'; g[2][x] = 'W'; g[15][x] = 'K' }
+  return g
+}
+const DECOR_SPILL = overlay(['................', '..........u.....', '...uu....uuu....', '..uuuu....u.....', '...uuuu.........', '....uu.....uu...', '..........uuu...', '...........u....'], 6)
+// The Index Hall: parquet, card-catalogue drawers built into the walls, a dark window, a red runner to the Stacks.
+function parquet(seed) {
+  const g = fill('W')
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const block = ((x >> 2) + (y >> 2)) % 2
+    const along = block ? x % 4 : y % 4
+    g[y][x] = along === 3 ? 'k' : along === 0 ? 'W' : 'w'
+    if (hash(seed, x, y) < 0.05) g[y][x] = 'd'
+  }
+  return g
+}
+const faceIndex = () => themedFace(13, 'o', 'W', 'B')
+const faceIndexDrawers = () => stamp(faceIndex(), ['wwwwwwwwwwwwwwww', 'WoPoWoPoWoPoWoPo', 'WoBoWoBoWoBoWoBo', 'wwwwwwwwwwwwwwww', 'WoPoWoPoWoPoWoPo', 'WoBoWoBoWoBoWoBo', 'wwwwwwwwwwwwwwww', 'WWWWWWWWWWWWWWWW', 'kkkkkkkkkkkkkkkk'], 0, 5)
+const faceIndexWindow = () => stamp(faceIndex(), ['oooooooooooo', 'oUUUUUoUUUUo', 'oUdUUUoUUUUo', 'oUUUUUoUUdUo', 'oooooooooooo', 'WWWWWWWWWWWW'], 2, 5)
+const DECOR_RUNNER = overlay(['kkkkkkkkkkkkkkkk', 'xvvvvvvvvvvvvvvx', 'vvxvvvxvvvxvvvxv', 'vxvrvxvrvxvrvxvr', 'vvxvvvxvvvxvvvxv', 'xvvvvvvvvvvvvvvx', 'kkkkkkkkkkkkkkkk'], 5)
+// The Forgotten Wing: cracked, oil-dark concrete and standing water, pipes, a broken wall, a hanging light, marks.
+function wingFloor(seed) {
+  const g = floorQuad('b', seed % 2, 1)
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (hash(seed + 30, x >> 1, y >> 1) < 0.18) g[y][x] = 'j'
+  for (const [x, y] of [[2, 4], [3, 5], [4, 5], [5, 6], [5, 7], [6, 8], [9, 3], [10, 2], [11, 2]]) g[y][x] = 'k'
+  if (seed === 2) stamp(g, ['...UUUU...', '.UUUUUUUU.', 'UUUTUUUUUU', 'UUUUUUUTUU', '.UUUUUUUU.', '...UUUU...'], 3, 8)
+  return g
+}
+const faceWing = (seed) => themedFace(seed, 'g', 'j', 'k')
+const faceWingPipes = () => stamp(faceWing(21), ['tttttttttttttttt', 'IIIITTTTTTTTIIII', 'TTTbTTTTTTTTbTTT', 'tttbttttttttbttt', '................', 'tttttt.RRR.ttttt', 'TTTTTT.RkR.TTTTT', 'tttttt.RRR.ttttt'], 0, 5)
+const faceWingHole = () => stamp(faceWing(22), ['....hhhhh.......', '...hKKKKKh......', '..hKbKKbKKh.....', '..hKbKKbKKKh....', '...hKKKKKKh.....', '....hhKKhh......', '......hh........'], 3, 5)
+const faceWingTube = () => stamp(faceWing(23), ['.k..........k...', '.k...........k..', 'ttttttt.......k.', 'XXXXCtt........k', 'tttttttt.......t', '........tXXXXXCt', '.........ttttttt'], 0, 5)
+const faceWingMarks = () => stamp(faceWing(24), ['.h.h.h.h........', '.h.h.h.h.h.h....', '.hhhhhhhh.h.....', '.h.h.h.h.h.h....', '..........rr....', '.........rrrr...', '.........rrr.r..', '..........r.....'], 1, 5)
+const DECOR_CABLES = overlay(['k...............', '.kk.............', '...kkt..........', '.....tkk.....kk.', '.......ktk..k..k', '.........kkkk...'], 8)
+// The Registry Office: worn carpet, wood panelling, steel files, an amber sconce, a portrait with its eyes scratched out.
+function carpet(seed) {
+  const g = fill('V')
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    const d = (Math.abs((x % 8) - 4) + Math.abs((y % 8) - 4))
+    if (d === 3) g[y][x] = 'x'
+    else if (d === 0) g[y][x] = 'v'
+    if (hash(seed, x, y) < (seed === 2 ? 0.12 : 0.03)) g[y][x] = 'u'
+  }
+  return g
+}
+const faceRegistry = () => themedFace(15, 'W', 'w', 'o')
+const faceRegistryFiles = () => stamp(faceRegistry(), ['kkkkkkkkkkkkkkkk', 'TIIITIIITIIITIIT', 'TtPtTtPtTtPtTtPt', 'TtItTtItTtItTtIt', 'TIIITIIITIIITIIT', 'TtPtTtPtTtPtTtPt', 'TtItTtItTtItTtIt', 'TTTTTTTTTTTTTTTT', 'kkkkkkkkkkkkkkkk'], 0, 5)
+const faceRegistrySconce = () => stamp(faceRegistry(), ['..bBBb..', '.bYYYYb.', '.byYYyb.', '..byyb..', '...bb...', '...bb...'], 4, 5)
+const faceRegistryPortrait = () => stamp(faceRegistry(), ['BBBBBBBB', 'BdddddkB', 'BddqqddB', 'BdkkkkdB', 'BdqqqqdB', 'BddqqddB', 'BdpqqpdB', 'BBBBBBBB'], 4, 5)
+// The Restricted Vault: raised steel plate, safe-deposit boxes, caged red lamps, hazard stripes round the door.
+function plate(seed) {
+  const g = fill('i')
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+    if ((x + (y >> 2) * 2) % 4 === 1 && y % 4 === 1) { g[y][x] = 'M'; if (x + 1 < SIZE) g[y][x + 1] = 't' }
+    if (x === 0 || y === 0) g[y][x] = 't'
+    if (seed === 2 && y > 12) g[y][x] = (x + y) % 4 < 2 ? 'O' : 'k'
+  }
+  return g
+}
+const faceVault = () => themedFace(17, 'T', 't', 'I')
+const faceVaultLockers = () => stamp(faceVault(), ['kkkkkkkkkkkkkkkk', 'TIIkTIIkTIIkTIIk', 'TtBkTtBkTtBkTtBk', 'kkkkkkkkkkkkkkkk', 'TIIkTIIkTIIkTIIk', 'TtBkTtBkTtBkTtBk', 'kkkkkkkkkkkkkkkk', 'TTTTTTTTTTTTTTTT'], 0, 5)
+const faceVaultLamp = () => stamp(faceVault(), ['...tttt...', '..tOQQOt..', '..tQQQQt..', '..tOQQOt..', '...tttt...', '....tt....'], 3, 5)
+const faceVaultStripe = () => {
+  const g = faceVault()
+  for (let y = 10; y < 14; y++) for (let x = 0; x < SIZE; x++) g[y][x] = (x + y) % 4 < 2 ? 'H' : 'k'
+  for (const x of [2, 7, 12]) g[6][x] = 'I'
+  return g
+}
+function shelfVault() {
+  const g = fill('t')
+  for (let x = 0; x < SIZE; x++) { g[0][x] = 'I'; g[1][x] = 'T'; g[15][x] = 'K' }
+  for (let y = 2; y < 15; y++) { g[y][0] = 'I'; g[y][15] = 'k' }
+  for (const top of [3, 9]) for (let x = 2; x < 14; x++) for (let y = top; y < top + 5; y++) g[y][x] = y === top ? 'M' : x % 4 === 1 ? 'k' : y === top + 2 && x % 4 === 3 ? 'B' : 'i'
+  return g
+}
+// Doorways: a steel frame and sill where a passage goes through a wall.
+const DECOR_THRESHOLD_V = overlay(['ItttttttttttttTI', 'IIIIIIIIIIIIIIII', 'tk............kt', 'I..............I', 'T..............T', 'I..............I', 'T..............T', 'I..............I', 'T..............T', 'I..............I', 'T..............T', 'I..............I', 'T..............T', 'I..............I', 'tk............kt', 'IIIIIIIIIIIIIIII'])
+const DECOR_THRESHOLD_H = overlay(['IIITITITITITITII', 'ItkkkkkkkkkkkkkI', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'I...............', 'ItkkkkkkkkkkkkkI', 'IIITITITITITITII'])
 /** Every tile in the atlas, in order: [name, grid rows]. Overlays have transparent pixels. */
 export const TILES = [
   ['floor-a00', toRows(floorQuad('a', 0, 0))],
@@ -393,6 +538,45 @@ export const TILES = [
   ['prop-exit-sign', EXIT_SIGN],
   ['item-record', RECORD],
   ['item-clearance-tag', CLEARANCE_TAG],
+  ['floor-intake', toRows(lino(1))],
+  ['floor-intake-b', toRows(lino(2))],
+  ['floor-hazard', toRows(hazard())],
+  ['face-intake', toRows(faceIntake())],
+  ['face-intake-grille', toRows(faceIntakeGrille())],
+  ['face-intake-sign', toRows(faceIntakeSign())],
+  ['face-intake-clock', toRows(faceIntakeClock())],
+  ['floor-stacks', toRows(boards(1))],
+  ['floor-stacks-b', toRows(boards(2))],
+  ['face-stacks', toRows(faceStacks(6))],
+  ['face-stacks-b', toRows(faceStacks(7))],
+  ['decor-spill', DECOR_SPILL],
+  ['floor-index', toRows(parquet(1))],
+  ['floor-index-b', toRows(parquet(2))],
+  ['face-index', toRows(faceIndex())],
+  ['face-index-drawers', toRows(faceIndexDrawers())],
+  ['face-index-window', toRows(faceIndexWindow())],
+  ['decor-runner', DECOR_RUNNER],
+  ['floor-wing', toRows(wingFloor(1))],
+  ['floor-wing-b', toRows(wingFloor(2))],
+  ['face-wing-pipes', toRows(faceWingPipes())],
+  ['face-wing-hole', toRows(faceWingHole())],
+  ['face-wing-tube', toRows(faceWingTube())],
+  ['face-wing-marks', toRows(faceWingMarks())],
+  ['decor-cables', DECOR_CABLES],
+  ['floor-registry', toRows(carpet(1))],
+  ['floor-registry-b', toRows(carpet(2))],
+  ['face-registry', toRows(faceRegistry())],
+  ['face-registry-files', toRows(faceRegistryFiles())],
+  ['face-registry-sconce', toRows(faceRegistrySconce())],
+  ['face-registry-portrait', toRows(faceRegistryPortrait())],
+  ['floor-vault', toRows(plate(1))],
+  ['floor-vault-b', toRows(plate(2))],
+  ['face-vault-lockers', toRows(faceVaultLockers())],
+  ['face-vault-lamp', toRows(faceVaultLamp())],
+  ['face-vault-stripe', toRows(faceVaultStripe())],
+  ['shelf-vault', toRows(shelfVault())],
+  ['decor-threshold-v', DECOR_THRESHOLD_V],
+  ['decor-threshold-h', DECOR_THRESHOLD_H],
 ]
 /** Columns in the atlas. */
 export const ATLAS_COLUMNS = 8
