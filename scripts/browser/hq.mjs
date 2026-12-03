@@ -80,6 +80,8 @@ await runChecks(async (check) => {
   async function show(name, hashText) {
     await p.open(hashText)
     if (name === 'recording') {
+      // A restored recording is played again from its seed first (several hundred turns on the 48 x 32 archive).
+      await p.waitFor(`!!document.querySelector('[data-testid=recording] [aria-label="Last turn"]:not([disabled])')`)
       await p.click($('[aria-label="Last turn"]'))
       await p.waitFor(`document.querySelector('[data-testid=recording-outcome]')`)
       await p.sleep(300)

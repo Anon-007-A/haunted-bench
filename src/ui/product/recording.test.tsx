@@ -106,7 +106,7 @@ describe('automatic playback at normal speed, and the controls', () => {
     expect([...SPEEDS]).toEqual([0.5, 1, 2, 4])
     const playing = startingPlayback(10, 0, true)
     for (const speed of SPEEDS) expect(playbackReducer(playing, { type: 'speed', speed })).toMatchObject({ speed, playing: true })
-    expect(SPEEDS.map(intervalMs)).toEqual([1600, 800, 400, 200])
+    expect(SPEEDS.map(intervalMs)).toEqual([600, 300, 150, 75])
     const html = player(replayOf(success), 0, true)
     for (const speed of SPEEDS) expect(html).toContain(`>${speed}x</option>`)
   })

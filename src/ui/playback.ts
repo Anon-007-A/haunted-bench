@@ -7,8 +7,11 @@
 export const SPEEDS = [0.5, 1, 2, 4] as const
 export type Speed = (typeof SPEEDS)[number]
 
-/** How long one turn is shown at normal (1x) speed. */
-export const BASE_TURN_MS = 800
+/**
+ * How long one turn is shown at normal (1x) speed: one step of the courier. A run of the 48 x 32 archive is several
+ * hundred turns, so a turn is a walking pace (about three squares a second), not a pause.
+ */
+export const BASE_TURN_MS = 300
 
 export function intervalMs(speed: Speed): number {
   return Math.round(BASE_TURN_MS / speed)

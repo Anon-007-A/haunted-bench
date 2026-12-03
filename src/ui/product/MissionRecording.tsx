@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { Replay } from '../../engine'
 import type { AgentLook } from '../../storage/agentProfile'
 import type { KeyValueStore } from '../../storage/storage'
@@ -13,6 +14,7 @@ import type { SceneCaption } from './ArchiveScene'
 import { ROOM_TITLES, zoneOf } from './archiveRooms'
 import type { AgentView } from '../agentViewModel'
 import { RecordingLegend } from './RecordingLegend'
+import { glimpseStarts, presenceAt } from './redactorPresence'
 import { currentAgent } from './currentAgent'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
 import type { SessionAgent } from './registrationModel'
@@ -120,6 +122,8 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
   const outcome = outcomeAt(replay, turn)
   const redactorActs = now.lines.some((line) => line.tone === 'redactor' || line.tone === 'redactorRefused')
   const recent = [view, ...[1, 2, 3].map((back) => (turn - back >= 0 ? buildAgentView(replay, turn - back) : null))]
+  const starts = useMemo(() => glimpseStarts(replay), [replay])
+  const presence = presenceAt(replay, turn, starts)
   const caption = turn === replay.lastTurn && outcome?.end?.outcome === 'success' ? ESCAPED : captionFor(recent)
   return (
     <section className="recording" aria-label="Recording" data-testid="recording" data-turn={turn} data-last-turn={replay.lastTurn}>
@@ -127,7 +131,7 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
         <section className={`recording__main${redactorActs ? ' recording__main--redactor' : ''}`} aria-label="What the agent saw">
           <div className="recording__screen">
             <div className="recording__frame">
-              <ArchiveScene view={view} look={look} redactor={{ active: redactorActs, level: redactor.changed }} caption={caption} />
+              <ArchiveScene view={view} look={look} previous={recent[1]?.position ?? null} redactor={{ active: redactorActs, level: redactor.changed }} caption={caption} presence={presence} />
             </div>
             {/* The playback overlay on the screen: decoration repeating what the controls and the log say. */}
             <div className="recording__overlay" aria-hidden="true">

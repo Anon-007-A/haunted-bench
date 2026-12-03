@@ -138,7 +138,7 @@ describe('speed', () => {
   })
 
   it('faster speeds mean a shorter wait between turns', () => {
-    expect(SPEEDS.map(intervalMs)).toEqual([1600, 800, 400, 200])
+    expect(SPEEDS.map(intervalMs)).toEqual([600, 300, 150, 75])
     expect(intervalMs(1)).toBe(BASE_TURN_MS)
     const times = SPEEDS.map(intervalMs)
     expect(times).toEqual([...times].sort((a, b) => b - a))

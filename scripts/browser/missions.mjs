@@ -98,7 +98,7 @@ await runChecks(async (check) => {
   // ---- The developer routes still work ----
   await p.viewport(1440, 900)
   await p.open('#/dev/map')
-  check('#/dev/map draws the map', (await p.eval(`document.querySelectorAll('.tile').length`)) === 301)
+  check('#/dev/map draws the map', (await p.eval(`document.querySelectorAll('.tile').length`)) === 48 * 32 + 23) // the 48 x 32 archive's tiles, and the 23 in the legend
   await p.open('#/dev/replay')
   check('#/dev/replay offers a run', await p.eval(`!!document.querySelector('#run-seed')`))
   await p.open('#/dev/results')

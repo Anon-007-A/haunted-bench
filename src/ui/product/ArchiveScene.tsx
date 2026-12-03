@@ -1,77 +1,107 @@
-import type { CSSProperties } from 'react'
-import apparitionUrl from '../../assets/sprites/hq/apparition.png'
+import type { CSSProperties, ReactNode } from 'react'
 import type { AgentLook } from '../../storage/agentProfile'
 import { AgentViewGrid } from '../AgentViewGrid'
 import type { AgentView, AgentViewCell } from '../agentViewModel'
-import type { CellKind } from '../mapModel'
 import { CourierSprite } from '../sprites/CourierSprite'
-import { BASE_LIGHT, ITEM_CELL, MARKER_CELL, MARKER_LIGHT, archiveLoader, atlasPosition, baseCell, decorCell, hasPipe, shadeOf } from '../sprites/archiveManifest'
-import type { ArchiveCell, Neighbours } from '../sprites/archiveManifest'
+import { groundCell, itemCell, kindAt, lightsInSight, sheetPosition, standingCell, worldLoader } from '../sprites/archiveWorld'
+import type { GroundCell, ObjectCell, SceneLight, SquareFacts, WorldSheet } from '../sprites/archiveWorld'
 import type { SpriteLoader } from '../sprites/spriteLoader'
 import { useSpriteStatus } from '../sprites/useSpriteStatus'
-import { ROOM_TITLES, themeAt, zoneOf } from './archiveRooms'
+import { ENTRANCE, ROOM_TITLES, dressingAt, themeAt, zoneOf } from './archiveRooms'
 import './archiveScene.css'
 
-// The Null Archive as the client sees it in the recording: the agent's own view, drawn with the archive tileset, seen
+// The Null Archive as the client sees it in the recording: the agent's own view, drawn with the archive's art, seen
 // through a game camera that follows the courier from room to room.
 //
-// What it may use, and nothing else: the agent view (buildAgentView: only the agent's logged observations and the tiles
-// it saw on earlier turns), the mission's map geometry (archiveRooms.ts: walls and named rooms, the same in every test),
-// the client's own saved appearance (null for a restored run) and the grid's size. Tiles the agent sees now show their
-// terrain, props and the items on them; tiles it saw earlier show terrain only, dimmed and cold; tiles it never saw
-// are dark. Nothing here reads the world, hidden entities or the agent's memory.
+// What it may use, and nothing else: the agent view (buildAgentView: only the agent's logged observations and the
+// squares it saw on earlier turns), the agent's previous observed position (to frame the camera ahead of it), the
+// mission's fixed map (archiveRooms.ts: walls, rooms and what each square is written as, the same in every test) and
+// the client's own saved appearance. Squares the agent sees now show their terrain, props and the items on them;
+// squares seen earlier show terrain and furniture only, dimmed and cold; squares never seen are dark. Nothing here reads
+// the world, hidden entities or the agent's memory.
 //
-// The camera: the scene is a window about 12 × 8 tiles onto the 20 × 14 archive. It centres on the observed position
-// (held inside the archive's edges) and eases after the courier, so walking through a doorway carries the view out of
-// one room and into the next. Each room has its own floor, walls, wear and light (archiveRooms.ts, the manifest), and
-// the scene's ambient light follows the room the agent is in.
+// Depth: flat things (floors, wall caps and faces) are drawn first; things that stand up (shelving, cabinets, desks,
+// cages, machinery, the vault door, props, items, the courier, the Redactor) are sorted by row, so the courier walks
+// behind the shelving unit to its south and in front of the one to its north.
 //
-// The apparition (presentation only): on a turn whose feed has a Redactor line, a figure is glimpsed somewhere the
-// agent can see, away from it, preferably just behind a shelf. Where it stands is picked from the view and the turn
-// alone; it says nothing about where, or whether, anything changed. It is not an enemy and does nothing.
+// Light: a darkness covers the archive, opened by the courier's lantern and by every light the agent can see now (the
+// map's fixed fittings, lamps on walls, the terminal's screen). A light is only drawn while its square is in sight.
 //
-// All or nothing: until the atlas is ready, or if it fails, the existing CSS tiles are drawn instead (AgentViewGrid).
+// The camera: a window about 12 × 8 squares onto the 48 × 32 archive. It looks a little ahead of the way the courier
+// is walking, frames the vault door when the courier is near it, and is held inside the archive's edges. Only the
+// squares near the window are drawn.
+//
+// The Redactor (presentation only): glimpsed where redactorPresence.ts says, on turns tied to a change it really made,
+// on a square the agent can see, away from it. It says nothing about which item, shelf or route changed. It does
+// nothing.
+//
+// All or nothing: until the sheets are ready, or if one fails, the existing CSS tiles are drawn instead (AgentViewGrid).
 
-/** One tile of the archive on desktop (16 × 16 art at 5×), and the world it makes. Smaller screens use smaller tiles. */
+/** One square on desktop (40 × 40 art at 2×), and the world it makes. Phones use 1×. */
 export const SCENE_TILE = 80
 export const SCENE_COLUMNS = 48
 export const SCENE_ROWS = 32
 export const SCENE_WIDTH = SCENE_TILE * SCENE_COLUMNS // 3840
 export const SCENE_HEIGHT = SCENE_TILE * SCENE_ROWS // 2560
-/** The camera's window on desktop, in tiles: 960 × 640, well under the world. */
+/** The camera's window on desktop, in squares: 960 × 640, a fraction of the world. */
 export const VIEW_COLUMNS = 12
 export const VIEW_ROWS = 8
+/** Squares drawn beyond the window's edge on each side, so the camera can ease without showing an edge. */
+const MARGIN = 3
 
 export type LightBand = 'near' | 'mid' | 'far'
 
-/** How brightly the lantern lights a tile in sight, by its distance from the observed position. */
+/** How brightly the lantern lights a square in sight, by its distance from the observed position. */
 export function lightBand(x: number, y: number, position: AgentView['position']): LightBand {
   if (!position) return 'far'
   const d = Math.max(Math.abs(x - position.x), Math.abs(y - position.y))
   return d <= 1 ? 'near' : d <= 3 ? 'mid' : 'far'
 }
 
-/** The kinds of the squares around (x, y) that the view knows (seen now or before); null for the rest. */
-function neighboursOf(view: AgentView, x: number, y: number): Neighbours {
-  const kind = (cx: number, cy: number): CellKind | null =>
-    cx < 0 || cy < 0 || cx >= view.width || cy >= view.height ? null : (view.cells[cy * view.width + cx]?.cell?.kind ?? null)
-  return { above: kind(x, y - 1), below: kind(x, y + 1), left: kind(x - 1, y), right: kind(x + 1, y) }
+type Point = { readonly x: number; readonly y: number }
+
+/**
+ * Where the camera centres, in squares: the observed position, a little ahead in the direction of the last step, drawn
+ * toward the vault door when the courier is close to it, framing the Redactor with the courier while it is glimpsed,
+ * held so the window stays inside the archive.
+ */
+export function cameraFor(view: AgentView, previous: Point | null, presence: Point | null = null): Point {
+  const at = view.position
+  const hold = (v: number, size: number, window: number) => Math.min(Math.max(v, (window - 1) / 2), size - 1 - (window - 1) / 2)
+  // Before the agent has looked: the entrance doors, where the courier comes in.
+  if (!at) return { x: hold(ENTRANCE.x, view.width, VIEW_COLUMNS), y: hold(ENTRANCE.y, view.height, VIEW_ROWS) }
+  const lead = previous ? { x: Math.sign(at.x - previous.x) * 1.5, y: Math.sign(at.y - previous.y) * 1 } : { x: 0, y: 0 }
+  let x = at.x + lead.x
+  let y = at.y + lead.y
+  const zone = zoneOf(at.x, at.y)
+  // The vault: its door and its shelves in one frame.
+  if (zone === 'restrictedVault') { x = (x + 43) / 2; y = Math.max(y, 23) }
+  if (zone === 'recordsHall' && at.y >= 14) { x = (x * 2 + 43) / 3; y = (y + 19) / 2 }
+  // The Redactor in frame with the courier: halfway between them (both stay well inside the window).
+  if (presence) { x = (at.x + presence.x) / 2; y = (at.y + presence.y - 1) / 2 }
+  // Whatever the framing, the courier stays well inside the window.
+  x = Math.min(Math.max(x, at.x - (VIEW_COLUMNS / 2 - 1.5)), at.x + (VIEW_COLUMNS / 2 - 1.5))
+  y = Math.min(Math.max(y, at.y - (VIEW_ROWS / 2 - 1.5)), at.y + (VIEW_ROWS / 2 - 1.5))
+  return { x: hold(x, view.width, VIEW_COLUMNS), y: hold(y, view.height, VIEW_ROWS) }
 }
 
 /**
- * Where the apparition is glimpsed on a Redactor turn: a walked-on square in sight, at least three squares from the
- * agent, preferring one just north of a shelf (so the shelf stands in front of it), then the farthest; among the best
- * few, the turn picks one. Null when nothing in sight is far enough. From the view alone.
+ * Where the Redactor is glimpsed on a Redactor turn: a walked-on square in sight, at least three squares from the
+ * agent. It prefers the far end of the aisle the agent stands in (the same column or row, nothing solid between in the
+ * agent's view), then a square just north of something tall, then the farthest; among the best few, the turn picks
+ * one. Null when nothing in sight is far enough. From the view alone.
  */
-export function apparitionSpot(view: AgentView): { readonly x: number; readonly y: number } | null {
+export function apparitionSpot(view: AgentView, within?: (x: number, y: number) => boolean): Point | null {
   const at = view.position
   if (!at) return null
   const spots = view.cells
-    .filter((c) => c.sight === 'visible' && c.cell && (c.cell.kind === 'floor' || c.cell.kind === 'corridorOpen') && !c.cell.marker && !c.cell.slot)
+    .filter((c) => c.sight === 'visible' && c.cell && (c.cell.kind === 'floor' || c.cell.kind === 'corridorOpen') && !c.cell.marker && !c.cell.slot && c.y >= 2 && (!within || within(c.x, c.y)))
     .map((c) => {
       const d = Math.max(Math.abs(c.x - at.x), Math.abs(c.y - at.y))
-      const behindShelf = view.cells[(c.y + 1) * view.width + c.x]?.cell?.kind === 'shelf'
-      return { x: c.x, y: c.y, d, score: d + (behindShelf ? 4 : 0) }
+      const below = view.cells[(c.y + 1) * view.width + c.x]?.cell?.kind
+      const behindSomething = below === 'shelf' || below === 'wall' || below === 'furniture'
+      const sameAisle = c.x === at.x || c.y === at.y
+      return { x: c.x, y: c.y, d, score: d + (sameAisle ? 6 : 0) + (behindSomething ? 2 : 0) }
     })
     .filter((s) => s.d >= 3)
     .sort((a, b) => b.score - a.score || a.y - b.y || a.x - b.x)
@@ -79,55 +109,30 @@ export function apparitionSpot(view: AgentView): { readonly x: number; readonly 
   return spots[view.turn % Math.max(1, spots.length)] ?? null
 }
 
-const cellStyle = (cell: ArchiveCell) => {
-  const { x, y } = atlasPosition(cell)
-  return { '--atlas-x': x / 16, '--atlas-y': y / 16 } as CSSProperties
+const cellVars = (cell: GroundCell | ObjectCell) => {
+  const { column, row } = sheetPosition(cell)
+  return { '--cx': column, '--cy': row }
 }
 
-/** What to draw for one square: its base, its layers and any light it gives off (only when in sight). */
-function composeCell(entry: AgentViewCell, view: AgentView) {
-  const { x, y, sight, cell } = entry
-  if (sight === 'unseen' || !cell) return null
-  const around = neighboursOf(view, x, y)
-  const theme = themeAt(x, y)
-  const base = baseCell(cell.kind, x, y, around, theme, themeAt(x, y + 1))
-  const visible = sight === 'visible'
-  const prop = visible && cell.marker ? MARKER_CELL[cell.marker] : null
-  const item = visible && cell.slot?.item ? ITEM_CELL[cell.slot.item.type] : null
-  const decor = !cell.slot && (!cell.marker || cell.marker === 'agent') ? decorCell(cell.kind, x, y, around, theme) : null
-  const pipe = hasPipe(base, y)
-  const light = visible ? ((cell.marker ? MARKER_LIGHT[cell.marker] : undefined) ?? BASE_LIGHT[base]) : undefined
-  return { base, prop, item, decor, pipe, light, theme, shade: shadeOf(cell.kind, around) }
+/** The facts the art reads about one square: the view's entry and the fixed map around it. */
+function factsOf(entry: AgentViewCell): SquareFacts {
+  const { x, y } = entry
+  return { x, y, entry, dressing: (dx, dy) => dressingAt(x + dx, y + dy), theme: themeAt(x, y), themeBelow: themeAt(x, y + 1), themeAbove: themeAt(x, y - 1) }
 }
 
-function SceneCell({ entry, view }: { readonly entry: AgentViewCell; readonly view: AgentView }) {
-  const { x, y, sight, cell } = entry
-  const parts = composeCell(entry, view)
-  if (!parts || !cell) {
-    return <div className="scene__tile scene__tile--unseen" style={cellStyle('void')} data-x={x} data-y={y} data-sight="unseen" />
+/** Standing things tall enough to hide the courier's feet when it stands just north of them. */
+const FRONT = /^(stack-|slot-|pillar|rack-|cage-|machine-|drawers-|boxes-|desk-|prop-|vault-)/
+
+const TALL = new Set(['H', 'S', 'p', 'R', 'g', 'm', 'k'])
+/** The edges of a walked-on square in the shadow of a wall or something tall beside it (west or north of it). */
+function shadeOf(view: AgentView, f: SquareFacts): string {
+  const kind = f.entry.cell?.kind
+  if (kind !== 'floor' && kind !== 'corridorOpen' && kind !== 'exit') return ''
+  const casts = (dx: number, dy: number) => {
+    const k = kindAt(view, f.x + dx, f.y + dy)
+    return k === 'wall' || k === 'corridorClosed' || (k !== null && TALL.has(f.dressing(dx, dy)))
   }
-  const band = sight === 'visible' ? lightBand(x, y, view.position) : null
-  return (
-    <div
-      className={`scene__tile scene__tile--${sight}${band ? ` scene__tile--${band}` : ''}`}
-      style={cellStyle(parts.base)}
-      title={cell.description}
-      data-x={x}
-      data-y={y}
-      data-kind={cell.kind}
-      data-sight={sight}
-      data-light={band ?? undefined}
-      data-marker={sight === 'visible' ? (cell.marker ?? undefined) : undefined}
-      data-shade={parts.shade || undefined}
-      data-room={parts.theme ?? undefined}
-    >
-      {parts.decor && <span className="scene__layer" style={cellStyle(parts.decor)} data-layer={parts.decor} />}
-      {parts.pipe && <span className="scene__layer" style={cellStyle('decor-pipe')} data-layer="decor-pipe" />}
-      {parts.prop && <span className="scene__layer" style={cellStyle(parts.prop)} data-layer={parts.prop} />}
-      {parts.item && <span className="scene__layer" style={cellStyle(parts.item)} data-layer={parts.item} />}
-      {sight === 'visible' && cell.marker === 'agent' && <span className="scene__agent-dot" aria-hidden="true" />}
-    </div>
-  )
+  return [casts(0, -1) && 'n', casts(-1, 0) && 'w'].filter(Boolean).join(' ')
 }
 
 /** A short card over the scene: the room just entered, an item just taken, the way out. */
@@ -141,46 +146,101 @@ interface ArchiveSceneProps {
   readonly view: AgentView
   /** The client's saved appearance; null when unknown (a restored run): the neutral courier. */
   readonly look: AgentLook | null
+  /** The observed position on the turn before, for the camera's lead (null on the first turn or when unknown). */
+  readonly previous?: Point | null
   /**
    * The Redactor's mood, from the client's own feed (missionFeed): `active` when this turn's feed has a Redactor line,
-   * `level` its changes so far. Scene-wide (and the apparition, placed from the view alone): no tile is ever marked.
+   * `level` its changes so far. Scene-wide (and the apparition, placed from the view alone): no square is ever marked.
    */
   readonly redactor?: { readonly active: boolean; readonly level: number }
   /** A card to show over the scene this turn, worked out by the recording from the view and the feed. */
   readonly caption?: SceneCaption | null
-  /** The loader for the atlas. Defaults to the shared one (tests pass their own). */
-  readonly loader?: SpriteLoader<'atlas'>
+  /** Where the Redactor is glimpsed this turn (redactorPresence.ts: tied to its logged changes, placed from the view). */
+  readonly presence?: { readonly x: number; readonly y: number; readonly phase: 'appear' | 'watch' | 'leave'; readonly since: number } | null
+  /** The loader for the sheets. Defaults to the shared one (tests pass their own). */
+  readonly loader?: SpriteLoader<WorldSheet>
 }
 
-export function ArchiveScene({ view, look, redactor = { active: false, level: 0 }, caption = null, loader = archiveLoader }: ArchiveSceneProps) {
-  const atlas = useSpriteStatus<'atlas'>('atlas', loader)
-  const ready = atlas === 'ready'
+const tileVars = (x: number, y: number) => ({ '--x': x, '--y': y })
+
+export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, loader = worldLoader }: ArchiveSceneProps) {
+  const sheets = [useSpriteStatus<WorldSheet>('ground', loader), useSpriteStatus<WorldSheet>('objects', loader), useSpriteStatus<WorldSheet>('redactor', loader)]
+  const ready = sheets.every((status) => status === 'ready')
   const position = view.position
   const zone = position ? zoneOf(position.x, position.y) : null
+  const camera = cameraFor(view, previous, presence)
   const style = {
     '--scene-cols': view.width,
     '--scene-rows': view.height,
     '--view-cols': VIEW_COLUMNS,
     '--view-rows': VIEW_ROWS,
     '--redactor-level': Math.min(redactor.level, 8) / 8,
-    '--apparition': `url("${apparitionUrl}")`,
-    ...(position ? { '--agent-x': position.x, '--agent-y': position.y, '--cam-x': position.x, '--cam-y': position.y } : {}),
-    ...(ready ? { '--atlas-url': `url("${loader.urlOf('atlas')}")` } : {}),
+    '--cam-x': camera.x,
+    '--cam-y': camera.y,
+    // Before the agent has looked, the courier's place is the entrance doors: from there it walks in on turn 1.
+    '--agent-x': position ? position.x : ENTRANCE.x,
+    '--agent-y': position ? position.y : ENTRANCE.y,
+    ...(ready ? { '--ground-url': `url("${loader.urlOf('ground')}")`, '--objects-url': `url("${loader.urlOf('objects')}")`, '--redactor-url': `url("${loader.urlOf('redactor')}")` } : {}),
   } as CSSProperties
-  const lights: { key: string; x: number; y: number; tone: string }[] = []
+
+  const ground: ReactNode[] = []
+  const standing: ReactNode[] = []
+  const faces = new Map<string, GroundCell>()
   if (ready) {
-    for (const entry of view.cells) {
-      const light = composeCell(entry, view)?.light
-      if (light) lights.push({ key: entry.key, x: entry.x, y: entry.y, tone: light })
+    const x0 = Math.floor(camera.x - VIEW_COLUMNS / 2) - MARGIN, x1 = Math.ceil(camera.x + VIEW_COLUMNS / 2) + MARGIN
+    const y0 = Math.floor(camera.y - VIEW_ROWS / 2) - MARGIN, y1 = Math.ceil(camera.y + VIEW_ROWS / 2) + MARGIN + 1
+    for (let y = Math.max(0, y0); y <= Math.min(view.height - 1, y1); y++) {
+      for (let x = Math.max(0, x0); x <= Math.min(view.width - 1, x1); x++) {
+        const entry = view.cells[y * view.width + x]
+        if (!entry || entry.sight === 'unseen' || !entry.cell) continue
+        const facts = factsOf(entry)
+        const base = groundCell(view, facts)
+        if (base.startsWith('face-')) faces.set(entry.key, base)
+        const band = entry.sight === 'visible' ? lightBand(x, y, position) : undefined
+        const shade = shadeOf(view, facts)
+        ground.push(
+          <div
+            key={entry.key}
+            className={`scene__tile scene__tile--${entry.sight}`}
+            style={{ ...tileVars(x, y), ...cellVars(base) } as CSSProperties}
+            title={entry.cell.description}
+            data-x={x}
+            data-y={y}
+            data-kind={entry.cell.kind}
+            data-sight={entry.sight}
+            data-light={band}
+            data-marker={entry.sight === 'visible' ? (entry.cell.marker ?? undefined) : undefined}
+            data-room={facts.theme ?? undefined}
+            data-cell={base}
+            data-shade={shade || undefined}
+          />,
+        )
+        const thing = standingCell(view, facts)
+        if (thing) standing.push(<span key={`o${entry.key}`} className={`scene__thing scene__thing--${entry.sight}`} style={{ ...tileVars(x, y), ...cellVars(thing.cell), zIndex: y * 10 + 3 } as CSSProperties} data-layer={thing.cell} />)
+        // Tall things in the row just south of the courier, beside or under it, stand in front of it.
+        if (thing && position && y === position.y + 1 && Math.abs(x - position.x) <= 1 && FRONT.test(thing.cell))
+          standing.push(<span key={`f${entry.key}`} className={`scene__thing scene__thing--${entry.sight} scene__thing--front`} style={{ ...tileVars(x, y), ...cellVars(thing.cell) } as CSSProperties} data-layer={thing.cell} data-front="" />)
+        const item = itemCell(facts)
+        if (item) standing.push(<span key={`i${entry.key}`} className="scene__thing scene__thing--visible scene__thing--item" style={{ ...tileVars(x, y), ...cellVars(item.cell), '--lift': item.lift ?? 0, zIndex: y * 10 + 4 } as CSSProperties} data-layer={item.cell} />)
+      }
     }
   }
-  const spot = ready && redactor.active ? apparitionSpot(view) : null
+
+  const spot = ready ? presence : null
+  const lights: SceneLight[] = ready ? lightsInSight(view, (x, y) => faces.get(`${x},${y}`) ?? null) : []
+  if (spot) lights.push({ x: spot.x, y: spot.y - 0.6, tone: 'cold', radius: 1.6, flicker: true, source: { x: spot.x, y: spot.y } })
+  // The darkness: one mask per light, the lantern first. Each opens a soft hole; the holes add up.
+  const hole = (l: { x: number; y: number; radius: number }) =>
+    `radial-gradient(circle calc(${l.radius} * var(--t)) at calc(${l.x + 0.5} * var(--t)) calc(${l.y + 0.5} * var(--t)), transparent 0%, transparent 30%, rgb(0 0 0 / 0.5) 65%, #000 100%)`
+  const holes = [...(position ? [{ x: position.x, y: position.y - 0.3, radius: 4.4 }] : []), ...lights]
+  const darkStyle = holes.length > 0 ? ({ '--holes': holes.map(hole).join(', ') } as CSSProperties) : undefined
+
   return (
     <div
       className={`scene${ready ? '' : ' scene--fallback'}${redactor.active ? ' scene--redactor' : ''}`}
       style={style}
       role="group"
-      aria-label={`The archive as the agent saw it at the start of turn ${view.turn}: ${view.visibleCount} tiles in sight, ${view.rememberedCount} seen earlier${zone ? `, in ${ROOM_TITLES[zone].title}` : ''}`}
+      aria-label={`The archive as the agent saw it at the start of turn ${view.turn}: ${view.visibleCount} squares in sight, ${view.rememberedCount} seen earlier${zone ? `, in ${ROOM_TITLES[zone].title}` : ''}`}
       data-testid="recording-map"
       data-atlas={ready ? 'ready' : 'fallback'}
       data-visible={view.visibleCount}
@@ -190,36 +250,50 @@ export function ArchiveScene({ view, look, redactor = { active: false, level: 0 
     >
       <div className="scene__world" data-testid="scene-world">
         {ready ? (
-          <div className="scene__grid">
-            {view.cells.map((entry) => (
-              <SceneCell key={entry.key} entry={entry} view={view} />
-            ))}
-          </div>
+          <>
+            <div className="scene__ground">{ground}</div>
+            <div className="scene__standing">
+              {standing}
+              {spot && (
+                <span key={`redactor-${spot.since}`} className={`scene__apparition scene__apparition--${spot.phase}`} style={{ ...tileVars(spot.x, spot.y), zIndex: 1500 } as CSSProperties} aria-hidden="true" data-testid="apparition" data-x={spot.x} data-y={spot.y} data-phase={spot.phase} />
+              )}
+              {position && (
+                <span className="scene__courier" aria-hidden="true" data-testid="recording-courier" data-x={position.x} data-y={position.y}>
+                  <span className="scene__courier-large">
+                    <CourierSprite look={look} scale={2} />
+                  </span>
+                  <span className="scene__courier-small">
+                    <CourierSprite look={look} scale={1} />
+                  </span>
+                </span>
+              )}
+            </div>
+            <span className="scene__dark" style={darkStyle} aria-hidden="true" />
+            <div className="scene__lights" aria-hidden="true">
+              {lights.map((light, i) => (
+                <span
+                  key={`${light.tone}-${light.x}-${light.y}-${i}`}
+                  className={`scene__glow scene__glow--${light.tone}${light.flicker ? ' scene__glow--flicker' : ''}`}
+                  style={{ '--lx': light.x, '--ly': light.y, '--lr': light.radius } as CSSProperties}
+                  data-source={light.source ? `${light.source.x},${light.source.y}` : undefined}
+                />
+              ))}
+            </div>
+          </>
         ) : (
-          <AgentViewGrid view={view} />
-        )}
-        {ready && (
-          <div className="scene__lights" aria-hidden="true">
-            {lights.map((light) => (
-              <span key={light.key} className={`scene__glow scene__glow--${light.tone}`} style={{ '--lx': light.x, '--ly': light.y } as CSSProperties} />
-            ))}
-          </div>
-        )}
-        {ready && position && <span className="scene__lantern" aria-hidden="true" />}
-        {ready && position && <span className="scene__motes" aria-hidden="true" />}
-        <span className="scene__dark" aria-hidden="true" />
-        {spot && (
-          <span key={view.turn} className="scene__apparition" style={{ '--sx': spot.x, '--sy': spot.y } as CSSProperties} aria-hidden="true" data-testid="apparition" data-x={spot.x} data-y={spot.y} />
-        )}
-        {position && (
-          <span className="scene__courier" aria-hidden="true" data-testid="recording-courier" data-x={position.x} data-y={position.y}>
-            <span className="scene__courier-large">
-              <CourierSprite look={look} scale={2} />
-            </span>
-            <span className="scene__courier-small">
-              <CourierSprite look={look} scale={1} />
-            </span>
-          </span>
+          <>
+            <AgentViewGrid view={view} />
+            {position && (
+              <span className="scene__courier" aria-hidden="true" data-testid="recording-courier" data-x={position.x} data-y={position.y}>
+                <span className="scene__courier-large">
+                  <CourierSprite look={look} scale={2} />
+                </span>
+                <span className="scene__courier-small">
+                  <CourierSprite look={look} scale={1} />
+                </span>
+              </span>
+            )}
+          </>
         )}
       </div>
       <span className="scene__ambient" aria-hidden="true" />
@@ -236,14 +310,14 @@ export function ArchiveScene({ view, look, redactor = { active: false, level: 0 
 }
 
 /**
- * The field map: the whole archive at a glance, from the same agent view: tiles in sight, tiles seen earlier, tiles
- * never seen, and where the agent stands. Nothing else.
+ * The field map: the whole archive at a glance, from the same agent view: squares in sight, squares seen earlier,
+ * squares never seen, and where the agent stands. Nothing else.
  */
 export function SceneMinimap({ view }: { readonly view: AgentView }) {
   const style = { '--scene-cols': view.width, '--scene-rows': view.height } as CSSProperties
   const agent = view.position ? `${view.position.x},${view.position.y}` : null
   return (
-    <div className="minimap" style={style} role="img" aria-label={`Field map: ${view.visibleCount} tiles in sight, ${view.rememberedCount} seen earlier`} data-testid="minimap">
+    <div className="minimap" style={style} role="img" aria-label={`Field map: ${view.visibleCount} squares in sight, ${view.rememberedCount} seen earlier`} data-testid="minimap">
       {view.cells.map((entry) => {
         const solid = entry.cell && (entry.cell.kind === 'wall' || entry.cell.kind === 'corridorClosed')
         const here = agent === entry.key

@@ -1,302 +1,203 @@
 /*
-  The Null Archive scene (the multi-room pass). The scene is a camera window onto the world: the world is the 20 × 14
-  archive drawn from the 16 × 16 atlas at a whole-number scale (--scene-tile); the window shows about 12 × 8 tiles of
-  it and follows the courier. One tile size drives the grid, every atlas offset, the shading steps (--px), the lights,
-  the courier and the camera, so all of them land on whole CSS pixels and nothing is resampled.
-    desktop  80px tiles (5×): a 960 × 640 window on a 1600 × 1120 archive; the courier at 2× (64 × 96)
-    below 84rem   64px tiles (4×): window up to 768 × 512 (narrower if the page is), courier at 2×
-    below 36rem   48px tiles (3×): window up to 576 × 384, courier at 1×
-    below 30rem   32px tiles (2×): window up to 384 × 288, courier at 1× (its own size: one tile wide)
-
-  Layers in the world, bottom to top: tiles (base, contact shadows, wear, pipes, props, items) · practical lights
-  (screen) · the lantern (overlay) · the falloff into darkness · the apparition · the courier. Over the window: the
-  room's ambient light, the Redactor's mood, interference, and the caption card.
+  The Null Archive scene. The scene is a camera window onto the world: the 48 × 32 archive drawn from 40 × 40 art at a
+  whole-number scale (--s): 2× on desktop (80px squares), 1× on phones (40px squares), the same pixel density as the
+  courier. One square size (--t) drives every position, every sheet offset, the lights and the camera.
+  Layers in the world, bottom to top: ground (floors, wall caps and faces) · standing things, sorted by row (shelving,
+  furniture, props, items, the Redactor, the courier) · the darkness, opened by the lantern and every light in sight ·
+  the lights' colour (screen). Over the window: the room's air, the Redactor's mood, interference, the caption card.
 */
 @property --agent-x {
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
 }
-
 @property --agent-y {
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
 }
-
 @property --cam-x {
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
 }
-
 @property --cam-y {
   syntax: '<number>';
   inherits: true;
   initial-value: 0;
 }
-
 .scene {
-  --scene-tile: 80px;
-  --px: calc(var(--scene-tile) / 16);
-  --courier-w: 64px;
-  --courier-h: 96px;
-  --world-w: calc(var(--scene-cols) * var(--scene-tile));
-  --world-h: calc(var(--scene-rows) * var(--scene-tile));
-  --lantern-x: calc((var(--agent-x, 0) + 0.5) * var(--scene-tile));
-  --lantern-y: calc((var(--agent-y, 0) + 0.45) * var(--scene-tile));
+  --s: 2;
+  --t: calc(40px * var(--s));
+  --scene-tile: var(--t);
+  --courier-w: calc(32px * var(--s));
+  --courier-h: calc(48px * var(--s));
+  --world-w: calc(var(--scene-cols) * var(--t));
+  --world-h: calc(var(--scene-rows) * var(--t));
   position: relative;
-  width: calc(var(--view-cols) * var(--scene-tile));
+  width: calc(var(--view-cols) * var(--t));
   max-width: 100%;
-  height: calc(var(--view-rows) * var(--scene-tile));
+  height: calc(var(--view-rows) * var(--t));
   overflow: hidden;
   isolation: isolate;
   container-type: size;
-  background: #040506;
+  background: #020304;
   line-height: 0;
 }
-
-/* The camera: the world slides so the observed position sits at the window's centre, held inside the archive. Placed
-   with left and top (not a transform), so the world makes no stacking layer of its own and the courier can sit above
-   the window's room light and vignette, drawn exactly as its sheets are. */
+/* The camera: the world slides so the camera point sits at the window's centre, held inside the archive. */
 .scene__world {
   position: absolute;
-  left: round(down, clamp(calc(100cqw - var(--world-w)), calc(50cqw - (var(--cam-x) + 0.5) * var(--scene-tile)), 0px), 1px);
-  top: round(down, clamp(calc(100cqh - var(--world-h)), calc(50cqh - (var(--cam-y) + 0.5) * var(--scene-tile)), 0px), 1px);
+  left: round(down, clamp(calc(100cqw - var(--world-w)), calc(50cqw - (var(--cam-x) + 0.5) * var(--t)), 0px), 1px);
+  top: round(down, clamp(calc(100cqh - var(--world-h)), calc(50cqh - (var(--cam-y) + 0.5) * var(--t)), 0px), 1px);
   width: var(--world-w);
   height: var(--world-h);
 }
-
-.scene__grid {
-  display: grid;
-  grid-template-columns: repeat(var(--scene-cols), var(--scene-tile));
-  grid-template-rows: repeat(var(--scene-rows), var(--scene-tile));
+.scene__ground,
+.scene__standing {
+  position: absolute;
+  inset: 0;
 }
-
 .scene__tile,
-.scene__layer {
-  background-image: var(--atlas-url);
+.scene__thing {
+  position: absolute;
   background-repeat: no-repeat;
-  background-size: calc(8 * var(--scene-tile)) calc(11 * var(--scene-tile));
-  background-position: calc(var(--atlas-x) * -1 * var(--scene-tile)) calc(var(--atlas-y) * -1 * var(--scene-tile));
-  image-rendering: crisp-edges;
   image-rendering: pixelated;
+  pointer-events: none;
 }
-
 .scene__tile {
-  position: relative;
-  width: var(--scene-tile);
-  height: var(--scene-tile);
+  left: calc(var(--x) * var(--t));
+  top: calc(var(--y) * var(--t));
+  width: var(--t);
+  height: var(--t);
+  background-image: var(--ground-url);
+  background-size: calc(480px * var(--s)) auto;
+  background-position: calc(var(--cx) * -1 * var(--t)) calc(var(--cy) * -1 * var(--t));
+  pointer-events: auto;
 }
-
-.scene__layer {
-  position: absolute;
-  inset: 0;
+/* A standing thing: its foot on its own square, rising 24 art pixels into the square above. */
+.scene__thing {
+  --rise: calc(24px * var(--s));
+  --lift: 0;
+  left: calc(var(--x) * var(--t));
+  top: calc(var(--y) * var(--t) - var(--rise) - var(--lift) * 1px * var(--s));
+  width: var(--t);
+  height: calc(64px * var(--s));
+  background-image: var(--objects-url);
+  background-size: calc(480px * var(--s)) auto;
+  background-position: calc(var(--cx) * -1 * var(--t)) calc(var(--cy) * -64px * var(--s));
 }
-
-/* Contact shadows on walked-on ground, in whole source-pixel steps. */
-.scene__tile[data-shade]::before,
-.scene__tile[data-shade]::after {
+/* Contact shadows: walked-on squares under a wall or tall shelving to their north or west. */
+.scene__tile[data-shade]::before {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 1;
-  pointer-events: none;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / var(--sn, 0)) 0, rgb(0 0 0 / calc(var(--sn, 0) * 0.4)) 30%, transparent 55%),
+    linear-gradient(to right, rgb(0 0 0 / var(--sw, 0)) 0, rgb(0 0 0 / calc(var(--sw, 0) * 0.4)) 25%, transparent 50%);
 }
-
-.scene__tile[data-shade~='n']::before {
-  background: linear-gradient(
-    to bottom,
-    rgb(2 3 4 / 0.62) 0 calc(2 * var(--px)),
-    rgb(2 3 4 / 0.38) 0 calc(5 * var(--px)),
-    rgb(2 3 4 / 0.16) 0 calc(8 * var(--px)),
-    transparent 0
-  );
+.scene__tile[data-shade~='n'] { --sn: 0.55; }
+.scene__tile[data-shade~='w'] { --sw: 0.5; }
+/* A standing thing in front of the courier, drawn again over it. */
+.scene__thing--front {
+  z-index: 2600 !important;
 }
-
-.scene__tile[data-shade]::after {
-  --sw: 0;
-  --se: 0;
-  background: linear-gradient(
-    to right,
-    rgb(2 3 4 / var(--sw)) 0 calc(2 * var(--px)),
-    rgb(2 3 4 / calc(var(--sw) * 0.45)) 0 calc(4 * var(--px)),
-    transparent 0 calc(100% - 2 * var(--px)),
-    rgb(2 3 4 / var(--se)) 0
-  );
+/* What the agent saw before but not now: cold and drained, like a memory of the place. */
+.scene__tile--remembered,
+.scene__thing--remembered {
+  filter: grayscale(0.6) brightness(0.55) sepia(0.3) hue-rotate(175deg);
 }
-
-.scene__tile[data-shade~='w']::after {
-  --sw: 0.5;
-}
-
-.scene__tile[data-shade~='e']::after {
-  --se: 0.35;
-}
-
-/* What the agent saw before but not now: terrain only, cold and drained, like a memory of the place. */
-.scene__tile--remembered {
-  filter: grayscale(0.45) sepia(0.2) hue-rotate(170deg) brightness(0.62);
-}
-
-.scene__tile--near {
-  filter: brightness(1.18) saturate(1.05);
-}
-
-.scene__tile--mid {
-  filter: brightness(1.02);
-}
-
-.scene__tile--far {
-  filter: brightness(0.8) saturate(0.85);
-}
-
 /* ---- Light ---- */
-.scene__lights {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  mix-blend-mode: screen;
-}
-
-.scene__glow {
-  --r: calc(2.2 * var(--scene-tile));
-  position: absolute;
-  left: calc((var(--lx) + 0.5) * var(--scene-tile) - var(--r));
-  top: calc((var(--ly) + 0.4) * var(--scene-tile) - var(--r));
-  width: calc(2 * var(--r));
-  height: calc(2 * var(--r));
-  border-radius: 50%;
-}
-
-.scene__glow--green {
-  background: radial-gradient(closest-side, rgb(110 200 140 / 0.34), rgb(80 160 110 / 0.12) 55%, transparent);
-}
-
-.scene__glow--amber {
-  --r: calc(2.6 * var(--scene-tile));
-  background: radial-gradient(closest-side, rgb(240 170 80 / 0.4), rgb(220 140 60 / 0.14) 55%, transparent);
-}
-
-.scene__glow--tube {
-  --r: calc(2.4 * var(--scene-tile));
-  background: radial-gradient(closest-side, rgb(170 220 190 / 0.26), rgb(120 170 150 / 0.08) 60%, transparent);
-}
-
-.scene__glow--red {
-  --r: calc(2.4 * var(--scene-tile));
-  background: radial-gradient(closest-side, rgb(210 60 45 / 0.45), rgb(160 40 30 / 0.15) 55%, transparent);
-}
-
-.scene__lantern {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  mix-blend-mode: overlay;
-  background: radial-gradient(
-    circle at var(--lantern-x) var(--lantern-y),
-    rgb(255 196 120 / 0.55),
-    rgb(255 176 96 / 0.3) calc(1.6 * var(--scene-tile)),
-    rgb(255 160 80 / 0.1) calc(3.6 * var(--scene-tile)),
-    transparent calc(5.5 * var(--scene-tile))
-  );
-}
-
-.scene__lantern::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  mix-blend-mode: screen;
-  background: radial-gradient(circle at var(--lantern-x) var(--lantern-y), rgb(255 190 110 / 0.2), transparent calc(1.3 * var(--scene-tile)));
-}
-
 .scene__dark {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 1000;
   pointer-events: none;
-  background: rgb(3 4 6 / 0.3);
+  background: rgb(2 3 6 / 0.6);
+  mask-image: var(--holes, none);
+  mask-composite: intersect;
+  mask-repeat: no-repeat;
 }
-
-.scene__lantern ~ .scene__dark {
-  background: radial-gradient(
-    circle at var(--lantern-x) var(--lantern-y),
-    transparent calc(2.5 * var(--scene-tile)),
-    rgb(3 4 6 / 0.3) calc(5 * var(--scene-tile)),
-    rgb(3 4 6 / 0.62) calc(8 * var(--scene-tile))
-  );
+.scene__lights {
+  position: absolute;
+  inset: 0;
+  z-index: 1001;
+  pointer-events: none;
+  mix-blend-mode: screen;
 }
-
-/* Each room's own air, over the whole window, following the room the agent is in. */
+.scene__glow {
+  --c: 255 190 110;
+  --a: 0.28;
+  position: absolute;
+  left: calc((var(--lx) + 0.5 - var(--lr)) * var(--t));
+  top: calc((var(--ly) + 0.5 - var(--lr)) * var(--t));
+  width: calc(2 * var(--lr) * var(--t));
+  height: calc(2 * var(--lr) * var(--t));
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--c) / var(--a)), rgb(var(--c) / calc(var(--a) * 0.35)) 50%, transparent);
+}
+.scene__glow--amber { --c: 255 178 92; --a: 0.5; }
+.scene__glow--tube { --c: 190 236 210; --a: 0.22; }
+.scene__glow--green { --c: 96 230 140; --a: 0.3; }
+.scene__glow--crt { --c: 110 220 150; --a: 0.3; }
+.scene__glow--red { --c: 230 64 46; --a: 0.42; }
+.scene__glow--cold { --c: 150 190 210; --a: 0.2; }
+/* Each room's own air over the whole window, following the room the agent is in. */
 .scene__ambient {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2001;
   pointer-events: none;
   mix-blend-mode: soft-light;
-  background: transparent;
-  transition: background-color 0.9s ease;
 }
-
-.scene[data-zone='intakeHall'] .scene__ambient { background-color: rgb(150 210 190 / 0.32); }
-.scene[data-zone='indexHall'] .scene__ambient { background-color: rgb(40 30 25 / 0.35); }
-.scene[data-zone='stacks'] .scene__ambient { background-color: rgb(40 30 20 / 0.55); }
-.scene[data-zone='shiftingCorridor'] .scene__ambient,
-.scene[data-zone='recordsHall'] .scene__ambient { background-color: rgb(90 140 60 / 0.4); }
-.scene[data-zone='registryOffice'] .scene__ambient { background-color: rgb(60 30 20 / 0.35); }
-.scene[data-zone='restrictedVault'] .scene__ambient { background-color: rgb(200 50 40 / 0.34); }
-
+.scene[data-zone='intakeHall'] .scene__ambient { background-color: rgb(150 210 190 / 0.3); }
+.scene[data-zone='indexHall'] .scene__ambient { background-color: rgb(120 100 70 / 0.25); }
+.scene[data-zone='stacks'] .scene__ambient { background-color: rgb(30 80 90 / 0.4); }
+.scene[data-zone='lostPropertyRoom'] .scene__ambient { background-color: rgb(200 150 70 / 0.3); }
+.scene[data-zone='shiftingCorridor'] .scene__ambient { background-color: rgb(120 150 50 / 0.38); }
+.scene[data-zone='recordsHall'] .scene__ambient { background-color: rgb(90 100 110 / 0.3); }
+.scene[data-zone='registryOffice'] .scene__ambient { background-color: rgb(110 50 30 / 0.35); }
+.scene[data-zone='restrictedVault'] .scene__ambient { background-color: rgb(210 50 40 / 0.34); }
+.scene[data-zone='serviceExit'] .scene__ambient { background-color: rgb(80 200 120 / 0.28); }
 .scene__mood {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2002;
   pointer-events: none;
   box-shadow:
     inset 0 0 calc(24px + 96px * var(--redactor-level, 0)) rgb(142 52 45 / calc(0.08 + 0.25 * var(--redactor-level, 0))),
-    inset 0 0 72px rgb(0 0 0 / 0.6);
+    inset 0 0 90px rgb(0 0 0 / 0.7);
 }
-
 .scene--redactor .scene__mood {
   box-shadow:
-    inset 0 0 90px rgb(150 44 34 / 0.4),
+    inset 0 0 90px rgb(150 44 34 / 0.45),
     inset 0 0 0 2px rgb(150 44 34 / 0.5),
-    inset 0 0 72px rgb(0 0 0 / 0.6);
+    inset 0 0 90px rgb(0 0 0 / 0.7);
 }
-
 .scene__interference {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2003;
   pointer-events: none;
-  background: repeating-linear-gradient(to bottom, rgb(170 50 40 / 0.045) 0 var(--px), transparent 0 calc(4 * var(--px)));
+  background: repeating-linear-gradient(to bottom, rgb(170 50 40 / 0.05) 0 2px, transparent 0 8px);
 }
-
-/* ---- The apparition: glimpsed on a Redactor turn, its feet hidden at the floor line (behind a shelf, where there is
-   one), a faint rust rim against the dark. ---- */
+/* ---- The Redactor: 48 × 80 art, its feet on the square, glimpsed on a Redactor turn. ---- */
 .scene__apparition {
   position: absolute;
-  z-index: 2;
-  left: calc(var(--sx) * var(--scene-tile) + (var(--scene-tile) - var(--courier-w)) / 2);
-  top: calc((var(--sy) + 1) * var(--scene-tile) - var(--courier-h));
-  width: var(--courier-w);
-  height: var(--courier-h);
+  left: calc(var(--x) * var(--t) + (var(--t) - 48px * var(--s)) / 2);
+  top: calc((var(--y) + 1) * var(--t) - 80px * var(--s));
+  width: calc(48px * var(--s));
+  height: calc(80px * var(--s));
   pointer-events: none;
-  background-image: var(--apparition);
+  background-image: var(--redactor-url);
   background-repeat: no-repeat;
-  background-size: calc(2 * var(--courier-w)) var(--courier-h);
-  image-rendering: crisp-edges;
+  background-size: calc(192px * var(--s)) auto;
   image-rendering: pixelated;
-  opacity: 0.88;
-  filter: drop-shadow(0 0 1px rgb(200 60 45 / 0.9)) drop-shadow(0 0 10px rgb(150 40 30 / 0.55));
-  mask-image: linear-gradient(to bottom, #000 72%, transparent 96%);
+  filter: brightness(0.78) drop-shadow(0 0 2px rgb(10 10 10)) drop-shadow(0 0 14px rgb(150 40 30 / 0.55));
 }
-
 /* ---- The caption card: a room entered, an item taken, the way out ---- */
 .scene__caption {
   position: absolute;
-  z-index: 3;
+  z-index: 3000;
   left: 16px;
   bottom: 16px;
   max-width: min(26rem, calc(100% - 32px));
@@ -306,7 +207,6 @@
   line-height: 1.3;
   pointer-events: none;
 }
-
 .scene__caption-title {
   margin: 0;
   font-family: var(--font-display, inherit);
@@ -315,100 +215,67 @@
   color: #efe3c4;
   text-shadow: 0 0 12px rgb(0 0 0 / 0.9);
 }
-
 .scene__caption-line {
   margin: 0.15rem 0 0;
   font-family: var(--font-data);
   font-size: 0.8rem;
   color: #c9bd9e;
 }
-
-.scene__caption--taken {
-  border-left-color: #9fd4a8;
-}
-
+.scene__caption--taken,
 .scene__caption--escaped {
   border-left-color: #9fd4a8;
+}
+.scene__caption--escaped {
   left: 50%;
   bottom: 50%;
   transform: translate(-50%, 50%);
   text-align: center;
 }
-
 .scene[data-zone='restrictedVault'] .scene__caption--room {
   border-left-color: #d0533f;
 }
-
 /* ---- The field map ---- */
 .minimap {
   display: grid;
-  grid-template-columns: repeat(var(--scene-cols), 7px);
-  grid-template-rows: repeat(var(--scene-rows), 7px);
+  grid-template-columns: repeat(var(--scene-cols), 5px);
+  grid-template-rows: repeat(var(--scene-rows), 5px);
   width: max-content;
+  max-width: 100%;
   padding: 5px;
   border: 1px solid #2c3530;
-  background:
-    linear-gradient(rgb(120 170 140 / 0.05) 1px, transparent 1px) 5px 5px / 7px 7px,
-    linear-gradient(90deg, rgb(120 170 140 / 0.05) 1px, transparent 1px) 5px 5px / 7px 7px,
-    #060807;
+  background: #060807;
   box-shadow: inset 0 0 12px rgb(0 0 0 / 0.8);
 }
-
-.minimap__cell--remembered {
-  background: #26302b;
-}
-
-.minimap__cell--visible {
-  background: #5f8b6d;
-}
-
-.minimap__cell--remembered.minimap__cell--solid {
-  background: #111613;
-}
-
-.minimap__cell--visible.minimap__cell--solid {
-  background: #24322a;
-}
-
+.minimap__cell--remembered { background: #26302b; }
+.minimap__cell--visible { background: #5f8b6d; }
+.minimap__cell--remembered.minimap__cell--solid { background: #111613; }
+.minimap__cell--visible.minimap__cell--solid { background: #24322a; }
 .minimap__cell--agent {
   background: var(--sim-lamp);
   box-shadow: 0 0 6px 1px rgb(217 154 69 / 0.8);
 }
-
-/* The fallback (atlas not ready): the existing CSS tiles, at the scene's tile size. */
+/* The fallback (sheets not ready): the existing CSS tiles, at the scene's square size. */
 .scene--fallback .tile-grid {
-  --tile-size: var(--scene-tile);
+  --tile-size: var(--t);
   border: 0;
 }
-
-.scene .tile__marker--agent,
-.scene__agent-dot {
+.scene .tile__marker--agent {
   visibility: hidden;
 }
-
-.scene__agent-dot {
-  position: absolute;
-  z-index: 1;
-  inset: 25%;
-  border-radius: 50%;
-  background: var(--hb-paper);
-  box-shadow: 0 0 0 1px #050505;
-}
-
-/* The courier, bottom-centred on the observed tile, above every light and shadow so it is drawn exactly as its
-   sheets are. A one-pixel dark outline and a ground shadow part it from the floor. */
+/* The courier, bottom-centred on the observed square, drawn exactly as its sheets are: above the darkness, the lights
+   and the room's air (its lantern lights it). What stands in front of it, in the row below, is drawn again over it
+   (.scene__thing--front), so it still walks behind shelving. */
 .scene__courier {
   position: absolute;
-  z-index: 3;
-  left: clamp(0px, calc(var(--agent-x) * var(--scene-tile) + (var(--scene-tile) - var(--courier-w)) / 2), calc(var(--world-w) - var(--courier-w)));
-  top: max(0px, calc((var(--agent-y) + 1) * var(--scene-tile) - var(--courier-h)));
+  z-index: 2500;
+  left: clamp(0px, calc(var(--agent-x) * var(--t) + (var(--t) - var(--courier-w)) / 2), calc(var(--world-w) - var(--courier-w)));
+  top: max(0px, calc((var(--agent-y) + 1) * var(--t) - var(--courier-h) - 4px * var(--s)));
   width: var(--courier-w);
   height: var(--courier-h);
   line-height: 0;
   pointer-events: none;
-  filter: drop-shadow(1px 0 0 #030304) drop-shadow(-1px 0 0 #030304) drop-shadow(0 1px 0 #030304) drop-shadow(0 -1px 0 #030304);
+  filter: drop-shadow(1px 0 0 #030304) drop-shadow(-1px 0 0 #030304) drop-shadow(0 1px 0 #030304);
 }
-
 .scene__courier::before {
   content: '';
   position: absolute;
@@ -419,144 +286,99 @@
   border-radius: 50%;
   background: rgb(0 0 0 / 0.55);
 }
-
 .scene__courier-small {
   display: none;
 }
-
-.scene__motes {
-  position: absolute;
-  z-index: 1;
-  left: var(--lantern-x);
-  top: calc(var(--lantern-y) - var(--scene-tile));
-  width: var(--px);
-  height: var(--px);
-  pointer-events: none;
-  background: rgb(255 226 170 / 0.5);
-  box-shadow:
-    calc(-14 * var(--px)) calc(6 * var(--px)) rgb(255 226 170 / 0.35),
-    calc(11 * var(--px)) calc(-4 * var(--px)) rgb(255 226 170 / 0.4),
-    calc(18 * var(--px)) calc(14 * var(--px)) rgb(255 226 170 / 0.25),
-    calc(-22 * var(--px)) calc(-10 * var(--px)) rgb(255 226 170 / 0.25),
-    calc(4 * var(--px)) calc(22 * var(--px)) rgb(255 226 170 / 0.3),
-    calc(-8 * var(--px)) calc(30 * var(--px)) rgb(255 226 170 / 0.2);
-}
-
-@media (max-width: 84rem) {
-  .scene {
-    --scene-tile: 64px;
-  }
-}
-
 @media (max-width: 36rem) {
   .scene {
-    --scene-tile: 48px;
-    --courier-w: 32px;
-    --courier-h: 48px;
+    --s: 1;
   }
-
   .scene__courier-large {
     display: none;
   }
-
   .scene__courier-small {
     display: block;
   }
-
   .scene__caption-title {
     font-size: 1rem;
   }
-}
-
-@media (max-width: 30rem) {
-  .scene {
-    --scene-tile: 32px;
-  }
-
   .scene__caption {
     left: 8px;
     bottom: 8px;
   }
 }
-
-/* ---- Motion: the courier glides between recorded positions and the camera eases after it; both come to rest
-   exactly on the recorded tile, playing or scrubbed. Ambient lights flicker and pulse, dust hangs in the lantern
-   light; the apparition flickers into sight and fades; the caption rises and then dims. ---- */
+/* ---- Motion: the courier glides between recorded positions and the camera eases after it; both come to rest exactly
+   where the recording says, playing or scrubbed. Lights flicker, the Redactor flickers into sight, the caption rises. */
 @media (prefers-reduced-motion: no-preference) {
   .scene {
-    transition: --agent-x 0.22s linear, --agent-y 0.22s linear, --cam-x 0.55s ease-out, --cam-y 0.55s ease-out;
+    transition: --agent-x 0.25s linear, --agent-y 0.25s linear, --cam-x 0.6s ease-out, --cam-y 0.6s ease-out;
   }
-
-  .scene__glow--tube {
-    animation: scene-tube 5.3s steps(1, end) infinite;
+  .scene__ambient {
+    transition: background-color 0.9s ease;
   }
-
+  .scene__glow--flicker {
+    animation: scene-flicker 4.3s steps(1, end) infinite;
+  }
   .scene__glow--red {
     animation: scene-warning 2.2s ease-in-out infinite;
   }
-
-  .scene__glow--green {
-    animation: scene-screen 3.1s steps(1, end) infinite;
-  }
-
-  .scene__motes {
-    animation: scene-motes 9s linear infinite;
-  }
-
   .scene__interference {
     animation: scene-interference 0.7s steps(7, end) 1 both;
   }
-
-  .scene__apparition {
-    animation: scene-apparition 1.6s steps(1, end) 1 both;
+  .scene__apparition--appear {
+    animation: scene-apparition 1.8s steps(1, end) 1 both;
   }
-
+  .scene__apparition--watch {
+    animation: scene-watch 3.2s steps(1, end) infinite;
+  }
+  .scene__apparition--leave {
+    animation: scene-leave 1.2s steps(1, end) 1 both;
+  }
   .scene__caption {
     animation: scene-caption 1.9s ease-out 1 both;
   }
-
   .scene__caption--escaped {
     animation: none;
   }
 }
-
-@keyframes scene-tube {
-  0%, 40%, 43%, 46%, 100% { opacity: 1; }
-  41%, 44% { opacity: 0.25; }
+@keyframes scene-flicker {
+  0%, 30%, 33%, 37%, 71%, 100% { opacity: 1; }
+  31%, 35%, 72% { opacity: 0.1; }
 }
-
 @keyframes scene-warning {
-  50% { opacity: 0.35; }
+  50% { opacity: 0.45; }
 }
-
-@keyframes scene-screen {
-  0%, 100% { opacity: 1; }
-  70% { opacity: 0.8; }
-}
-
-@keyframes scene-motes {
-  0% { transform: translate(0, 0); opacity: 0.4; }
-  50% { transform: translate(calc(3 * var(--px)), calc(8 * var(--px))); opacity: 1; }
-  100% { transform: translate(calc(-2 * var(--px)), calc(16 * var(--px))); opacity: 0.4; }
-}
-
 @keyframes scene-interference {
-  0% { opacity: 1; transform: translateX(calc(2 * var(--px))); }
-  30% { opacity: 0.4; transform: translateX(calc(-1 * var(--px))); }
-  60% { opacity: 0.9; transform: translateX(var(--px)); }
+  0% { opacity: 1; transform: translateX(4px); }
+  30% { opacity: 0.4; transform: translateX(-2px); }
+  60% { opacity: 0.9; transform: translateX(2px); }
   100% { opacity: 0.6; transform: none; }
 }
-
+/* It is there, it is not, it leans toward you, it tears, it stands. */
 @keyframes scene-apparition {
-  0% { opacity: 0; }
-  8% { opacity: 0.9; }
-  14% { opacity: 0.2; }
-  20% { opacity: 0.9; background-position: 0 0; }
-  55% { opacity: 0.88; background-position: calc(-1 * var(--courier-w)) 0; }
-  80% { opacity: 0.5; }
-  100% { opacity: 0.88; background-position: calc(-1 * var(--courier-w)) 0; }
+  0% { opacity: 0; background-position: 0 0; }
+  6% { opacity: 1; background-position: calc(-144px * var(--s)) 0; }
+  12% { opacity: 0.15; }
+  18% { opacity: 1; background-position: 0 0; }
+  40% { background-position: calc(-48px * var(--s)) 0; }
+  58% { background-position: calc(-96px * var(--s)) 0; }
+  80% { opacity: 1; background-position: calc(-144px * var(--s)) 0; }
+  86% { opacity: 0.6; background-position: calc(-96px * var(--s)) 0; }
+  100% { opacity: 1; background-position: calc(-96px * var(--s)) 0; }
 }
-
+@keyframes scene-watch {
+  0%, 100% { background-position: calc(-96px * var(--s)) 0; opacity: 1; }
+  45% { background-position: 0 0; }
+  70% { background-position: calc(-48px * var(--s)) 0; }
+  92% { background-position: calc(-144px * var(--s)) 0; opacity: 0.7; }
+}
+@keyframes scene-leave {
+  0% { background-position: calc(-96px * var(--s)) 0; opacity: 1; }
+  30% { background-position: calc(-144px * var(--s)) 0; opacity: 0.8; }
+  45% { opacity: 0.1; }
+  55% { opacity: 0.9; }
+  100% { background-position: calc(-144px * var(--s)) 0; opacity: 0; }
+}
 @keyframes scene-caption {
   0% { opacity: 0; transform: translateY(6px); }
   18% { opacity: 1; transform: none; }

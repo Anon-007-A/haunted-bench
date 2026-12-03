@@ -89,6 +89,8 @@ await runChecks(async (check) => {
   await p.open('#/register')
   check('form inputs are IBM Plex Mono, labels Courier Prime', (await fam('.field__input')) === 'IBM Plex Mono' && (await fam('.field__label')) === 'Courier Prime')
   await p.open('#/recording')
+  // A restored recording is played again from its seed first (several hundred turns on the 48 x 32 archive).
+  await p.waitFor(`!!document.querySelector('[data-testid=recording] [aria-label="Last turn"]:not([disabled])')`)
   await p.click($('[aria-label="Last turn"]')) // turn 0 has no feed lines yet
   check('the recording feed, its facts and the playback controls are IBM Plex Mono', (await fam('.feed-turn__lines')) === 'IBM Plex Mono' && (await fam('.facts')) === 'IBM Plex Mono' && (await fam('.playback button')) === 'IBM Plex Mono', [await fam('.feed-turn__lines'), await fam('.facts'), await fam('.playback button')])
   await p.open('#/results')

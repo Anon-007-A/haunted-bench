@@ -25,19 +25,18 @@
 .dev-map__body {
   display: grid;
   /* The board takes the room it needs; the panel gets 16 to 22rem and may shrink (min 0 on its contents). */
-  grid-template-columns: max-content minmax(16rem, 22rem);
+  grid-template-columns: minmax(0, max-content) minmax(16rem, 22rem);
   justify-content: start;
   gap: 1.5rem;
   align-items: start;
 }
 
 /*
-  Tile size: as large as fits, but never smaller than 28px (so the labels stay readable)
-  and never larger than 44px. On a very narrow screen the board scrolls sideways instead
+  Tile size: as large as fits the 48 x 32 archive, but never smaller than 16px and never larger than 44px. On a very narrow screen the board scrolls sideways instead
   of shrinking tiles into something unreadable.
 */
 .dev-map__board {
-  --tile-size: clamp(28px, min(calc((100vw - 29rem - 4px) / 20), calc((100vh - 7rem - 4px) / 14)), 44px);
+  --tile-size: clamp(16px, min(calc((100vw - 29rem - 4px) / 48), calc((100vh - 7rem - 4px) / 32)), 44px);
   max-width: 100%;
   overflow-x: auto;
 }
@@ -47,7 +46,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .dev-map__board {
-    --tile-size: clamp(28px, calc((100vw - 3rem - 4px) / 20), 44px);
+    --tile-size: clamp(16px, calc((100vw - 3rem - 4px) / 48), 44px);
   }
 }
 

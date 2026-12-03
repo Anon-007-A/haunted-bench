@@ -243,6 +243,6 @@ await runChecks(async (check) => {
   const focus = await d.eval(`({ note: document.querySelector('[data-testid=replay-focus]')?.textContent, highlighted: document.querySelectorAll('#results-replay [data-highlight=true]').length, developer: !!document.querySelector('.replay__pane--developer'), engineOnly: document.body.innerText.includes('engine only') })`)
   check('#/dev/results: evidence "Show in replay" still opens the replay with the event picked out, and the developer view is still there', /^Showing event #\d+ on turn \d+/.test(focus.note ?? '') && focus.highlighted === 1 && focus.developer && focus.engineOnly, focus)
   await d.open('#/dev/map')
-  check('#/dev/map is unchanged', (await d.eval(`document.querySelectorAll('.tile').length`)) === 301)
+  check('#/dev/map is unchanged', (await d.eval(`document.querySelectorAll('.tile').length`)) === 48 * 32 + 23) // the 48 x 32 archive's tiles, and the 23 in the legend
   d.close()
 })

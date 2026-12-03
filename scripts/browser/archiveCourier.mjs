@@ -2,16 +2,18 @@
 // It starts from an empty browser store, registers an agent, runs a test with a fixed seed, and clears the store again.
 //
 // It checks, on the real page:
-//   - the archive is drawn from the atlas, 20 × 14 tiles of 80px at 1440, 64px at 1024 and 768, 32px on phones, and is
-//     seen through a camera window of at most 12 × 8 tiles that is smaller than the archive both ways;
+//   - the archive is drawn from its sheets, 48 × 32 squares of 80px (2×) above 36rem and 40px (1×) on phones, and is
+//     seen through a camera window of at most 12 × 8 squares that is much smaller than the archive both ways; only the
+//     squares near the window are drawn;
 //   - the camera follows the courier: each room it walks into is a different view, and the courier stays in the window;
-//   - the grid's tracks and the courier's position share one whole-pixel tile size, on every width above 30rem;
-//   - the courier stands bottom-centred on the tile the agent observed itself on, at the first, middle and last turns,
+//   - every square and the courier sit on one whole-pixel grid;
+//   - the courier stands centred on the square the agent observed itself on, at the first, middle and last turns,
 //     and follows the recording when it steps; it is never clipped and never makes the frame scroll;
 //   - at 1440 × 900 the scene, the courier and the playback controls are in view, for a completed and a restored run;
 //   - it matches its sprite sheets pixel for pixel, in the client's saved appearance;
-//   - on phones (30rem and below) it is drawn at 1× on 32px tiles (its own size); nothing scrolls sideways;
-//   - an atlas that fails to load gives the existing CSS tiles, with one warning;
+//   - on phones it is drawn at 1× on 40px squares; nothing scrolls sideways;
+//   - the Redactor, glimpsed in the Stacks, stands inside the window with the courier;
+//   - a sheet that fails to load gives the existing CSS tiles, with one warning;
 //   - a restored run shows the neutral courier; a courier sheet that fails to load gives the existing AgentMark;
 //   - the developer map, the developer replay and the results gain no courier.
 import { readFileSync } from 'node:fs'
@@ -22,8 +24,9 @@ import { $, layoutProbe, openPage, runChecks } from './cdp.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const AGENT_KEY = 'haunted-bench:agent'
-const PROFILE = { version: 1, name: 'Night Clerk', personality: 'methodical', look: { colour: 'verdigris', symbol: 'diamond' } }
-const SEED = 1234567
+const PROFILE = { version: 1, name: 'Night Clerk', personality: 'neutral', look: { colour: 'verdigris', symbol: 'diamond' } }
+// Seed 3 with the neutral agent: a finished test that walks through every room (see archiveScene.test.tsx).
+const SEED = 3
 const sheet = (name) => decodePng(readFileSync(join(ROOT, `src/assets/sprites/courier/${name}.png`)))
 const BODY = sheet('body-verdigris')
 const PIN = sheet('insignia-diamond')
@@ -51,21 +54,22 @@ await runChecks(async (check) => {
     p.eval(`(() => {
       const map = document.querySelector('[data-testid=recording-map]')
       const world = map.querySelector('.scene__world')
-      const grid = map.querySelector('.scene__grid')
+      const tile = map.querySelector('.scene__tile')
       const board = map.closest('.recording__frame')
       const courier = map.querySelector('[data-testid=recording-courier]')
       const box = courier && [...courier.querySelectorAll('.courier')].find((el) => el.offsetParent !== null)
-      const marker = map.querySelector('[data-marker=agent]')
+      const marker = map.querySelector('.scene__tile[data-marker=agent]')
+      const apparition = map.querySelector('[data-testid=apparition]')
       const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, right: b.right, bottom: b.bottom } }
-      const tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').map(parseFloat) : []
-      const rows = grid ? getComputedStyle(grid).gridTemplateRows.split(' ').map(parseFloat) : []
+      const sizes = [...map.querySelectorAll('.scene__tile')].map((el) => el.getBoundingClientRect().width + 'x' + el.getBoundingClientRect().height)
       return {
-        tracks: [...new Set(tracks)], rows: [...new Set(rows)], columns: tracks.length, rowCount: rows.length,
+        sizes: [...new Set(sizes)], drawn: map.querySelectorAll('.scene__tile').length, tile: tile ? tile.getBoundingClientRect().width : 0,
         atlas: map.dataset.atlas, zone: map.dataset.zone ?? null, scene: r(map), world: r(world), transform: getComputedStyle(world).left + ' ' + getComputedStyle(world).top,
         controls: r(document.querySelector('[data-testid=recording] .playback')), vh: innerHeight, vw: innerWidth,
-        grid: grid ? r(grid) : null, board: { ...r(board), scrollW: board.scrollWidth, clientW: board.clientWidth },
+        board: { ...r(board), scrollW: board.scrollWidth, clientW: board.clientWidth },
         courier: courier ? { x: Number(courier.dataset.x), y: Number(courier.dataset.y), display: getComputedStyle(courier).display, rect: box ? r(box) : null, state: box?.dataset.courier, colour: box?.dataset.colour ?? null, mark: !!box?.querySelector('.agent-mark'), scale: box ? Math.round(box.getBoundingClientRect().width / 32) : 0 } : null,
-        marker: marker ? { x: Number(marker.dataset.x), y: Number(marker.dataset.y), rect: r(marker), visibility: getComputedStyle(marker.querySelector('.scene__agent-dot')).visibility } : null,
+        marker: marker ? { x: Number(marker.dataset.x), y: Number(marker.dataset.y), rect: r(marker) } : null,
+        apparition: apparition ? { x: Number(apparition.dataset.x), y: Number(apparition.dataset.y), rect: r(apparition), z: Number(getComputedStyle(apparition).zIndex) } : null,
       }
     })()`)
   /** After a step or a seek: the glide and the camera's easing have come to rest. */
@@ -91,7 +95,7 @@ await runChecks(async (check) => {
   check('1440 × 900, as the recording opens: the scene, the courier and the playback controls are all in view', inView(opening.scene, opening) && inView(opening.courier.rect, opening) && inView(opening.controls, opening), { scene: opening.scene, courier: opening.courier.rect, controls: opening.controls })
 
   // ---- The camera window, the courier on its tile, at three widths ----
-  for (const [width, wantTile, wantScale] of [[1440, 80, 2], [1024, 64, 2], [768, 64, 2], [390, 32, 1], [375, 32, 1], [320, 32, 1]]) {
+  for (const [width, wantTile, wantScale] of [[1440, 80, 2], [1024, 80, 2], [768, 80, 2], [390, 40, 1], [375, 40, 1], [320, 40, 1]]) {
     await p.viewport(width, 900)
     await p.sleep(300)
     const last = await lastTurn()
@@ -100,16 +104,15 @@ await runChecks(async (check) => {
       await ready()
       await settle()
       const m = await measure()
-      const tile = m.tracks[0]
-      check(`${width}px, ${name} turn: the archive is drawn from the atlas, 20 × 14 tiles of ${wantTile}px, in whole-pixel tracks`, m.atlas === 'ready' && tile === wantTile && m.tracks.length === 1 && m.rows.length === 1 && m.rows[0] === tile && m.columns === 20 && m.rowCount === 14, { atlas: m.atlas, tracks: m.tracks, rows: m.rows })
-      check(`${width}px, ${name} turn: the camera window is at most 12 × 8 tiles and smaller than the archive both ways (the archive never fits)`, m.scene.w <= 12 * tile + 0.5 && m.scene.h === 8 * tile && m.world.w === 20 * tile && m.world.h === 14 * tile && m.scene.w < m.world.w && m.scene.h < m.world.h, { scene: m.scene, world: m.world })
+      const tile = m.tile
+      check(`${width}px, ${name} turn: the archive is drawn from its sheets in ${wantTile}px squares, only near the window`, m.atlas === 'ready' && tile === wantTile && m.sizes.length === 1 && m.sizes[0] === `${tile}x${tile}` && m.drawn > 0 && m.drawn <= 20 * 17, { atlas: m.atlas, sizes: m.sizes, drawn: m.drawn })
+      check(`${width}px, ${name} turn: the camera window is at most 12 × 8 squares onto a 48 × 32 archive (the archive never fits)`, m.scene.w <= 12 * tile + 0.5 && m.scene.h === 8 * tile && m.world.w === 48 * tile && m.world.h === 32 * tile && m.scene.w * 3 < m.world.w && m.scene.h * 3 < m.world.h, { scene: m.scene, world: m.world })
       const t = m.marker
       const c = m.courier
       check(`${width}px, ${name} turn: the courier is on the tile the agent observed itself on, at ${wantScale}×`, c && t && c.x === t.x && c.y === t.y && c.scale === wantScale, { courier: c && [c.x, c.y, c.scale], marker: t && [t.x, t.y] })
       const cw = 32 * wantScale
-      check(`${width}px, ${name} turn: bottom-centred on that tile (feet on its bottom edge), a whole number of pixels from the archive's grid`, Math.abs(c.rect.x - (t.rect.x + (tile - cw) / 2)) < 0.01 && Math.abs(c.rect.bottom - t.rect.bottom) < 0.01 && Number.isInteger(c.rect.x - m.grid.x) && Number.isInteger(c.rect.y - m.grid.y), { courier: c.rect, tile: t.rect, grid: m.grid })
+      check(`${width}px, ${name} turn: centred on that square, its feet just inside its bottom edge, a whole number of pixels from the archive's grid`, Math.abs(c.rect.x - (t.rect.x + (tile - cw) / 2)) < 0.01 && Math.abs(c.rect.bottom - (t.rect.bottom - 4 * wantScale)) < 0.01 && Number.isInteger(c.rect.x - m.world.x) && Number.isInteger(c.rect.y - m.world.y) && Number.isInteger(t.rect.x - m.world.x), { courier: c.rect, tile: t.rect, world: m.world })
       check(`${width}px, ${name} turn: the camera keeps the courier inside its window, drawn in the client's appearance; the frame does not scroll`, inside(c.rect, m.scene) && c.state === 'ready' && c.colour === 'verdigris' && m.board.scrollW <= m.board.clientW, { courier: c.rect, scene: m.scene, board: m.board })
-      check(`${width}px, ${name} turn: the dot under the courier stays hidden`, t.visibility === 'hidden', t.visibility)
       const layout = await p.eval(layoutProbe)
       check(`${width}px, ${name} turn: no horizontal overflow, nothing spills`, layout.scrollW === layout.vw && layout.offscreen.length === 0 && layout.spilled.length === 0, layout)
       if (name === 'middle' && width >= 1024) {
@@ -143,11 +146,11 @@ await runChecks(async (check) => {
   }
 
   // ---- The camera follows the courier from room to room ----
-  // In this run the agent leaves the Index Hall for the Stacks on turn 20, and the Stacks for the Forgotten Wing on 35.
+  // In this run the agent reaches the Index Hall on turn 21, the Stacks on 41 and the Forgotten Wing on 76.
   await p.viewport(1440, 900)
   await p.sleep(300)
   const rooms = []
-  for (const target of [12, 26, 44, 95]) {
+  for (const target of [12, 30, 52, 80]) {
     await goTo(target)
     await settle()
     const m = await measure()
@@ -160,21 +163,32 @@ await runChecks(async (check) => {
   await p.sleep(200)
   for (const value of ['no-preference', 'reduce']) {
     await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
-    await goTo(14)
+    await goTo(29)
     await p.sleep(300)
-    // Turn 14 of this run is a Redactor turn: with motion allowed, its interference flickers once and its warning lamp
-    // blinks; the ambient lights (tube flicker, the terminal, the vault lamp), the dust in the lantern light and the
-    // glide between positions are decoration and may run. Nothing else moves.
+    // Turn 29 of this run is a Redactor turn: with motion allowed, its interference flickers once, the Redactor flickers
+    // into sight once, and the warning lamp blinks; failing lights flicker and the red lamps pulse; the glide between
+    // positions is decoration and may run. Nothing else moves.
     const moving = await p.eval(`document.querySelector('[data-testid=recording]').getAnimations({ subtree: true }).map((a) => { const t = a.effect.getComputedTiming(); return { target: String(a.effect.target?.className), iterations: t.iterations, duration: t.duration } })`)
     if (value === 'reduce') check('prefers-reduced-motion: reduce: nothing in the recording is animated', moving.length === 0, moving)
     else {
-      const AMBIENT = /^(scene__glow scene__glow--(tube|green|red)|scene__motes|recording__overlay-lamp)$/
-      const ONCE = /^(scene__interference|scene__apparition|scene__caption|recording__overlay-alert|recording__screen|scene( |$))/
+      const AMBIENT = /^(scene__glow scene__glow--[a-z]+( scene__glow--flicker)?|scene__apparition scene__apparition--watch|recording__overlay-lamp)$/
+      const ONCE = /^(scene__ambient|scene__interference|scene__apparition scene__apparition--(appear|leave)|scene__caption|recording__overlay-alert|recording__screen|scene( |$))/
       check('prefers-reduced-motion: no-preference: only the ambient lights and dust loop; the interference, arrival and glide run once, briefly', moving.every((m) => AMBIENT.test(m.target) || (ONCE.test(m.target) && m.iterations === 1 && m.duration <= 2000)), moving)
     }
   }
   await p.send('Emulation.setEmulatedMedia', { features: [] })
 
+  // ---- The Redactor in the Stacks: glimpsed down the aisle, in the window with the courier ----
+  await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await goTo(45)
+  await settle()
+  const seen = await measure()
+  check('turn 45, in the Stacks: the Redactor stands in the window with the courier, above the darkness', seen.zone === 'stacks' && seen.apparition && inside(seen.apparition.rect, seen.scene) && inside(seen.courier.rect, seen.scene) && seen.apparition.z > 1000, { zone: seen.zone, apparition: seen.apparition, courier: seen.courier.rect })
+  await goTo(60)
+  await settle()
+  const gone = await measure()
+  check('turn 60: the glimpse is over, and the camera has moved on', gone.apparition === null && gone.transform !== seen.transform, { apparition: gone.apparition, before: seen.transform, after: gone.transform })
+  await p.send('Emulation.setEmulatedMedia', { features: [] })
   // ---- A restored run: the neutral courier ----
   await p.viewport(1440, 900)
   await p.open('#/recording')
@@ -219,11 +233,11 @@ await runChecks(async (check) => {
   check('nothing in the console before the deliberate failure', before === 0, p.problems.slice(0, before))
   await p.send('Network.setBlockedURLs', { urls: [] })
 
-  // ---- An atlas that cannot load: the existing CSS tiles ----
+  // ---- A sheet of the archive that cannot load: the existing CSS tiles ----
   await p.goto('about:blank')
   await p.open('#/missions/null-archive')
   const beforeAtlas = p.problems.length
-  await p.send('Network.setBlockedURLs', { urls: ['*sprites/archive/atlas.png'] })
+  await p.send('Network.setBlockedURLs', { urls: ['*sprites/archive/ground.png'] })
   await p.eval(`crypto.getRandomValues = (array) => { array[0] = ${SEED}; return array }`)
   await p.click($('[data-testid=begin-test]'))
   await p.waitFor(`location.hash === '#/recording'`, 30000)
@@ -231,9 +245,9 @@ await runChecks(async (check) => {
   await p.waitFor(`document.querySelector('[data-testid=recording-map]')?.dataset.atlas === 'fallback'`, 10000)
   await p.sleep(800)
   const fallback = await p.eval(`(() => { const map = document.querySelector('[data-testid=recording-map]'); return { atlas: map.dataset.atlas, grid: !!map.querySelector('.tile-grid'), sceneTiles: map.querySelectorAll('.scene__tile').length, tiles: map.querySelectorAll('.tile-grid > *').length } })()`)
-  check('an atlas that cannot load: the existing CSS tiles, all 280 of them, and no half-drawn scene', fallback.atlas === 'fallback' && fallback.grid && fallback.sceneTiles === 0 && fallback.tiles === 280, fallback)
+  check('a ground sheet that cannot load: the existing CSS tiles, all 1536 of them, and no half-drawn scene', fallback.atlas === 'fallback' && fallback.grid && fallback.sceneTiles === 0 && fallback.tiles === 1536, fallback)
   const sinceAtlas = p.problems.slice(beforeAtlas)
-  check('one warning for the failed atlas, and nothing else in the console', sinceAtlas.length === 1 && sinceAtlas[0].includes('"atlas"'), sinceAtlas)
+  check('one warning for the failed sheet, and nothing else in the console', sinceAtlas.length === 1 && sinceAtlas[0].includes('"ground"'), sinceAtlas)
   await p.send('Network.setBlockedURLs', { urls: [] })
 
   await p.eval('localStorage.clear()')
