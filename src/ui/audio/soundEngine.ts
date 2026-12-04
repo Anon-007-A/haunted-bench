@@ -258,3 +258,6 @@ export function stopAmbience(): void {
   engine.ambience = null
   stats.ambienceStops += 1
 }
+
+// For the browser checks: the same numbers, read from the page (no effect on sound).
+if (typeof window !== 'undefined') (window as unknown as { __hbSound?: typeof soundStats }).__hbSound = soundStats

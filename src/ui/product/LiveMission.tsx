@@ -440,7 +440,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                 onBegin={begin}
               />
             )}
-            {pausedAt && !playing && !aim && !frame.ended && coach === null && (
+            {pausedAt && !playing && !aim && !frame.ended && coach === null && !(effect?.kind === 'refused' && effect.turn === frame.turn) && (
               <div className="mission__turning" role="status" data-testid="mission-turning">
                 <p className="mission__turning-label">Turning point · turn {pausedAt.turn}</p>
                 <p className="mission__turning-line">{pausedAt.line}</p>
@@ -826,8 +826,8 @@ function CorridorDiagram({ from, to }: { readonly from: 'A' | 'B'; readonly to: 
         <rect x="132" y="52" width="26" height="26" className="diagram__room" />
         <path d={route(from)} className="diagram__route diagram__route--sealed" />
         <path d={route(to)} className="diagram__route diagram__route--open" />
-        <text x="15" y="94" className="diagram__label">Stacks</text>
-        <text x="145" y="94" className="diagram__label" textAnchor="middle">Records</text>
+        <text x="2" y="92" className="diagram__label">Stacks</text>
+        <text x="158" y="92" className="diagram__label" textAnchor="end">Records</text>
         <g className="diagram__x" transform={`translate(80 ${from === 'A' ? 18 : 102})`}>
           <path d="M -7 -7 L 7 7 M 7 -7 L -7 7" />
         </g>
