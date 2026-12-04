@@ -236,3 +236,33 @@ describe('under the Dread rules, a repeated act survives a reload and is carried
     expect(back?.live.check(TAKE)).toEqual({ ok: false, reason: 'You have already used that act in this experiment.' })
   })
 })
+
+// Under the haunt rules an act carries where the Redactor stood. A reload before it lands must give it back to the
+// engine with that position, or the engine refuses it ("say where the Redactor is standing") and the mission is lost.
+describe('resuming a haunt mission with a shove not yet carried out', () => {
+  it('keeps the shove, where it was given from, and plays on to the same log as an uninterrupted mission', () => {
+    const input: MissionInput = { ...INPUT, rules: 'haunt-v1' }
+    const session = LiveSession.start(input)
+    playTo(session, 40)
+    const agent = session.frame().view?.position
+    expect(agent).toBeTruthy()
+    const at = { x: agent!.x - 1, y: agent!.y }
+    const queued = session.command({ act: 'shove', at })
+    expect(queued.ok).toBe(true)
+    const saved = session.progress()
+    expect(saved.pending).toHaveLength(1)
+    expect(saved.pending[0]?.at).toEqual(at)
+    // Through storage, as a reload does.
+    const store = new FakeStore()
+    saveMissionInProgress(store, { seed: 3, personality: 'neutral', agentName: 'Night Clerk', look: null, plan: PLAN, ...saved, liveRules: 'haunt-v1' })
+    const back = loadMissionInProgress(store)
+    expect(back).not.toBeNull()
+    const resumed = LiveSession.resume(input, back!.commands, back!.turn, back!.prefixHash, back!.pending)
+    expect(resumed).not.toBeNull()
+    expect(resumed!.pending()).toEqual(saved.pending)
+    const direct = LiveSession.start(input)
+    playTo(direct, 40)
+    expect(direct.command({ act: 'shove', at }).ok).toBe(true)
+    expect(hashLog(playOut(resumed!))).toBe(hashLog(playOut(direct)))
+  })
+})

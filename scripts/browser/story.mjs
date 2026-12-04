@@ -33,7 +33,16 @@ await runChecks(async (check) => {
     if (s.chapter) seen.add(s.chapter)
     if (s.scene) {
       scenes.push({ scene: s.scene, turn: s.turn, playing: s.playing })
-      if (s.scene === 'vault') await shot('story-vault')
+      if (s.scene === 'vault') {
+        await p.sleep(2200)
+        await shot('story-vault')
+        await p.viewport(390, 844)
+        await p.sleep(300)
+        await shot('story-vault-phone')
+        const o = await p.eval(`(() => { const c = document.querySelector('[data-testid=cutscene]').getBoundingClientRect(); return { scrollW: document.documentElement.scrollWidth, vw: innerWidth, inside: c.left >= 0 && c.right <= innerWidth } })()`)
+        check('390px: the cutscene fits and the page does not scroll sideways', o.scrollW === o.vw && o.inside, o)
+        await p.viewport(1440, 900)
+      }
       await p.click($('[data-testid=cutscene-skip]'))
       await p.sleep(200)
       continue

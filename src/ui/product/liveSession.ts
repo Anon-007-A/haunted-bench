@@ -126,7 +126,7 @@ export class LiveSession {
     if (hashLog(session.live.events()) !== prefixHash) return null
     for (const c of pending) {
       if (c.turn !== session.live.turn + 1) return null
-      const again = session.command({ act: c.act, ...(c.target ? { target: c.target } : {}), ...(c.item ? { item: c.item } : {}) })
+      const again = session.command({ act: c.act, ...(c.target ? { target: c.target } : {}), ...(c.item ? { item: c.item } : {}), ...(c.at ? { at: c.at } : {}) })
       if (!again.ok || again.turn !== c.turn) return null
     }
     session.catchUp()
