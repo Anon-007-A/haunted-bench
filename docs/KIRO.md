@@ -10,7 +10,11 @@ note describes what was actually done. It does not describe Kiro features that w
   a time on a branch cut from a protected checkpoint.
 - **Specs.** The final experience overhaul was run as a spec in `.kiro/specs/final-overhaul/` (requirements, design,
   tasks), so the Dread system, the story, the feedback, the sound and the first-time experience were agreed as
-  requirements and a design before implementation, then ticked off.
+  requirements and a design before implementation, then ticked off. The roaming ghost was a second spec,
+  `.kiro/specs/the-haunt/`.
+- **Property-style tests.** `src/engine/liveProperties.test.ts` runs seeded random sequences of acts (a small
+  hand-written generator, no library, no `Math.random`) and checks invariants: replay equals the live log, Dread never
+  leaves 0..10, a refusal costs nothing, no act is carried out out of reach.
 - **Steering.** `.kiro/steering/` holds the project's non-negotiables as always-on rules, so every later session obeys
   them without being re-told: `product.md` (the one journey, the tone, accessibility), `integrity.md` (determinism, no
   fake AI, the information boundary, honest claims) and `testing.md` (what must pass, and never weakening a test).

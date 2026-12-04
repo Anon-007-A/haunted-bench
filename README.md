@@ -28,11 +28,14 @@ what it is like to be the thing an agent has to survive.
    you are the archive. Skippable.
 4. **The mission.** A first-time introduction (four steps, once, replayable from *How to play*) points at what matters:
    - **It intends…** — the agent's own plan, turn by turn. It decides for itself; you never control it.
-   - **Dread** — you start with 10. **Shuffle a shelf** it can see (2), **take what it carries** (3), **shift the
-     corridor** (4). Each act up to twice. A refused act costs nothing. The archive regains Dread when the agent opens
-     the vault and verifies the record: it grows desperate as the agent closes in.
+   - **You are a ghost.** Steer the Redactor with **W A S D** or the arrow keys (a drift pad on a phone). The agent
+     keeps playing while you move. **Space** pauses, **F** switches the camera between you and the agent.
+   - **Dread** — you start with 10 and it returns, +1 every 8 turns and +2 at each milestone the agent reaches. Four
+     acts, each only within reach and each with a cooldown: **1 shove** the agent (3), **2 shuffle a shelf** it can see
+     (2), **3 take what it carries** (3), **4 shift the corridor** (4). A refused act costs nothing.
    - **The Solvability Guard** refuses anything that would make escape impossible, impartially, and says why.
-   - The mission pauses at turning points so you can choose your moment.
+   - A short story runs through it: a descent cutscene, chapter cards as the agent reaches new places, and cutscenes when
+     the vault opens and when the record is verified. All are skippable.
 5. **Watch the archive react.** The shelf you chose pulses and its item slides to the shelf it really went to; the old
    corridor route seals square by square and the other lights up; the item lifts out of the agent's hands toward Lost
    Property; a refusal is stamped in brass and the archive stays exactly as it was. The archive speaks at milestones.
@@ -50,9 +53,9 @@ what it is like to be the thing an agent has to survive.
   yours (never the Redactor's), and either changes the world or is refused. The screen's effects are drawn only from
   the logged change; a refusal never animates a change.
 - **Deterministic and replayable.** A run is its seed, personality, plan, your acts and the rules they were played under
-  (`liveRules: 'dread-v1'`, recorded in the log). Reloading rebuilds the very same run and checks its fingerprint; a
-  confirmed act that has not landed yet survives a reload. Runs saved before Dread replay under their original
-  one-use rules.
+  (`liveRules: 'haunt-v1'`, recorded in the log, with where the Redactor stood for each act). Reloading rebuilds the very same run and checks its fingerprint; a
+  confirmed act that has not landed yet survives a reload. Runs saved under the earlier rules (one-use acts, or Dread
+  without the haunt) replay under those rules.
 - **The control run is fair:** same seed, personality, plan and rules, no acts, verified identical to your run up to
   your first act. If it cannot be verified, no comparison is shown. A faster run after your acts counts too.
 - **The verdict claims only what the record shows.** One event following another is never called a cause.
@@ -63,7 +66,7 @@ what it is like to be the thing an agent has to survive.
 See [docs/KIRO.md](docs/KIRO.md). In short: specs for the big features (`.kiro/specs/`), steering files that hold the
 project's non-negotiables (`.kiro/steering/`: determinism, no fake AI, honest claims, testing), an agent hook, and
 autonomous agent sessions that inspected the real browser through headless Chrome, iterated on screenshots, and ran
-17 browser suites plus ~4,600 unit tests before every commit.
+20 browser suites plus ~4,700 unit tests (including seeded property tests) before every commit.
 
 ## Running it
 
@@ -81,6 +84,9 @@ Developer tools (the hidden world, the raw replay, the scorer): `#/dev/map`, `#/
 **Browser checks:** `scripts/browser/*.mjs` drive headless Chrome over the DevTools protocol against the dev server
 (see `scripts/browser/cdp.mjs`), e.g. `node scripts/browser/dread.mjs`.
 
+## Hosting it
+It is a static site with hash routes. `npm run build` writes `dist/`, which works from any static host or sub-path.
+`.github/workflows/pages.yml` publishes it to GitHub Pages on a push to `main`.
 ## Architecture
 
 - `src/engine/` — the deterministic simulation: the 48 × 32 archive, the Redactor's rules, the Solvability Guard, the

@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Relative asset paths and hash routes: the build works from any static host or sub-path (GitHub Pages included).
+  base: './',
   plugins: [react()],
   test: {
     // The engine is plain TypeScript, so tests run in a plain Node environment.
