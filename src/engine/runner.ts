@@ -110,7 +110,7 @@ export interface RunOptions {
   /** The experiment the run is played under, recorded in RunStarted. It changes nothing by itself. */
   readonly experiment?: Experiment
   /** The live acts' rules, recorded in RunStarted (liveExperiment.ts). Absent: the original one-use rules. */
-  readonly liveRules?: 'dread-v1'
+  readonly liveRules?: 'dread-v1' | 'haunt-v1'
 }
 
 export interface RunResult {

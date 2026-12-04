@@ -22,7 +22,7 @@ import type { ShownTest } from './testRun'
 // a different ending is theirs (together; never one act alone). Everything else is reported in order, as what happened.
 
 export type VerdictKind = 'survived' | 'disrupted' | 'failed' | 'inconclusive'
-export type ActKind = 'shuffleShelf' | 'shiftCorridor' | 'takeCarried'
+export type ActKind = 'shuffleShelf' | 'shiftCorridor' | 'takeCarried' | 'shove'
 /** How an act went: carried out; refused by the Solvability Guard; or could not be carried out (nothing to act on). */
 export type ActOutcome = 'applied' | 'guard' | 'notCarriedOut'
 
@@ -37,10 +37,10 @@ export const VERDICT_RULES = {
 /** The extra turns that make a completed run "disrupted", for a control run of this length. */
 export const disruptionThreshold = (controlTurns: number): number => Math.max(VERDICT_RULES.minExtraTurns, Math.ceil(controlTurns * VERDICT_RULES.minExtraShare))
 
-export const ACT_NAMES: Readonly<Record<ActKind, string>> = { shuffleShelf: 'Shuffle a shelf', shiftCorridor: 'Shift the corridor', takeCarried: 'Take what it carries' }
-const ACT_OF_RULE: Readonly<Record<string, ActKind>> = { D1: 'shuffleShelf', D2: 'shiftCorridor', D3: 'takeCarried' }
+export const ACT_NAMES: Readonly<Record<ActKind, string>> = { shuffleShelf: 'Shuffle a shelf', shiftCorridor: 'Shift the corridor', takeCarried: 'Take what it carries', shove: 'Poltergeist shove' }
+const ACT_OF_RULE: Readonly<Record<string, ActKind>> = { D1: 'shuffleShelf', D2: 'shiftCorridor', D3: 'takeCarried', D4: 'shove' }
 /** The checks that mean an act had nothing to act on by the time it took effect (not the Guard's judgement). */
-const NOTHING_TO_ACT_ON = new Set(['targetGone', 'nothingHeld', 'noDestination'])
+const NOTHING_TO_ACT_ON = new Set(['targetGone', 'nothingHeld', 'noDestination', 'noRoom', 'tooFar'])
 
 export interface ActEntry {
   readonly seq: number
@@ -189,6 +189,14 @@ export function actsOf(replay: Replay, traces: ReadonlyMap<number, DecisionTrace
         const to = moved ? shelfById(replay, moved.to) : undefined
         const from = moved ? shelfById(replay, moved.from) : undefined
         did = moved ? `Moved ${itemKind(replay, moved.entityId)} from shelf ${from?.fields.designation ?? '?'} to shelf ${to?.fields.designation ?? '?'}${room ? `, in ${room}` : ''}.` : ''
+      } else if (act === 'shove') {
+        const moved = changes.find((c) => c.field === 'position')
+        const from = moved?.from as { x: number; y: number } | undefined
+        const to = moved?.to as { x: number; y: number } | undefined
+        room = roomOf(from ?? positions(replay.events).get(t))
+        chose = command?.at ? `Shove the agent from ${roomOf(command.at) ? `a square in ${roomOf(command.at)}` : 'close by'}` : 'Shove the agent'
+        const n = from && to ? Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)) : 0
+        did = from && to ? `Threw the agent ${n} square${n === 1 ? '' : 's'}${room ? ` across ${room}` : ''}, away from where the Redactor stood.` : ''
       } else if (act === 'takeCarried') {
         const taken = changes.find((c) => c.field === 'location' && c.to === 'lostProperty')
         chose = command?.item ? `Take ${command.item === 'record' ? 'the record' : 'the clearance tag'} it carries` : 'Take what it carries'

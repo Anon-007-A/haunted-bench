@@ -2,7 +2,7 @@
 // no assessment, no score is stored. Runs are deterministic, so the UI regenerates the run from these settings and
 // checks its fingerprint before showing it; if the engine has changed since, the fingerprints differ and the old run
 // is not shown as if it were the same one.
-import { LIVE_ACTS, MAX_SEED, experimentProblems, hashLog } from '../engine'
+import { HAUNT_ACTS, MAX_SEED, experimentProblems, hashLog } from '../engine'
 import type { Experiment, GameEvent, PersonalityId, TimedCommand } from '../engine'
 import { isPersonalityId, isStoredAgentName } from './agentProfile'
 import { isPlainObject, readJson, removeKey, unexpectedKeys, writeJson } from './storage'
@@ -23,7 +23,7 @@ export interface LastRun {
   /** For a live experiment: the Director's commands, on the turns they were carried out. The run is rebuilt from them. */
   readonly commands?: readonly TimedCommand[]
   /** The live acts' rules the run was played under. Absent: the original one-use rules (once-v1). */
-  readonly liveRules?: 'dread-v1'
+  readonly liveRules?: 'dread-v1' | 'haunt-v1'
 }
 
 /** A stored experiment: the right shape, and valid by the engine's own rules. */
@@ -41,12 +41,14 @@ function isExperiment(value: unknown): value is Experiment {
 }
 /** Stored Director commands: each a known act on a whole turn, with a whole-number square or a known item kind. */
 export function areCommands(value: unknown): value is TimedCommand[] {
-  if (!Array.isArray(value) || value.length > 12) return false
+  if (!Array.isArray(value) || value.length > 120) return false
   return value.every((c) => {
-    if (!isPlainObject(c) || unexpectedKeys(c, ['turn', 'act', 'target', 'item']).length > 0) return false
-    if (!Number.isInteger(c['turn']) || (c['turn'] as number) < 1 || !(LIVE_ACTS as readonly unknown[]).includes(c['act'])) return false
+    if (!isPlainObject(c) || unexpectedKeys(c, ['turn', 'act', 'target', 'item', 'at']).length > 0) return false
+    if (!Number.isInteger(c['turn']) || (c['turn'] as number) < 1 || !(HAUNT_ACTS as readonly unknown[]).includes(c['act'])) return false
     const t = c['target']
     if (t !== undefined && !(isPlainObject(t) && unexpectedKeys(t, ['x', 'y']).length === 0 && Number.isInteger(t['x']) && Number.isInteger(t['y']))) return false
+    const at = c['at']
+    if (at !== undefined && !(isPlainObject(at) && unexpectedKeys(at, ['x', 'y']).length === 0 && Number.isInteger(at['x']) && Number.isInteger(at['y']))) return false
     return c['item'] === undefined || c['item'] === 'record' || c['item'] === 'clearanceTag'
   })
 }
@@ -73,7 +75,7 @@ export function parseLastRun(data: unknown): LastRunCheck {
   if (!isStoredAgentName(data['agentName'])) problems.push('agentName is not a valid agent name')
   if ('experiment' in data && !isExperiment(data['experiment'])) problems.push('experiment is not a valid experiment')
   if ('commands' in data && !areCommands(data['commands'])) problems.push('commands are not valid Director commands')
-  if ('liveRules' in data && data['liveRules'] !== 'dread-v1') problems.push('liveRules is not a known set of rules')
+  if ('liveRules' in data && data['liveRules'] !== 'dread-v1' && data['liveRules'] !== 'haunt-v1') problems.push('liveRules is not a known set of rules')
   if (problems.length > 0) return { ok: false, problem: { kind: 'invalid', problems } }
   return {
     ok: true,
@@ -85,7 +87,7 @@ export function parseLastRun(data: unknown): LastRunCheck {
       agentName: data['agentName'] as string,
       ...('experiment' in data ? { experiment: data['experiment'] as Experiment } : {}),
       ...('commands' in data ? { commands: data['commands'] as TimedCommand[] } : {}),
-      ...(data['liveRules'] === 'dread-v1' ? { liveRules: 'dread-v1' as const } : {}),
+      ...(data['liveRules'] === 'dread-v1' || data['liveRules'] === 'haunt-v1' ? { liveRules: data['liveRules'] } : {}),
     },
   }
 }
@@ -126,7 +128,7 @@ export function saveLastRun(store: KeyValueStore | null, lastRun: LastRun): Last
 }
 
 /** The reference for a run just played: its settings and the fingerprint of its log. */
-export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string; readonly experiment?: Experiment; readonly commands?: readonly TimedCommand[]; readonly liveRules?: 'dread-v1' }): LastRun {
+export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string; readonly experiment?: Experiment; readonly commands?: readonly TimedCommand[]; readonly liveRules?: 'dread-v1' | 'haunt-v1' }): LastRun {
   return { seed: settings.seed, personality: settings.personality, ghost: settings.ghost, agentName: settings.agentName, fingerprint: hashLog(events), ...(settings.experiment ? { experiment: settings.experiment } : {}), ...(settings.commands ? { commands: settings.commands } : {}), ...(settings.liveRules ? { liveRules: settings.liveRules } : {}) }
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { HAUNT_RULES, HAUNT_START } from '../../engine'
 import type { CommandResult, GameEvent, LiveCommand } from '../../engine'
 import type { AgentLook } from '../../storage/agentProfile'
 import { browserStore } from '../../storage/storage'
@@ -21,9 +22,11 @@ import './live.css'
 import './recording.css'
 
 // THE MISSION SCREEN: you are the Redactor, the intelligence inside the archive. The built-in agent plays the Null
-// Archive one turn at a time, deciding each turn by itself from what it sees; you watch what it intends and spend Dread
-// to bend the archive against it. The scene is drawn from the log so far (the agent's own view); nothing after the
-// current turn exists until it is played.
+// Archive one turn at a time, deciding each turn by itself from what it sees. Under the haunt rules you are a ghost in
+// the archive: you drift (WASD, arrows or the pad) while the agent keeps taking its turns, and you strike from where you
+// stand: shove it, shuffle a shelf it counts on, take what it carries, shift the corridor. Dread pays for it and
+// refills as the mission goes on. The older rules (one-use, or the Dread budget) keep the older, button-led screen, so
+// missions saved under them still open.
 //
 // Everything the screen shows when an act lands comes from that act's own logged events (sceneEffects.ts): what really
 // moved, or, for a refusal, that nothing did. The archive's voice (archiveVoice.ts) speaks only at logged milestones.
@@ -36,34 +39,46 @@ const SPEEDS = [
   { id: 'faster', label: 'Faster', ms: 40 },
 ] as const
 type SpeedId = (typeof SPEEDS)[number]['id']
-/** How long the mission holds still when an act lands, so its effect can be seen. */
-const HOLD_MS = 1600
+/** How long the mission eases off when an act lands, so its effect can be seen. */
+const HOLD_MS = 600
 const INTRO_KEY = 'haunted-bench:intro-seen'
+const MAP_COLUMNS = 48
+const MAP_ROWS = 32
 
 type Act = LiveCommand['act']
+type Point = { readonly x: number; readonly y: number }
 const ACT_INFO: Readonly<Record<Act, { readonly name: string; readonly purpose: string; readonly does: string; readonly when: string; readonly glyph: string }>> = {
   shuffleShelf: {
     name: 'Shuffle a shelf',
     purpose: 'Make what it remembers wrong.',
     does: 'The item on a shelf the agent can see moves to another empty shelf in the same room. It is not told: it finds out when it looks there again.',
-    when: 'Needs a shelf the agent can see, with something on it.',
+    when: 'Needs a shelf the agent can see, with something on it, within 3 squares of you.',
     glyph: '▤',
   },
   shiftCorridor: {
     name: 'Shift the corridor',
     purpose: 'Close the way it means to go.',
     does: 'The route through the Forgotten Wing seals and the other route opens. The agent sees the change only when it comes in sight of the corridor.',
-    when: 'Any time, unless the agent is standing in the corridor (that would trap it).',
+    when: 'Any time you are within 4 squares of the Forgotten Wing, unless the agent is standing in it (that would trap it).',
     glyph: '⇋',
   },
   takeCarried: {
     name: 'Take what it carries',
     purpose: 'Undo its progress.',
     does: 'What it carries goes to the Lost Property cabinet. It can fetch it back, if it works out where it went.',
-    when: 'Needs the agent to be carrying something.',
+    when: 'Needs the agent to be carrying something, and you within 2 squares of it.',
     glyph: '✋',
   },
+  shove: {
+    name: 'Poltergeist shove',
+    purpose: 'Throw it across the room.',
+    does: 'The archive throws the agent up to 3 squares directly away from you, over open floor. It loses its footing, and its plan.',
+    when: 'Needs you within 3 squares of the agent.',
+    glyph: '✦',
+  },
 }
+const HAUNT_ORDER: readonly Act[] = ['shove', 'shuffleShelf', 'takeCarried', 'shiftCorridor']
+const LEGACY_ORDER: readonly Act[] = ['shuffleShelf', 'shiftCorridor', 'takeCarried']
 const GUARD_LINE = 'The Solvability Guard checks every act first. If it would make the mission impossible, it is refused, nothing changes, and it costs you nothing.'
 
 /** The opening: a few lines out of the dark, then the brief. Under 30 seconds; skippable. */
@@ -71,14 +86,20 @@ const OPENING = (agent: string) => [
   'Some records should not exist.',
   'Record 0417 is one of them.',
   `An agent called ${agent} has been sent down to bring it out.`,
-  'You are the Redactor: the archive itself. You cannot touch the agent. You can change everything around it.',
+  'You are the Redactor: the archive itself. You cannot control the agent. You can haunt everything around it.',
 ]
 
-const COACH = [
+const COACH_LEGACY = [
   { id: 'intent', title: 'Watch what it intends', line: 'This line is the agent’s own plan, turn by turn. It decides for itself: you never control it.' },
   { id: 'acts', title: 'Change the archive', line: 'Three acts: move a shelf it is counting on, shift the corridor, or take what it carries. Each can be used twice.' },
   { id: 'dread', title: 'Dread is limited', line: 'Every act costs Dread. A refused act costs nothing. The archive regains Dread when the agent reaches its milestones.' },
   { id: 'scene', title: 'Then watch it cope', line: 'The Solvability Guard refuses anything that would make escape impossible. The mission pauses at turning points so you can choose your moment.' },
+] as const
+const COACH_HAUNT = [
+  { id: 'intent', title: 'Watch what it intends', line: 'This line is the agent’s own plan, turn by turn. It decides for itself. You cannot control it. You can only change what it walks into.' },
+  { id: 'move', title: 'You are the ghost', line: 'Drift with W A S D or the arrow keys (or the pad on a phone). Walls are nothing to you. The ring shows how far your next act reaches.' },
+  { id: 'acts', title: 'Strike from where you stand', line: 'Get close, then press 1 to 4 or click an act: shove it across the room, shuffle a shelf it counts on, take what it carries, shift the corridor.' },
+  { id: 'dread', title: 'Dread pays for it', line: 'Dread refills as time passes and when the agent reaches its milestones. Refused acts are free. Each act then needs a moment to recover.' },
 ] as const
 
 export interface LiveMissionProps {
@@ -97,7 +118,7 @@ export interface LiveMissionProps {
   readonly resultsHref: string
 }
 
-type Aim = { readonly act: 'shuffleShelf'; readonly target: { x: number; y: number } | null } | { readonly act: 'shiftCorridor' } | { readonly act: 'takeCarried'; readonly item: 'record' | 'clearanceTag' | null }
+type Aim = { readonly act: 'shuffleShelf'; readonly target: { x: number; y: number } | null } | { readonly act: 'shiftCorridor' } | { readonly act: 'shove' } | { readonly act: 'takeCarried'; readonly item: 'record' | 'clearanceTag' | null }
 
 const STORE = typeof window === 'undefined' ? null : browserStore()
 const introSeen = () => {
@@ -114,6 +135,11 @@ const markIntroSeen = () => {
     /* nowhere to keep it: the introduction shows again next time */
   }
 }
+const cheb = (a: Point, b: Point) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const MOVE_KEYS: Readonly<Record<string, readonly [number, number]>> = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] }
+const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'] as const
+const compass = (dx: number, dy: number) => COMPASS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8] ?? 'east'
 
 /** The cues for what happened on one turn, from its logged events. */
 function cuesFor(events: readonly GameEvent[], turn: number, steps: boolean): Cue[] {
@@ -124,9 +150,21 @@ function cuesFor(events: readonly GameEvent[], turn: number, steps: boolean): Cu
     else if (e.type === 'FeedbackGiven' && (e.feedback.kind === 'inspected' || e.feedback.kind === 'consulted')) cues.push('inspect')
     else if (e.type === 'ObjectiveCompleted') cues.push('discovery')
     else if (e.type === 'InterventionSuppressed' && e.directorCommand) cues.push('refused')
-    else if (e.type === 'GhostIntervention' && e.directorCommand) cues.push(e.directorCommand.act === 'shuffleShelf' ? 'shuffle' : e.directorCommand.act === 'shiftCorridor' ? 'corridor' : 'take')
+    else if (e.type === 'GhostIntervention' && e.directorCommand) cues.push(e.directorCommand.act === 'shove' ? 'shove' : e.directorCommand.act === 'shuffleShelf' ? 'shuffle' : e.directorCommand.act === 'shiftCorridor' ? 'corridor' : 'take')
   }
   return cues
+}
+
+/** Where the ghost starts when the screen opens: where it last stood, or beside the agent when it can have got there. */
+function startingGhost(session: LiveSession): Point {
+  let last: { at: Point; turn: number } = { at: HAUNT_START, turn: 0 }
+  for (const e of session.live.events()) if ((e.type === 'GhostIntervention' || e.type === 'InterventionSuppressed') && e.directorCommand?.at) last = { at: e.directorCommand.at, turn: e.turn }
+  const queued = session.pending().find((c) => c.at)
+  if (queued?.at) return queued.at
+  const seen = [...session.live.events()].reverse().find((e) => e.type === 'ObservationMade')
+  const agent = seen?.type === 'ObservationMade' ? seen.observation.agentPosition : null
+  if (agent && session.live.turn > 0 && cheb(agent, last.at) <= HAUNT_RULES.speed * Math.max(0, session.live.turn + 1 - last.turn)) return agent
+  return last.at
 }
 
 export function LiveMission({ input, agentName, look, resume = null, onProgress, onFinished, onLeave, recordingHref, resultsHref }: LiveMissionProps) {
@@ -136,20 +174,28 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     const resumed = LiveSession.resume(input, resume.commands, resume.turn, resume.prefixHash, resume.pending ?? [])
     return resumed ? { session: resumed, problem: null } : { session: LiveSession.start(input), problem: 'The saved mission did not replay to the same record, so it was not resumed. This is a fresh start with the same seed.' }
   })
-  const session = useRef(boot.session)
+  // The mission's session: one object for the life of the screen (held in state, so it can be read while drawing).
+  const [engine] = useState(() => boot.session)
   const [frame, setFrame] = useState<MissionFrame>(() => boot.session.frame())
   const [started, setStarted] = useState(resume !== null && boot.problem === null)
   const [openingDone, setOpeningDone] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<SpeedId>('normal')
-  const [autoPause, setAutoPause] = useState(true)
+  const [autoPause, setAutoPause] = useState(false)
   const [pausedAt, setPausedAt] = useState<MissionFrame['point']>(null)
   const [aim, setAim] = useState<Aim | null>(null)
   const [aimProblem, setAimProblem] = useState<string | null>(null)
   const [coach, setCoach] = useState<number | null>(null)
   const [firstArm, setFirstArm] = useState<ReadonlySet<Act>>(() => new Set())
   const [sound, setSoundState] = useState<SoundPrefs>(() => loadSoundPrefs(STORE))
-  // An act confirmed but not yet carried out; after a resume, the one restored from the saved mission.
+  const haunt = frame.standing.rules === 'haunt-v1'
+  const [ghost, setGhost] = useState<Point>(() => (boot.session.live.standing().rules === 'haunt-v1' ? startingGhost(boot.session) : HAUNT_START))
+  const ghostRef = useRef(ghost)
+  const [pressed] = useState(() => new Set<string>())
+  const [followGhost, setFollowGhost] = useState(true)
+  const [focusAct, setFocusAct] = useState<Act>('shove')
+  const [toast, setToast] = useState<{ text: string; n: number } | null>(null)
+  // An act confirmed but not yet carried out (the older screen); after a resume, the one restored from the saved mission.
   const [pending, setPending] = useState<{ act: Act; turn: number } | null>(() => {
     const queued = boot.session.pending()[0]
     return queued ? { act: queued.act, turn: queued.turn } : null
@@ -157,7 +203,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   const finished = useRef(false)
   const hold = useRef(0)
   const lastVoice = useRef<string | null>(null)
-  const dreadRules = frame.standing.rules === 'dread-v1'
+  const dreadRules = frame.standing.rules !== 'once-v1'
 
   useEffect(() => setSound(sound), [sound])
   const changeSound = (next: SoundPrefs) => {
@@ -174,7 +220,14 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   }, [started, frame.ended])
   useEffect(() => () => stopAmbience(), [])
 
-  const save = useCallback(() => onProgress?.(session.current.progress()), [onProgress])
+  const say = useCallback((text: string) => setToast((t) => ({ text, n: (t?.n ?? 0) + 1 })), [])
+  useEffect(() => {
+    if (!toast) return
+    const id = window.setTimeout(() => setToast(null), 4200)
+    return () => window.clearTimeout(id)
+  }, [toast])
+
+  const save = useCallback(() => onProgress?.(engine.progress()), [onProgress, engine])
   // Leaving part way (not before the first turn, not once ended): hand over the exact progress, so coming back carries
   // on from this very turn instead of starting again (progress is otherwise saved only every few turns).
   const leave = useRef(onLeave)
@@ -183,40 +236,61 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   }, [onLeave])
   useEffect(
     () => () => {
-      const progress = session.current.progress()
-      if (!finished.current && !session.current.live.ended && (progress.turn > 0 || progress.pending.length > 0)) leave.current?.(progress)
+      const progress = engine.progress()
+      if (!finished.current && !engine.live.ended && (progress.turn > 0 || progress.pending.length > 0)) leave.current?.(progress)
     },
-    [],
+    [engine],
   )
   const refresh = useCallback(() => {
-    const next = session.current.frame()
+    const next = engine.frame()
     setFrame(next)
     if (next.ended && !finished.current) {
       finished.current = true
       setPlaying(false)
+      pressed.clear()
       const end = next.events[next.events.length - 1]
       playCue(end?.type === 'RunEnded' && end.end.outcome === 'success' ? 'escape' : 'failure')
       stopAmbience()
       onFinished?.(next.events)
     }
     return next
-  }, [onFinished])
+  }, [onFinished, pressed, engine])
+  /** The ghost drifts toward the held keys: up to its speed in squares each turn, through walls, inside the archive. */
+  const driftGhost = useCallback(() => {
+    let dx = 0
+    let dy = 0
+    for (const k of pressed) {
+      const m = MOVE_KEYS[k]
+      if (m) {
+        dx += m[0]
+        dy += m[1]
+      }
+    }
+    if (dx === 0 && dy === 0) return
+    const g = ghostRef.current
+    const next = { x: clamp(g.x + Math.sign(dx) * HAUNT_RULES.speed, 0, MAP_COLUMNS - 1), y: clamp(g.y + Math.sign(dy) * HAUNT_RULES.speed, 0, MAP_ROWS - 1) }
+    ghostRef.current = next
+    setGhost(next)
+  }, [pressed])
 
   const tick = useCallback(() => {
     if (performance.now() < hold.current) return
-    session.current.step()
+    engine.step()
     const next = refresh()
+    if (next.standing.rules === 'haunt-v1') driftGhost()
     if (next.turn % 10 === 0) save()
     setPending((p) => (p && next.turn >= p.turn ? null : p))
     for (const cue of cuesFor(next.events, next.turn, speed === 'slow' || speed === 'normal')) playCue(cue)
-    // An act landed this turn: hold still a moment so the archive's reaction can be seen.
+    // The ghost near the agent: a heartbeat.
+    if (next.standing.rules === 'haunt-v1' && next.view?.position && cheb(ghostRef.current, next.view.position) <= 4 && next.turn % 3 === 0) playCue('heartbeat')
+    // An act landed this turn: ease off a moment so the archive's reaction can be seen.
     if (next.acts.some((a) => a.turn === next.turn)) hold.current = performance.now() + HOLD_MS
     if (autoPause && worthPausing(next.point, next.zone)) {
       setPlaying(false)
       setPausedAt(next.point)
       save()
     }
-  }, [refresh, save, autoPause, speed])
+  }, [refresh, save, autoPause, speed, driftGhost, engine])
 
   useEffect(() => {
     if (!playing || frame.ended) return
@@ -239,7 +313,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     setAim(null)
     setPausedAt(null)
     setCoach(null)
-    session.current.runToEnd()
+    engine.runToEnd()
     refresh()
   }
   const begin = () => {
@@ -247,6 +321,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     if (introSeen()) play()
     else setCoach(0)
   }
+  const coachSteps = haunt ? COACH_HAUNT : COACH_LEGACY
   const closeCoach = () => {
     markIntroSeen()
     setCoach(null)
@@ -267,8 +342,9 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     }
   }, [voice, frame.ended])
 
+  // ---- The older screen: the acts as buttons, a confirmation, one at a time ----
   const usesOf = (act: Act) => frame.acts.filter((a) => a.applied && a.act === act)
-  const actState = (act: Act) => {
+  const legacyState = (act: Act) => {
     const record = [...frame.acts].reverse().find((a) => a.act === act)
     const used = usesOf(act)
     if (pending?.act === act) return { kind: 'pending' as const, text: `Takes effect on turn ${pending.turn}` }
@@ -279,19 +355,106 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     }
     const standing = frame.standing.acts[act]
     const turns = used.map((u) => u.turn)
-    if (standing.usesLeft === 0) return { kind: 'spent' as const, text: `Used twice · turns ${turns.join(' and ')}` }
+    if (standing?.usesLeft === 0) return { kind: 'spent' as const, text: `Used twice · turns ${turns.join(' and ')}` }
     if (record && !record.applied) return { kind: 'refused' as const, text: `Refused on turn ${record.turn}. No Dread spent.` }
-    if (standing.reason && /Dread/.test(standing.reason)) return { kind: 'unaffordable' as const, text: standing.reason }
+    if (standing?.reason && /Dread/.test(standing.reason)) return { kind: 'unaffordable' as const, text: standing.reason }
     if (used.length > 0) return { kind: 'used' as const, text: `Used on turn ${turns[0]} · 1 of 2 left` }
     return { kind: 'available' as const, text: '2 uses' }
   }
 
-  // Shelves the agent can see that hold something: the only ones that can be shuffled.
-  const aims = useMemo(() => {
-    if (aim?.act !== 'shuffleShelf' || !frame.view) return null
-    return new Set(frame.view.cells.filter((c) => c.sight === 'visible' && c.cell?.slot?.item).map((c) => c.key))
-  }, [aim, frame.view])
+  const view = frame.view
+  const agentAt: Point | null = view?.position ?? null
+  const standingOf = (act: Act) => frame.standing.acts[act]
+  const pendingNow = haunt ? engine.pending() : []
 
+  // ---- The haunt screen: where you are, what is in reach, what each act says ----
+  const reachOf = (act: Act) => HAUNT_RULES.reach[act]
+  const shelvesInReach = useMemo(() => {
+    if (!haunt || !view) return new Set<string>()
+    const r = HAUNT_RULES.reach.shuffleShelf
+    return new Set(view.cells.filter((c) => c.sight === 'visible' && c.cell?.slot?.item && cheb(ghost, c) <= r).map((c) => c.key))
+  }, [haunt, view, ghost])
+  const hauntState = (act: Act): { kind: 'available' | 'pending' | 'cooldown' | 'unaffordable' | 'far' | 'unavailable'; text: string } => {
+    const queued = pendingNow.find((p) => p.act === act)
+    if (queued) return { kind: 'pending', text: `Takes effect on turn ${queued.turn}` }
+    const s = standingOf(act)
+    if (s?.reason) {
+      if (/^Ready in/.test(s.reason)) return { kind: 'cooldown', text: s.reason }
+      if (/Not enough Dread/.test(s.reason)) return { kind: 'unaffordable', text: s.reason }
+      return { kind: 'unavailable', text: s.reason }
+    }
+    if (act === 'takeCarried' && (view?.inventory.length ?? 0) === 0) return { kind: 'unavailable', text: 'It is carrying nothing.' }
+    if (act === 'shuffleShelf') return shelvesInReach.size > 0 ? { kind: 'available', text: 'Ready · a shelf is in reach' } : { kind: 'far', text: 'Drift next to a shelf it can see' }
+    const probe = engine.check({ act, at: ghost })
+    if (probe.ok || (!probe.ok && /choose which/.test(probe.reason))) return { kind: 'available', text: 'Ready' }
+    if (/Too far/.test(probe.reason)) return { kind: 'far', text: act === 'shiftCorridor' ? 'Drift to the Forgotten Wing' : 'Drift closer to it' }
+    return { kind: 'unavailable', text: probe.reason }
+  }
+  const dispatch = (command: LiveCommand) => {
+    const result: CommandResult = engine.command(command)
+    if (!result.ok) {
+      say(result.reason)
+      return false
+    }
+    playCue('confirm')
+    setFocusAct(command.act)
+    setAim(null)
+    setFrame(engine.frame())
+    save()
+    setPausedAt(null)
+    setPlaying(true)
+    return true
+  }
+  const fire = (act: Act) => {
+    unlockSound()
+    if (!started || frame.ended || coach !== null) return
+    setFocusAct(act)
+    if (!haunt) return
+    if (act === 'shuffleShelf') {
+      if (aim?.act === 'shuffleShelf') {
+        setAim(null)
+        return
+      }
+      const st = hauntState(act)
+      if (st.kind === 'cooldown' || st.kind === 'unaffordable' || st.kind === 'pending') {
+        say(st.text)
+        return
+      }
+      if (shelvesInReach.size === 0) {
+        say('No shelf in reach. Drift next to a shelf the agent can see, then try again.')
+        return
+      }
+      playCue('arm')
+      setAim({ act: 'shuffleShelf', target: null })
+      return
+    }
+    if (act === 'takeCarried') {
+      const kinds = [...new Set((view?.inventory ?? []).map((i) => i.kind))]
+      if (kinds.length === 0) {
+        say('It is carrying nothing to take.')
+        return
+      }
+      if (kinds.length > 1) {
+        const probe = hauntState(act)
+        if (probe.kind !== 'available') {
+          say(probe.text)
+          return
+        }
+        setAim({ act: 'takeCarried', item: null })
+        return
+      }
+      dispatch({ act, at: ghostRef.current, item: kinds[0] as 'record' | 'clearanceTag' })
+      return
+    }
+    dispatch({ act, at: ghostRef.current })
+  }
+
+  // The older screen: arm, confirm.
+  const aims = useMemo(() => {
+    if (aim?.act !== 'shuffleShelf' || !view) return null
+    if (haunt) return shelvesInReach
+    return new Set(view.cells.filter((c) => c.sight === 'visible' && c.cell?.slot?.item).map((c) => c.key))
+  }, [aim, view, haunt, shelvesInReach])
   const arm = (act: Act) => {
     unlockSound()
     playCue('arm')
@@ -302,18 +465,18 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     else if (act === 'takeCarried') {
       const kinds = [...new Set((frame.view?.inventory ?? []).map((i) => i.kind))]
       setAim({ act, item: kinds.length === 1 ? (kinds[0] as 'record' | 'clearanceTag') : null })
-    } else setAim({ act })
+    } else if (act === 'shiftCorridor') setAim({ act })
   }
   const commandOf = (a: Aim): LiveCommand | null => {
     if (a.act === 'shuffleShelf') return a.target ? { act: 'shuffleShelf', target: a.target } : null
     if (a.act === 'takeCarried') return a.item ? { act: 'takeCarried', item: a.item } : { act: 'takeCarried' }
-    return { act: 'shiftCorridor' }
+    return { act: a.act }
   }
   const confirm = () => {
     if (!aim) return
     const command = commandOf(aim)
     if (!command) return
-    const result: CommandResult = session.current.command(command)
+    const result: CommandResult = engine.command(command)
     if (!result.ok) {
       setAimProblem(result.reason)
       return
@@ -322,7 +485,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     setPending({ act: command.act, turn: result.turn })
     setAim(null)
     // The reserved Dread shows at once.
-    setFrame(session.current.frame())
+    setFrame(engine.frame())
     save()
     // Carry on: the act goes into the next turn played, and its outcome shows on the scene and in the chain.
     setPausedAt(null)
@@ -330,7 +493,17 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   }
   const chooseSquare = (x: number, y: number) => {
     if (aim?.act !== 'shuffleShelf') return
-    const check = session.current.check({ act: 'shuffleShelf', target: { x, y } })
+    if (haunt) {
+      const command: LiveCommand = { act: 'shuffleShelf', target: { x, y }, at: ghostRef.current }
+      const check = engine.check(command)
+      if (!check.ok) {
+        say(check.reason)
+        return
+      }
+      dispatch(command)
+      return
+    }
+    const check = engine.check({ act: 'shuffleShelf', target: { x, y } })
     if (!check.ok) {
       setAimProblem(check.reason)
       return
@@ -339,24 +512,80 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     setAim({ act: 'shuffleShelf', target: { x, y } })
   }
 
-  const view = frame.view
-  const latest = frame.acts[frame.acts.length - 1] ?? null
-  const actNow = latest && frame.turn - latest.turn <= 4 ? latest : null
+  // ---- Keyboard: drift, strike, pause ----
+  const latest = useRef({ playing, started, ended: frame.ended, coach, haunt, fire, play, pause })
+  useEffect(() => {
+    latest.current = { playing, started, ended: frame.ended, coach, haunt, fire, play, pause }
+  })
+  useEffect(() => {
+    const inField = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement
+    const down = (event: KeyboardEvent) => {
+      const s = latest.current
+      if (!s.haunt || inField(event.target) || event.ctrlKey || event.metaKey || event.altKey) return
+      const k = event.key.toLowerCase()
+      if (MOVE_KEYS[k]) {
+        event.preventDefault()
+        if (!s.started || s.ended || s.coach !== null) return
+        pressed.add(k)
+        if (!s.playing) s.play()
+        return
+      }
+      if (s.coach !== null || !s.started || s.ended) return
+      if (k >= '1' && k <= '4') {
+        event.preventDefault()
+        const act = HAUNT_ORDER[Number(k) - 1]
+        if (act) s.fire(act)
+      } else if (k === ' ' && event.target instanceof HTMLElement && event.target.tagName !== 'BUTTON') {
+        event.preventDefault()
+        if (s.playing) s.pause()
+        else s.play()
+      } else if (k === 'escape') setAim(null)
+      else if (k === 'f') setFollowGhost((f) => !f)
+    }
+    const up = (event: KeyboardEvent) => pressed.delete(event.key.toLowerCase())
+    const blur = () => pressed.clear()
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+    }
+  }, [pressed])
+  const hold1 = (k: string) => ({
+    onPointerDown: (event: React.PointerEvent) => {
+      event.preventDefault()
+      unlockSound()
+      if (!started || frame.ended || coach !== null) return
+      pressed.add(k)
+      if (!playing) play()
+    },
+    onPointerUp: () => pressed.delete(k),
+    onPointerLeave: () => pressed.delete(k),
+    onPointerCancel: () => pressed.delete(k),
+  })
+
+  const latestAct = frame.acts[frame.acts.length - 1] ?? null
+  const actNow = latestAct && frame.turn - latestAct.turn <= 4 ? latestAct : null
   const effect: SceneEffect | null = useMemo(() => (actNow && frame.replay ? effectOf(frame.replay, actNow.seq) : null), [actNow, frame.replay])
   const told = effect ? effectLine(effect, dreadRules) : null
-  const presence = actNow?.applied && actNow.spot ? { x: actNow.spot.x, y: actNow.spot.y, phase: frame.turn === actNow.turn ? ('appear' as const) : frame.turn === actNow.turn + 4 ? ('leave' as const) : ('watch' as const), since: actNow.turn } : null
+  const presence = !haunt && actNow?.applied && actNow.spot ? { x: actNow.spot.x, y: actNow.spot.y, phase: frame.turn === actNow.turn ? ('appear' as const) : frame.turn === actNow.turn + 4 ? ('leave' as const) : ('watch' as const), since: actNow.turn } : null
   const aimedSlot = aim?.act === 'shuffleShelf' && aim.target && view ? view.cells[aim.target.y * view.width + aim.target.x]?.cell?.slot ?? null : null
   const aimedRoom = aim?.act === 'shuffleShelf' && aim.target ? zoneOf(aim.target.x, aim.target.y) : null
   const outcome = frame.ended ? frame.events[frame.events.length - 1] : null
   const end = outcome?.type === 'RunEnded' ? outcome.end : null
   const applied = frame.acts.filter((a) => a.applied).length
   const refusedCount = frame.acts.filter((a) => !a.applied).length
-  const coachStep = coach === null ? null : COACH[coach] ?? null
-  const cost = aim && dreadRules ? frame.standing.acts[aim.act].cost : null
+  const coachStep = coach === null ? null : coachSteps[coach] ?? null
+  const cost = aim && dreadRules ? frame.standing.acts[aim.act]?.cost ?? null : null
+  const agentDistance = agentAt ? cheb(ghost, agentAt) : null
+  const agentInReach = haunt && agentAt !== null && (focusAct === 'shove' || focusAct === 'takeCarried') && cheb(ghost, agentAt) <= reachOf(focusAct)
+  const focusReady = haunt ? hauntState(focusAct).kind === 'available' : false
 
   return (
     <section
-      className={`mission${frame.ended && end?.outcome === 'success' ? ' mission--escaped' : ''}${frame.ended && end && end.outcome !== 'success' ? ' mission--kept' : ''}`}
+      className={`mission${haunt ? ' mission--haunt' : ''}${frame.ended && end?.outcome === 'success' ? ' mission--escaped' : ''}${frame.ended && end && end.outcome !== 'success' ? ' mission--kept' : ''}`}
       aria-labelledby="mission-title"
       data-testid="live-mission"
       data-turn={frame.turn}
@@ -407,8 +636,10 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                 caption={told && actNow && actNow.applied ? { kind: 'director', title: told.title, line: told.line } : null}
                 onSquare={aim?.act === 'shuffleShelf' ? chooseSquare : undefined}
                 aims={aims}
-                inspected={aim?.act === 'shuffleShelf' ? aim.target : null}
+                inspected={aim?.act === 'shuffleShelf' && !haunt ? aim.target : null}
                 effect={effect}
+                {...(haunt && started ? { ghost, reach: { radius: reachOf(focusAct), active: focusReady }, agentInReach } : {})}
+                {...(haunt && started && followGhost ? { cameraOn: ghost } : {})}
               />
             ) : (
               <div className="mission__dark" aria-hidden="true" />
@@ -418,9 +649,19 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                 <span className="mission__intent-label">It intends</span> {frame.intent?.line ?? 'The agent has not decided anything yet.'}
               </p>
             )}
+            {haunt && started && !frame.ended && agentDistance !== null && agentAt && (
+              <button type="button" className="mission__agent-chip" onClick={() => setFollowGhost((f) => !f)} data-testid="agent-chip" data-distance={agentDistance} title="Toggle the camera between you and the agent (F)">
+                Agent · {agentDistance === 0 ? 'here' : `${agentDistance} squares ${compass(agentAt.x - ghost.x, agentAt.y - ghost.y)}`} · camera on {followGhost ? 'you' : 'it'}
+              </button>
+            )}
             {voice && !frame.ended && started && (
               <p key={voice.key} className={`mission__voice mission__voice--${voice.weight}`} data-testid="archive-voice" data-key={voice.key} aria-live="polite">
                 <span className="mission__voice-label">The archive</span> {voice.text}
+              </p>
+            )}
+            {toast && haunt && (
+              <p key={toast.n} className="mission__toast" role="status" data-testid="haunt-toast">
+                {toast.text}
               </p>
             )}
             {effect?.kind === 'refused' && told && (
@@ -434,7 +675,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
               <Opening
                 agentName={agentName}
                 reference={experimentReference(input.seed)}
-                dread={dreadRules}
+                rules={frame.standing.rules}
                 skipped={openingDone || reduced}
                 onSkip={() => setOpeningDone(true)}
                 onBegin={begin}
@@ -472,8 +713,89 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                 </p>
               </div>
             )}
-            {coachStep && coach !== null && <Coach step={coach} onNext={() => (coach >= COACH.length - 1 ? closeCoach() : setCoach(coach + 1))} onBack={() => setCoach(Math.max(0, coach - 1))} onClose={closeCoach} />}
+            {coachStep && coach !== null && <Coach steps={coachSteps} step={coach} onNext={() => (coach >= coachSteps.length - 1 ? closeCoach() : setCoach(coach + 1))} onBack={() => setCoach(Math.max(0, coach - 1))} onClose={closeCoach} />}
           </div>
+
+          {haunt && (
+            <div className="hauntbar" data-testid="hauntbar" data-coach-target="acts">
+              <DreadGauge dread={frame.standing.dread ?? 0} max={frame.standing.max ?? 10} reserved={frame.standing.reserved} regen={`+1 every ${HAUNT_RULES.regenEvery} turns · refusals free`} />
+              <div className="hauntbar__acts acts" role="group" aria-label="Your acts" data-testid="acts">
+                {HAUNT_ORDER.map((act, i) => {
+                  const st = hauntState(act)
+                  const c = standingOf(act)?.cost ?? null
+                  return (
+                    <button
+                      key={act}
+                      type="button"
+                      className={`act act--${st.kind}${focusAct === act ? ' act--focus' : ''}${aim?.act === act ? ' act--armed' : ''}`}
+                      onClick={() => fire(act)}
+                      onPointerEnter={() => setFocusAct(act)}
+                      onFocus={() => setFocusAct(act)}
+                      disabled={!started || frame.ended || coach !== null}
+                      aria-pressed={aim?.act === act}
+                      aria-describedby={`act-${act}-state`}
+                      aria-keyshortcuts={String(i + 1)}
+                      data-act={act}
+                      data-state={st.kind}
+                      title={ACT_INFO[act].when}
+                    >
+                      <kbd className="act__key" aria-hidden="true">
+                        {i + 1}
+                      </kbd>
+                      <span className="act__glyph" aria-hidden="true">
+                        {ACT_INFO[act].glyph}
+                      </span>
+                      <span className="act__name">{ACT_INFO[act].name}</span>
+                      {c !== null && (
+                        <span className="act__cost" aria-label={`Costs ${c} Dread`}>
+                          <span className="act__cost-n">{c}</span>
+                          {Array.from({ length: c }, (_, j) => (
+                            <span key={j} className="act__pip" aria-hidden="true" />
+                          ))}
+                        </span>
+                      )}
+                      <span className="act__state" id={`act-${act}-state`}>
+                        {st.text}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              {aim?.act === 'shuffleShelf' && (
+                <p className="hauntbar__hint" data-testid="haunt-hint">
+                  Click a shelf outlined in red. Esc to cancel. {GUARD_LINE}
+                </p>
+              )}
+              {aim?.act === 'takeCarried' && aim.item === null && (
+                <p className="hauntbar__hint hauntbar__choose">
+                  It carries a record and a clearance tag. Take which?
+                  <button type="button" onClick={() => dispatch({ act: 'takeCarried', at: ghostRef.current, item: 'record' })} data-testid="take-record">
+                    The record
+                  </button>
+                  <button type="button" onClick={() => dispatch({ act: 'takeCarried', at: ghostRef.current, item: 'clearanceTag' })} data-testid="take-tag">
+                    The clearance tag
+                  </button>
+                </p>
+              )}
+              <p className="hauntbar__help" data-testid="haunt-help">
+                <strong>{ACT_INFO[focusAct].name}.</strong> {ACT_INFO[focusAct].does} {ACT_INFO[focusAct].when}
+              </p>
+              <div className="hauntpad" role="group" aria-label="Drift the Redactor" data-testid="haunt-pad">
+                <button type="button" className="hauntpad__up" aria-label="Drift up" {...hold1('w')}>
+                  ▲
+                </button>
+                <button type="button" className="hauntpad__left" aria-label="Drift left" {...hold1('a')}>
+                  ◀
+                </button>
+                <button type="button" className="hauntpad__down" aria-label="Drift down" {...hold1('s')}>
+                  ▼
+                </button>
+                <button type="button" className="hauntpad__right" aria-label="Drift right" {...hold1('d')}>
+                  ▶
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="mission__controls" role="group" aria-label="Mission controls">
             <button type="button" onClick={playing ? pause : play} disabled={!started || frame.ended || coach !== null} data-testid="mission-play">
@@ -511,50 +833,52 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
         </div>
 
         <aside className="mission__side" aria-label="What is happening">
-          {dreadRules && <DreadGauge dread={frame.standing.dread ?? 0} max={frame.standing.max ?? 10} reserved={frame.standing.reserved} />}
-          <h2 className="mission__side-title">{dreadRules ? 'Your acts · each up to twice' : 'Your acts · each once'}</h2>
-          <div className="acts" role="group" aria-label="Your acts" data-testid="acts" data-coach-target="acts">
-            {(Object.keys(ACT_INFO) as Act[]).map((act) => {
-              const state = actState(act)
-              const usable = state.kind === 'available' || state.kind === 'refused' || state.kind === 'used'
-              const empty = act === 'takeCarried' && (view?.inventory.length ?? 0) === 0
-              const c = dreadRules ? frame.standing.acts[act].cost : null
-              const why = empty && usable ? 'It is carrying nothing to take.' : ACT_INFO[act].purpose
-              return (
-                <button
-                  key={act}
-                  type="button"
-                  className={`act act--${state.kind}${aim?.act === act ? ' act--armed' : ''}`}
-                  onClick={() => (aim?.act === act ? setAim(null) : arm(act))}
-                  disabled={!started || frame.ended || !usable || empty || coach !== null}
-                  aria-pressed={aim?.act === act}
-                  aria-describedby={`act-${act}-state`}
-                  data-act={act}
-                  data-state={state.kind}
-                  title={ACT_INFO[act].when}
-                >
-                  <span className="act__glyph" aria-hidden="true">
-                    {ACT_INFO[act].glyph}
-                  </span>
-                  <span className="act__name">{ACT_INFO[act].name}</span>
-                  {c !== null && (
-                    <span className="act__cost" aria-label={`Costs ${c} Dread`}>
-                      {Array.from({ length: c }, (_, i) => (
-                        <span key={i} className="act__pip" aria-hidden="true" />
-                      ))}
-                      <span className="act__cost-n">{c}</span>
+          {!haunt && dreadRules && <DreadGauge dread={frame.standing.dread ?? 0} max={frame.standing.max ?? 10} reserved={frame.standing.reserved} />}
+          {!haunt && <h2 className="mission__side-title">{dreadRules ? 'Your acts · each up to twice' : 'Your acts · each once'}</h2>}
+          {!haunt && (
+            <div className="acts" role="group" aria-label="Your acts" data-testid="acts" data-coach-target="acts">
+              {LEGACY_ORDER.map((act) => {
+                const state = legacyState(act)
+                const usable = state.kind === 'available' || state.kind === 'refused' || state.kind === 'used'
+                const empty = act === 'takeCarried' && (view?.inventory.length ?? 0) === 0
+                const c = dreadRules ? standingOf(act)?.cost ?? null : null
+                const why = empty && usable ? 'It is carrying nothing to take.' : ACT_INFO[act].purpose
+                return (
+                  <button
+                    key={act}
+                    type="button"
+                    className={`act act--${state.kind}${aim?.act === act ? ' act--armed' : ''}`}
+                    onClick={() => (aim?.act === act ? setAim(null) : arm(act))}
+                    disabled={!started || frame.ended || !usable || empty || coach !== null}
+                    aria-pressed={aim?.act === act}
+                    aria-describedby={`act-${act}-state`}
+                    data-act={act}
+                    data-state={state.kind}
+                    title={ACT_INFO[act].when}
+                  >
+                    <span className="act__glyph" aria-hidden="true">
+                      {ACT_INFO[act].glyph}
                     </span>
-                  )}
-                  <span className="act__purpose">{why}</span>
-                  <span className="act__state" id={`act-${act}-state`}>
-                    {state.text}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+                    <span className="act__name">{ACT_INFO[act].name}</span>
+                    {c !== null && (
+                      <span className="act__cost" aria-label={`Costs ${c} Dread`}>
+                        {Array.from({ length: c }, (_, i) => (
+                          <span key={i} className="act__pip" aria-hidden="true" />
+                        ))}
+                        <span className="act__cost-n">{c}</span>
+                      </span>
+                    )}
+                    <span className="act__purpose">{why}</span>
+                    <span className="act__state" id={`act-${act}-state`}>
+                      {state.text}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
 
-          {aim && (
+          {!haunt && aim && (
             <div className="act-confirm" role="dialog" aria-label={ACT_INFO[aim.act].name} data-testid="act-confirm">
               <p className="act-confirm__title">
                 {ACT_INFO[aim.act].name}
@@ -600,22 +924,22 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
               </p>
             </div>
           )}
-          {latest && (
-            <section className={`chain${latest.applied ? '' : ' chain--refused'}`} aria-label="Your last act and what followed" data-testid="chain">
-              <h2 className="mission__side-title">Your act, turn {latest.turn}</h2>
+          {latestAct && (
+            <section className={`chain${latestAct.applied ? '' : ' chain--refused'}`} aria-label="Your last act and what followed" data-testid="chain">
+              <h2 className="mission__side-title">Your act, turn {latestAct.turn}</h2>
               <ol className="chain__steps">
                 <li data-step="intended">
-                  <span className="chain__who">It intended</span> {latest.intendedBefore ?? '—'}
+                  <span className="chain__who">It intended</span> {latestAct.intendedBefore ?? '—'}
                 </li>
                 <li data-step="you">
-                  <span className="chain__who">You</span> {ACT_INFO[latest.act].name.toLowerCase()}.
+                  <span className="chain__who">You</span> {ACT_INFO[latestAct.act].name.toLowerCase()}.
                 </li>
                 <li data-step="archive">
-                  <span className="chain__who">The archive</span> {latest.line.replace(/^Your act( was refused)?: /, latest.applied ? '' : 'Refused: ')}
+                  <span className="chain__who">The archive</span> {latestAct.line.replace(/^Your act( was refused)?: /, latestAct.applied ? '' : 'Refused: ')}
                 </li>
                 <li data-step="response">
                   <span className="chain__who">What it did next, by itself</span>{' '}
-                  {latest.respondedWith ? `Turn ${latest.respondedWith.turn}: ${latest.respondedWith.line}` : latest.applied ? 'Its plan has not changed yet: it has not noticed anything.' : 'Nothing changed in the archive.'}
+                  {latestAct.respondedWith ? `Turn ${latestAct.respondedWith.turn}: ${latestAct.respondedWith.line}` : latestAct.applied ? 'Its plan has not changed yet: it has not noticed anything.' : 'Nothing changed in the archive.'}
                 </li>
               </ol>
             </section>
@@ -666,7 +990,7 @@ function endingLine(reason: string | null): string {
 }
 
 /** The Dread gauge: ten marks of brass and glass. Lit: Dread left. Glowing: reserved by an act on its way. Dark: spent. */
-function DreadGauge({ dread, max, reserved }: { readonly dread: number; readonly max: number; readonly reserved: number }) {
+function DreadGauge({ dread, max, reserved, regen }: { readonly dread: number; readonly max: number; readonly reserved: number; readonly regen?: string }) {
   const previous = useRef(dread + reserved)
   const [rising, setRising] = useState(false)
   useEffect(() => {
@@ -681,7 +1005,7 @@ function DreadGauge({ dread, max, reserved }: { readonly dread: number; readonly
     return undefined
   }, [dread, reserved])
   return (
-    <div className={`dread${rising ? ' dread--rising' : ''}`} data-testid="dread" data-dread={dread} data-reserved={reserved} data-coach-target="dread">
+    <div className={`dread${rising ? ' dread--rising' : ''}${regen ? ' dread--bar' : ''}`} data-testid="dread" data-dread={dread} data-reserved={reserved} data-coach-target="dread">
       <p className="dread__label">
         <span>Dread</span>
         <span className="dread__value" aria-hidden="true">
@@ -694,13 +1018,13 @@ function DreadGauge({ dread, max, reserved }: { readonly dread: number; readonly
           <span key={i} className={`dread__mark${i < dread ? ' dread__mark--lit' : i < dread + reserved ? ' dread__mark--reserved' : ''}`} />
         ))}
       </div>
-      <p className="dread__note">{reserved > 0 ? `${reserved} reserved for the act on its way.` : 'Refused acts cost nothing.'}</p>
+      <p className="dread__note">{reserved > 0 ? `${reserved} reserved for the act on its way.` : regen ? regen : 'Refused acts cost nothing.'}</p>
     </div>
   )
 }
 
 /** The cinematic opening: lines out of the dark, then the brief. Click, Space, Enter or Escape shows it all at once. */
-function Opening({ agentName, reference, dread, skipped, onSkip, onBegin }: { readonly agentName: string; readonly reference: string; readonly dread: boolean; readonly skipped: boolean; readonly onSkip: () => void; readonly onBegin: () => void }) {
+function Opening({ agentName, reference, rules, skipped, onSkip, onBegin }: { readonly agentName: string; readonly reference: string; readonly rules: string; readonly skipped: boolean; readonly onSkip: () => void; readonly onBegin: () => void }) {
   const lines = OPENING(agentName)
   const button = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
@@ -732,7 +1056,11 @@ function Opening({ agentName, reference, dread, skipped, onSkip, onBegin }: { re
           <strong>{agentName}</strong> decides every turn by itself, from what it sees and remembers. It does not know you are here.
         </p>
         <p>
-          {dread ? (
+          {rules === 'haunt-v1' ? (
+            <>
+              You are a ghost in the archive. Drift with <strong>W A S D</strong>, get close, and strike: shove it, shuffle a shelf, take what it carries, shift the corridor. You have <strong>10 Dread</strong>, and it refills as the mission goes on.
+            </>
+          ) : rules === 'dread-v1' ? (
             <>
               You have <strong>10 Dread</strong> to spend on three acts: shuffle a shelf, shift the corridor, take what it carries. Watch what it intends, then choose your moment.
             </>
@@ -765,8 +1093,8 @@ function Opening({ agentName, reference, dread, skipped, onSkip, onBegin }: { re
 }
 
 /** The first-time introduction: four short steps, each pointing at the part of the screen it explains. */
-function Coach({ step, onNext, onBack, onClose }: { readonly step: number; readonly onNext: () => void; readonly onBack: () => void; readonly onClose: () => void }) {
-  const s = COACH[step]
+function Coach({ steps, step, onNext, onBack, onClose }: { readonly steps: readonly { readonly id: string; readonly title: string; readonly line: string }[]; readonly step: number; readonly onNext: () => void; readonly onBack: () => void; readonly onClose: () => void }) {
+  const s = steps[step]
   const next = useRef<HTMLButtonElement | null>(null)
   const box = useRef<HTMLDivElement | null>(null)
   useEffect(() => next.current?.focus({ preventScroll: true }), [step])
@@ -793,7 +1121,7 @@ function Coach({ step, onNext, onBack, onClose }: { readonly step: number; reado
   return (
     <div className={`coach coach--${s.id}`} role="dialog" aria-modal="true" aria-labelledby="coach-title" data-testid="coach" data-step={s.id} ref={box}>
       <p className="coach__count">
-        How to play · {step + 1} of {COACH.length}
+        How to play · {step + 1} of {steps.length}
       </p>
       <h2 className="coach__title" id="coach-title">
         {s.title}
@@ -806,7 +1134,7 @@ function Coach({ step, onNext, onBack, onClose }: { readonly step: number; reado
           </button>
         )}
         <button type="button" className="coach__next" onClick={onNext} ref={next} data-testid="coach-next">
-          {step >= COACH.length - 1 ? 'Begin' : 'Next'}
+          {step >= steps.length - 1 ? 'Begin' : 'Next'}
         </button>
         <button type="button" className="coach__skip" onClick={onClose} data-testid="coach-close">
           Skip introduction

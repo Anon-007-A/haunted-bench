@@ -12,7 +12,7 @@
 //
 // Jitter uses its own small generator, never Math.random (the app's seeds must not depend on it, and tests check that).
 
-export type Cue = 'footstep' | 'inspect' | 'arm' | 'confirm' | 'shuffle' | 'corridor' | 'take' | 'refused' | 'discovery' | 'voice' | 'escape' | 'failure'
+export type Cue = 'shove' | 'heartbeat' | 'whisper' | 'chapter' | 'footstep' | 'inspect' | 'arm' | 'confirm' | 'shuffle' | 'corridor' | 'take' | 'refused' | 'discovery' | 'voice' | 'escape' | 'failure'
 
 interface Engine {
   ctx: AudioContext
@@ -142,6 +142,25 @@ export function playCue(cue: Cue): void {
       tone(e, 'sawtooth', 75, 46, t + 0.05, 1.6, 0.08, 0.3, 200)
       burst(e, 'lowpass', 220, 90, 0.8, t, 1.7, 0.18, 0.2)
       tone(e, 'sine', 48, 30, t + 1.5, 0.9, 0.3, 0.005)
+      break
+    case 'shove':
+      // A blow with nothing behind it: a rush of air, a crack and a low thud.
+      burst(e, 'bandpass', 3200, 400, 1.2, t, 0.28, 0.14, 0.02)
+      tone(e, 'square', 180, 40, t + 0.06, 0.22, 0.14, 0.003, 600)
+      tone(e, 'sine', 60, 36, t + 0.08, 0.5, 0.22, 0.004)
+      break
+    case 'heartbeat':
+      tone(e, 'sine', 62, 48, t, 0.16, 0.2, 0.004)
+      tone(e, 'sine', 58, 44, t + 0.22, 0.2, 0.14, 0.004)
+      break
+    case 'whisper':
+      burst(e, 'bandpass', 2400 + jitter() * 1200, 1800, 5, t, 1.4, 0.05, 0.5)
+      burst(e, 'bandpass', 3100, 2000, 6, t + 0.35, 1.0, 0.035, 0.4)
+      break
+    case 'chapter':
+      tone(e, 'sine', 98, 96, t, 3.2, 0.1, 0.6)
+      tone(e, 'sine', 147, 145, t + 0.05, 3.0, 0.06, 0.7)
+      tone(e, 'sine', 196, 194, t + 0.1, 2.8, 0.04, 0.8)
       break
     case 'take':
       // A breath drawn in, and something snatched away.

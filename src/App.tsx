@@ -94,11 +94,11 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
   function beginTest(profile: AgentProfile, experiment: Experiment): string | { readonly open: () => void; readonly reference: string } {
     const seed = freshSeed(random === undefined ? browserRandom() : random)
     if (!seed.ok) return seed.message
-    // New missions are played under the Dread rules (a shared budget, acts repeatable); saved ones keep their own.
-    const input = { seed: seed.seed, personality: profile.personality, plan: experiment.plan, rules: 'dread-v1' as const }
+    // New missions are played under the haunt rules (a roaming Redactor, Dread that refills); saved ones keep their own.
+    const input = { seed: seed.seed, personality: profile.personality, plan: experiment.plan, rules: 'haunt-v1' as const }
     const agent = { name: profile.name, personality: profile.personality, look: profile.look }
     const fresh = LiveSession.start(input).progress()
-    saveMissionInProgress(store, { seed: input.seed, personality: input.personality, agentName: agent.name, look: agent.look, plan: input.plan, liveRules: 'dread-v1', ...fresh })
+    saveMissionInProgress(store, { seed: input.seed, personality: input.personality, agentName: agent.name, look: agent.look, plan: input.plan, liveRules: 'haunt-v1', ...fresh })
     setMission({ input, agent, resume: null, key: seed.seed })
     return { open: () => location.push(MISSION), reference: experimentReference(seed.seed) }
   }
@@ -117,7 +117,7 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
   const missionProgress = useCallback(
     (progress: ReturnType<LiveSession['progress']>) => {
       if (!mission) return
-      saveMissionInProgress(store, { seed: mission.input.seed, personality: mission.input.personality, agentName: mission.agent.name, look: mission.agent.look, plan: mission.input.plan, ...(mission.input.rules === 'dread-v1' ? { liveRules: 'dread-v1' as const } : {}), ...progress })
+      saveMissionInProgress(store, { seed: mission.input.seed, personality: mission.input.personality, agentName: mission.agent.name, look: mission.agent.look, plan: mission.input.plan, ...(mission.input.rules && mission.input.rules !== 'once-v1' ? { liveRules: mission.input.rules } : {}), ...progress })
     },
     [mission, store],
   )

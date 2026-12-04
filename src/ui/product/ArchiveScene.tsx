@@ -174,18 +174,27 @@ interface ArchiveSceneProps {
   readonly aims?: ReadonlySet<string> | null
   /** One of the human's acts taking effect, drawn from its logged change (sceneEffects.ts); null for none. */
   readonly effect?: SceneEffect | null
+  /** The roaming Redactor (haunt rules): where it drifts now. */
+  readonly ghost?: Point | null
+  /** Centre the camera here (the Redactor) instead of on the agent. */
+  readonly cameraOn?: Point | null
+  /** A ring of this many squares around the Redactor: how far its next act reaches. */
+  readonly reach?: { readonly radius: number; readonly active: boolean } | null
+  /** The agent is within the armed act's reach: ring it. */
+  readonly agentInReach?: boolean
   /** The loader for the sheets. Defaults to the shared one (tests pass their own). */
   readonly loader?: SpriteLoader<WorldSheet>
 }
 
 const tileVars = (x: number, y: number) => ({ '--x': x, '--y': y })
 
-export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, moment = null, onSquare, inspected = null, aims = null, effect = null, loader = worldLoader }: ArchiveSceneProps) {
+export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, moment = null, onSquare, inspected = null, aims = null, effect = null, ghost = null, cameraOn = null, reach = null, agentInReach = false, loader = worldLoader }: ArchiveSceneProps) {
   const sheets = [useSpriteStatus<WorldSheet>('ground', loader), useSpriteStatus<WorldSheet>('objects', loader), useSpriteStatus<WorldSheet>('redactor', loader)]
   const ready = sheets.every((status) => status === 'ready')
   const position = view.position
   const zone = position ? zoneOf(position.x, position.y) : null
-  const camera = cameraFor(view, previous, presence)
+  const holdCam = (v: number, size: number, window: number) => Math.min(Math.max(v, (window - 1) / 2), size - 1 - (window - 1) / 2)
+  const camera = cameraOn ? { x: holdCam(cameraOn.x, view.width, VIEW_COLUMNS), y: holdCam(cameraOn.y, view.height, VIEW_ROWS) } : cameraFor(view, previous, presence)
   const style = {
     '--scene-cols': view.width,
     '--scene-rows': view.height,
@@ -294,7 +303,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
                 <span key={`redactor-${spot.since}`} className={`scene__apparition scene__apparition--${spot.phase}`} style={{ ...tileVars(spot.x, spot.y), zIndex: 1500 } as CSSProperties} aria-hidden="true" data-testid="apparition" data-x={spot.x} data-y={spot.y} data-phase={spot.phase} />
               )}
               {position && (
-                <span className="scene__courier" aria-hidden="true" data-testid="recording-courier" data-x={position.x} data-y={position.y}>
+                <span className={`scene__courier${agentInReach ? ' scene__courier--in-reach' : ''}`} aria-hidden="true" data-testid="recording-courier" data-x={position.x} data-y={position.y}>
                   <span className="scene__courier-large">
                     <CourierSprite look={look} scale={2} />
                   </span>
@@ -303,6 +312,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
                   </span>
                 </span>
               )}
+              {ghost && <span className="scene__apparition scene__apparition--ghost" style={{ ...tileVars(ghost.x, ghost.y), zIndex: 1600 } as CSSProperties} aria-hidden="true" data-testid="ghost" data-x={ghost.x} data-y={ghost.y} />}
             </div>
             <span className="scene__dark" style={darkStyle} aria-hidden="true" />
             {aims &&
@@ -311,6 +321,9 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
                 const chosen = inspected !== null && inspected.x === x && inspected.y === y
                 return <span key={`aim-${key}`} className="scene__aim" style={tileVars(x ?? 0, y ?? 0) as CSSProperties} data-x={x} data-y={y} data-chosen={chosen ? '' : undefined} data-testid="scene-aim" />
               })}
+            {reach && ghost && (
+              <span className={`scene__reach${reach.active ? ' scene__reach--active' : ''}`} style={{ ...tileVars(ghost.x, ghost.y), '--r': reach.radius } as CSSProperties} aria-hidden="true" data-testid="reach-ring" data-radius={reach.radius} />
+            )}
             {effect && <EffectLayer key={`fx-${effect.seq}`} effect={effect} />}
             <div className="scene__lights" aria-hidden="true">
               {lights.map((light, i) => (
@@ -375,6 +388,18 @@ function EffectLayer({ effect }: { readonly effect: SceneEffect }) {
         ))}
         {effect.opening.map((p, i) => (
           <span key={`o${p.x},${p.y}`} className="scene-fx__open" style={{ ...tileVars(p.x, p.y), '--i': i } as CSSProperties} />
+        ))}
+      </span>
+    )
+  }
+  if (effect.kind === 'shove') {
+    // The impact where it was struck, and a trail of marks along the way it was thrown.
+    const steps = Math.max(Math.abs(effect.to.x - effect.from.x), Math.abs(effect.to.y - effect.from.y))
+    return (
+      <span className="scene-fx" aria-hidden="true" data-testid="scene-fx" data-fx="shove">
+        <span className="scene-fx__impact" style={tileVars(effect.from.x, effect.from.y) as CSSProperties} />
+        {Array.from({ length: steps }, (_, i) => (
+          <span key={i} className="scene-fx__trail" style={{ ...tileVars(effect.from.x + Math.sign(effect.to.x - effect.from.x) * (i + 1), effect.from.y + Math.sign(effect.to.y - effect.from.y) * (i + 1)), '--i': i } as CSSProperties} />
         ))}
       </span>
     )

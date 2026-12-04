@@ -31,6 +31,7 @@ const ACT_LINES: Readonly<Record<string, string>> = {
   shuffleShelf: 'A SHELF FORGETS WHAT IT HELD.',
   shiftCorridor: 'THE ARCHIVE TURNS ITS BACK. A WAY CLOSES.',
   takeCarried: 'ITS HANDS ARE EMPTY. IT DOES NOT KNOW WHY.',
+  shove: 'SOMETHING STRUCK IT. THERE WAS NOTHING THERE.',
 }
 
 /** Every line the archive says up to `upTo`, in order. */

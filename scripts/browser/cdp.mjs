@@ -168,6 +168,15 @@ export async function openPage() {
       }
       await page.sleep(150)
     },
+    /** A key held down (and, with keyUp, released): for steering. Letters, digits, space and the arrows. */
+    async keyDown(key) {
+      const codes = { w: 87, a: 65, s: 83, d: 68, f: 70, ' ': 32, '1': 49, '2': 50, '3': 51, '4': 52, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Escape: 27 }
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key.length === 1 ? (/[0-9]/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key, windowsVirtualKeyCode: codes[key] ?? 0 })
+    },
+    async keyUp(key) {
+      const codes = { w: 87, a: 65, s: 83, d: 68, f: 70, ' ': 32, '1': 49, '2': 50, '3': 51, '4': 52, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Escape: 27 }
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key.length === 1 ? (/[0-9]/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key, windowsVirtualKeyCode: codes[key] ?? 0 })
+    },
     /** Chooses an option of a native <select> with the keyboard: focus it, then type the start of the option's text. */
     async choose(selectorExpr, optionText) {
       await page.eval(`(${selectorExpr}).focus()`)

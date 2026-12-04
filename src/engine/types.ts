@@ -98,7 +98,7 @@ export interface RunParameters {
    * The rules the human's live acts were played under (liveExperiment.ts): 'dread-v1', a shared Dread budget. Absent:
    * the original rules, each act once ('once-v1'), so logs made before this field reproduce exactly.
    */
-  readonly liveRules?: 'dread-v1'
+  readonly liveRules?: 'dread-v1' | 'haunt-v1'
 }
 
 // ---------------------------------------------------------------------------
@@ -346,6 +346,8 @@ export interface DirectorCommandRecord {
   readonly target?: Position
   /** For taking what the agent carries: which kind of item, when it carries two kinds. */
   readonly item?: string
+  /** Under the haunt rules: the square the Redactor stood on when it gave the command. */
+  readonly at?: Position
 }
 
 /**

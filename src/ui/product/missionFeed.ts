@@ -64,6 +64,7 @@ export const DIRECTOR_VERBS: Readonly<Record<string, { readonly did: string; rea
   D1: { did: 'shuffled the Stacks: an item there was moved to a different shelf', tried: 'shuffle the Stacks' },
   D2: { did: 'shifted the corridor: one route closed and the other opened', tried: 'shift the corridor' },
   D3: { did: 'took what the agent was carrying and put it in Lost Property', tried: 'take what the agent was carrying' },
+  D4: { did: 'threw the agent across the room', tried: 'throw the agent across the room' },
 }
 /** The room of the square a live Director act was aimed at, from the fixed map; null when the act had no square. */
 function actRoom(event: { readonly directorCommand?: { readonly target?: { readonly x: number; readonly y: number } } }): string | null {
@@ -86,6 +87,8 @@ function directorRefusal(event: Extract<GameEvent, { type: 'InterventionSuppress
   if (event.failedChecks.includes('targetGone')) return 'the shelf was empty by the time it took effect: the agent had taken what was on it.'
   if (event.failedChecks.includes('nothingHeld')) return 'the agent was no longer carrying it by the time it took effect.'
   if (event.failedChecks.includes('noDestination')) return 'there was no empty shelf to move the item to.'
+  if (event.failedChecks.includes('noRoom')) return 'there was no open floor behind it to throw it onto.'
+  if (event.failedChecks.includes('tooFar')) return 'it was out of reach by the time it took effect.'
   const tried = event.directorCommand?.act === 'shuffleShelf' ? `move an item from a shelf in ${actRoom(event) ?? 'the archive'}` : DIRECTOR_VERBS[event.ruleId]?.tried ?? 'change the archive'
   return `the Solvability Guard stopped it: to ${tried} then would have made the mission impossible.`
 }

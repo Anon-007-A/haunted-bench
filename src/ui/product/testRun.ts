@@ -153,7 +153,7 @@ export function finishLiveTest(store: KeyValueStore | null, agent: RunAgent, see
   } catch (error) {
     return { ok: false, message: `The experiment's record could not be read, so nothing was saved. (${describe(error)})` }
   }
-  const reference = lastRunFor(events, { seed, personality: agent.personality, ghost: CLIENT_GHOST, agentName: agent.name, experiment: { plan, requests: [] }, commands: commandsOf(events), ...(liveRulesOf(events) === 'dread-v1' ? { liveRules: 'dread-v1' as const } : {}) })
+  const reference = lastRunFor(events, { seed, personality: agent.personality, ghost: CLIENT_GHOST, agentName: agent.name, experiment: { plan, requests: [] }, commands: commandsOf(events), ...(liveRulesOf(events) !== 'once-v1' ? { liveRules: liveRulesOf(events) as 'dread-v1' | 'haunt-v1' } : {}) })
   const saved = saveLastRun(store, reference)
   return { ok: true, test: { origin: 'completed', run, reference, agent, save: saved.ok ? { status: 'saved' } : { status: 'notSaved', message: lastRunSaveFailureText(saved.problem) } } }
 }
