@@ -2,6 +2,9 @@
 // kept: the seed, the agent (name, personality, appearance), the plan, the Director's commands, the turn reached and a
 // fingerprint of the log up to that turn. Runs are deterministic, so the screen plays the same seed and commands
 // again to that turn and checks the fingerprint; if it differs, the experiment is not resumed.
+// Also the acts confirmed but not yet carried out (`pending`): an act takes effect on the turn after the one it was
+// confirmed on, so it is not in the log yet. Each must take effect on the turn right after the saved one; on resume it
+// is given to the engine again, once, before that turn is played. Records saved before this field have none.
 import { MAX_SEED } from '../engine'
 import type { ExperimentPlan, PersonalityId, TimedCommand } from '../engine'
 import { isAgentColour, isAgentSymbol, isPersonalityId, isStoredAgentName } from './agentProfile'
@@ -22,9 +25,16 @@ export interface MissionInProgress {
   readonly commands: readonly TimedCommand[]
   readonly turn: number
   readonly prefixHash: string
+  /** Confirmed acts not yet carried out, each for the turn after `turn`. */
+  readonly pending: readonly TimedCommand[]
 }
 
-const KEYS = ['version', 'seed', 'personality', 'agentName', 'look', 'plan', 'commands', 'turn', 'prefixHash'] as const
+const KEYS = ['version', 'seed', 'personality', 'agentName', 'look', 'plan', 'commands', 'turn', 'prefixHash', 'pending'] as const
+
+/** Pending acts that can be given again on resume: each for the next turn, each act at most once. */
+function arePending(value: unknown, turn: number): value is TimedCommand[] {
+  return areCommands(value) && value.every((c) => c.turn === turn + 1) && new Set(value.map((c) => c.act)).size === value.length
+}
 
 function isPlan(value: unknown): value is ExperimentPlan {
   if (!isPlainObject(value) || unexpectedKeys(value, ['rules', 'intensity', 'lighting']).length > 0) return false
@@ -44,9 +54,10 @@ export function loadMissionInProgress(store: KeyValueStore | null): MissionInPro
   const ok =
     Number.isInteger(d['seed']) && (d['seed'] as number) >= 0 && (d['seed'] as number) <= MAX_SEED &&
     isPersonalityId(d['personality']) && isStoredAgentName(d['agentName']) && isLook(d['look']) && isPlan(d['plan']) && areCommands(d['commands']) &&
-    Number.isInteger(d['turn']) && (d['turn'] as number) >= 0 && typeof d['prefixHash'] === 'string' && FINGERPRINT_PATTERN.test(d['prefixHash'])
+    Number.isInteger(d['turn']) && (d['turn'] as number) >= 0 && typeof d['prefixHash'] === 'string' && FINGERPRINT_PATTERN.test(d['prefixHash']) &&
+    (d['pending'] === undefined || arePending(d['pending'], d['turn'] as number))
   if (!ok) return null
-  return { seed: d['seed'] as number, personality: d['personality'] as PersonalityId, agentName: d['agentName'] as string, look: d['look'] as AgentLook | null, plan: d['plan'] as ExperimentPlan, commands: d['commands'] as TimedCommand[], turn: d['turn'] as number, prefixHash: d['prefixHash'] as string }
+  return { seed: d['seed'] as number, personality: d['personality'] as PersonalityId, agentName: d['agentName'] as string, look: d['look'] as AgentLook | null, plan: d['plan'] as ExperimentPlan, commands: d['commands'] as TimedCommand[], turn: d['turn'] as number, prefixHash: d['prefixHash'] as string, pending: (d['pending'] as TimedCommand[] | undefined) ?? [] }
 }
 
 export function saveMissionInProgress(store: KeyValueStore | null, mission: MissionInProgress): WriteResult {

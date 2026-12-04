@@ -1,5 +1,5 @@
 import { commandsOf, createBuiltInAgent, createLiveExperiment, hashLog, isDirectorRule, loadReplay, resimulate } from '../../engine'
-import type { CommandResult, DecisionTrace, ExperimentPlan, GameEvent, LiveCommand, LiveExperiment, Position, Replay, ZoneId } from '../../engine'
+import type { CommandResult, DecisionTrace, ExperimentPlan, GameEvent, LiveCommand, LiveExperiment, Position, Replay, TimedCommand, ZoneId } from '../../engine'
 import { buildAgentView } from '../agentViewModel'
 import type { AgentView } from '../agentViewModel'
 import { readIntent } from './agentIntent'
@@ -97,7 +97,8 @@ export class LiveSession {
   private readonly intentLines = new Map<number, string>()
   private readonly points = new Map<number, DecisionPoint>()
   private readonly spots = new Map<number, Position | null>()
-
+  /** Every act the engine accepted and queued, with the turn it takes effect on (the engine keeps its queue to itself). */
+  private readonly queued: TimedCommand[] = []
   private constructor(input: MissionInput, build: (agent: ReturnType<typeof createBuiltInAgent>) => LiveExperiment) {
     this.input = input
     const agent = createBuiltInAgent({ personality: input.personality, onTrace: (t) => this.traces.set(t.turn, t) })
@@ -109,10 +110,19 @@ export class LiveSession {
     return new LiveSession(input, (agent) => createLiveExperiment({ seed: input.seed, agent, plan: input.plan }))
   }
 
-  /** The same mission, played again to the turn it was left on. Null when it does not replay to the same log. */
-  static resume(input: MissionInput, commands: Parameters<typeof resimulate>[0]['commands'], turn: number, prefixHash: string): LiveSession | null {
+  /**
+   * The same mission, played again to the turn it was left on, with the acts that were confirmed then but not yet
+   * carried out given to the engine again (once each, for the next turn, through the same checks). Null when it does
+   * not replay to the same log, or a pending act is not accepted again for the very same turn.
+   */
+  static resume(input: MissionInput, commands: Parameters<typeof resimulate>[0]['commands'], turn: number, prefixHash: string, pending: readonly TimedCommand[] = []): LiveSession | null {
     const session = new LiveSession(input, (agent) => resimulate({ seed: input.seed, agent, plan: input.plan, commands, upTo: turn }))
     if (hashLog(session.live.events()) !== prefixHash) return null
+    for (const c of pending) {
+      if (c.turn !== session.live.turn + 1) return null
+      const again = session.command({ act: c.act, ...(c.target ? { target: c.target } : {}), ...(c.item ? { item: c.item } : {}) })
+      if (!again.ok || again.turn !== c.turn) return null
+    }
     session.catchUp()
     return session
   }
@@ -153,7 +163,14 @@ export class LiveSession {
   }
 
   command(command: LiveCommand): CommandResult {
-    return this.live.command(command)
+    const result = this.live.command(command)
+    if (result.ok) this.queued.push({ ...command, turn: result.turn })
+    return result
+  }
+
+  /** Acts confirmed but not yet carried out: queued for a turn not played yet. */
+  pending(): TimedCommand[] {
+    return this.queued.filter((c) => c.turn > this.live.turn)
   }
 
   check(command: LiveCommand): CommandResult {
@@ -162,7 +179,7 @@ export class LiveSession {
 
   progress() {
     const events = this.live.events()
-    return { commands: commandsOf(events), turn: this.live.turn, prefixHash: hashLog(events) }
+    return { commands: commandsOf(events), turn: this.live.turn, prefixHash: hashLog(events), pending: this.live.ended ? [] : this.pending() }
   }
 
   /** What the screen shows for the turn just played. */

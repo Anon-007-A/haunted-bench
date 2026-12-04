@@ -36,7 +36,7 @@ const BROWSER_STORE = typeof window === 'undefined' ? null : browserStore()
 interface MissionState {
   readonly input: MissionInput
   readonly agent: RunAgent
-  readonly resume: { readonly commands: readonly TimedCommand[]; readonly turn: number; readonly prefixHash: string } | null
+  readonly resume: { readonly commands: readonly TimedCommand[]; readonly turn: number; readonly prefixHash: string; readonly pending: readonly TimedCommand[] } | null
   readonly key: number
 }
 
@@ -47,7 +47,7 @@ function missionFromStore(store: KeyValueStore | null): MissionState | null {
   return {
     input: { seed: saved.seed, personality: saved.personality, plan: saved.plan },
     agent: { name: saved.agentName, personality: saved.personality, look: saved.look },
-    resume: { commands: saved.commands, turn: saved.turn, prefixHash: saved.prefixHash },
+    resume: { commands: saved.commands, turn: saved.turn, prefixHash: saved.prefixHash, pending: saved.pending },
     key: saved.seed,
   }
 }
@@ -109,7 +109,7 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
       clearMissionInProgress(store)
       // Coming back to the mission screen (browser back) shows this mission ended, not a fresh run.
       const last = events[events.length - 1]
-      setMission({ ...mission, resume: { commands: commandsOf(events), turn: last?.turn ?? 0, prefixHash: hashLog(events) } })
+      setMission({ ...mission, resume: { commands: commandsOf(events), turn: last?.turn ?? 0, prefixHash: hashLog(events), pending: [] } })
     },
     [mission, store],
   )

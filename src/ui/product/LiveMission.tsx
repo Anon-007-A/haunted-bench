@@ -49,7 +49,7 @@ export interface LiveMissionProps {
   readonly agentName: string
   readonly look: AgentLook | null
   /** Resume from saved progress instead of starting fresh. */
-  readonly resume?: { readonly commands: Parameters<typeof LiveSession.resume>[1]; readonly turn: number; readonly prefixHash: string } | null
+  readonly resume?: { readonly commands: Parameters<typeof LiveSession.resume>[1]; readonly turn: number; readonly prefixHash: string; readonly pending?: Parameters<typeof LiveSession.resume>[4] } | null
   /** Saves progress (seed and commands so far, turn and log fingerprint). */
   readonly onProgress?: (progress: ReturnType<LiveSession['progress']>) => void
   /** The run has ended: the whole log. */
@@ -65,7 +65,7 @@ type Aim = { readonly act: 'shuffleShelf'; readonly target: { x: number; y: numb
 export function LiveMission({ input, agentName, look, resume = null, onProgress, onFinished, onLeave, recordingHref, resultsHref }: LiveMissionProps) {
   const [boot] = useState(() => {
     if (!resume) return { session: LiveSession.start(input), problem: null as string | null }
-    const resumed = LiveSession.resume(input, resume.commands, resume.turn, resume.prefixHash)
+    const resumed = LiveSession.resume(input, resume.commands, resume.turn, resume.prefixHash, resume.pending ?? [])
     return resumed ? { session: resumed, problem: null } : { session: LiveSession.start(input), problem: 'The saved mission did not replay to the same record, so it was not resumed. This is a fresh start with the same seed.' }
   })
   const session = useRef(boot.session)
@@ -77,7 +77,11 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   const [pausedAt, setPausedAt] = useState<MissionFrame['point']>(null)
   const [aim, setAim] = useState<Aim | null>(null)
   const [aimProblem, setAimProblem] = useState<string | null>(null)
-  const [pending, setPending] = useState<{ act: LiveCommand['act']; turn: number } | null>(null)
+  // An act confirmed but not yet carried out; after a resume, the one restored from the saved mission.
+  const [pending, setPending] = useState<{ act: LiveCommand['act']; turn: number } | null>(() => {
+    const queued = boot.session.pending()[0]
+    return queued ? { act: queued.act, turn: queued.turn } : null
+  })
   const finished = useRef(false)
 
   const save = useCallback(() => onProgress?.(session.current.progress()), [onProgress])
@@ -90,7 +94,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   useEffect(
     () => () => {
       const progress = session.current.progress()
-      if (!finished.current && !session.current.live.ended && progress.turn > 0) leave.current?.(progress)
+      if (!finished.current && !session.current.live.ended && (progress.turn > 0 || progress.pending.length > 0)) leave.current?.(progress)
     },
     [],
   )
