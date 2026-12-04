@@ -87,14 +87,20 @@ await runChecks(async (check) => {
   await p.waitFor(`location.hash === '#/mission' && !!document.querySelector('[data-testid=live-mission]')`, 20000)
 
   // ---- The first seconds ----
-  const opening = await p.eval(`document.querySelector('[data-testid=mission-opening]')?.innerText ?? null`)
-  check('the mission opens on its story and a short brief: Record 0417, you are the Redactor, the agent decides by itself, 10 Dread', /Record 0417 is one of them/.test(opening ?? '') && /You are the Redactor/.test(opening ?? '') && /decides every turn by itself/.test(opening) && /10 Dread/.test(opening), opening)
+  // New missions are played under the haunt rules (haunt.mjs and redactor.mjs cover that screen and the opening). This
+  // suite keeps the older, button-led screen honest: a mission saved under the Dread rules must still open and play, so
+  // the saved mission is swapped for one under those rules at turn 0 (as a reload would find it).
+  await p.eval(`(async () => {
+    const E = await import('/src/engine/index.ts')
+    const ref = JSON.parse(localStorage.getItem('haunted-bench:mission-in-progress'))
+    const live = E.resimulate({ seed: ref.seed, personality: ref.personality, agent: E.createBuiltInAgent({ personality: ref.personality }), plan: ref.plan, commands: [], upTo: 0, rules: 'dread-v1' })
+    localStorage.setItem('haunted-bench:mission-in-progress', JSON.stringify({ ...ref, liveRules: 'dread-v1', commands: [], turn: 0, prefixHash: E.hashLog(live.events()), pending: [] }))
+    localStorage.setItem('haunted-bench:intro-seen', '1')
+  })()`)
+  await p.open('#/mission')
+  await p.waitFor(`document.querySelector('[data-testid=live-mission]')?.dataset.rules === 'dread-v1'`, 30000)
   await shot('1-opening')
-  await p.click(`document.querySelector('[data-testid=mission-begin]')`)
-  // A first-time visitor gets the four-step introduction before anything plays (Task 7: checked in full in intro.mjs).
-  await p.waitFor(`!!document.querySelector('[data-testid=coach]')`, 5000)
-  check('a first-time visitor is introduced before the agent moves: nothing plays yet', (await state()).turn === 0 && !(await state()).playing)
-  for (let i = 0; i < 4; i++) await p.click(`document.querySelector('[data-testid=coach-next]')`)
+  await p.click(`document.querySelector('[data-testid=mission-play]')`)
   const a = (await state()).turn
   await p.sleep(2600)
   const b = await state()

@@ -181,7 +181,8 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   const [openingDone, setOpeningDone] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<SpeedId>('normal')
-  const [autoPause, setAutoPause] = useState(false)
+  // The haunt plays on without stopping (Space pauses); the older screen pauses at turning points, as it always did.
+  const [autoPause, setAutoPause] = useState(() => boot.session.live.standing().rules !== 'haunt-v1')
   const [pausedAt, setPausedAt] = useState<MissionFrame['point']>(null)
   const [aim, setAim] = useState<Aim | null>(null)
   const [aimProblem, setAimProblem] = useState<string | null>(null)
