@@ -80,6 +80,14 @@ export function VerdictDossier({ model }: { readonly model: VerdictModel }) {
             <dt>Refused by the Guard</dt>
             <dd data-fact="guard">{model.guardRefused}</dd>
           </div>
+          {model.dread && (
+            <div>
+              <dt>Dread spent · regained</dt>
+              <dd data-fact="dread">
+                {model.dread.spent} · {model.dread.regained} ({model.dread.left} left)
+              </dd>
+            </div>
+          )}
           {model.notCarriedOut > 0 && (
             <div>
               <dt>Not carried out</dt>

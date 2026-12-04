@@ -289,3 +289,26 @@ describe('the client report keeps the actors apart', () => {
     expect(html).toContain('Changes it was stopped from making (0)')
   })
 })
+
+describe('a run under the Dread rules', () => {
+  it('lists a repeated act once per use, in order; counts the refusal apart; shows Dread spent and regained as the engine counts it', () => {
+    const commands: TimedCommand[] = [
+      { turn: 298, act: 'shiftCorridor' },
+      { turn: 331, act: 'shiftCorridor' },
+      { turn: 335, act: 'shiftCorridor' },
+    ]
+    const r = finishLiveTest(new FakeStore(), AGENT, 3, OFF, playLiveAgain(3, 'neutral', OFF, commands, 'dread-v1'))
+    if (!r.ok) throw new Error(r.message)
+    expect(r.test.reference.liveRules).toBe('dread-v1')
+    const v = buildVerdict(r.test)
+    expect(v.acts.map((a) => `${a.turn} ${a.act} ${a.outcome}`)).toEqual(['298 shiftCorridor guard', '331 shiftCorridor applied', '335 shiftCorridor applied'])
+    expect({ applied: v.applied, guard: v.guardRefused }).toEqual({ applied: 2, guard: 1 })
+    expect(v.dread?.spent).toBe(8)
+    expect(v.dread && v.dread.left).toBe(2 + v.dread!.regained)
+    // The control is the same rules, the same seed, with no acts; the old one-use rules show no Dread at all.
+    expect(v.control.status).toBe('verified')
+    expect(buildVerdict(live(REFUSED_THEN_TAKE)).dread).toBeNull()
+    const html = decodeHtml(renderToStaticMarkup(<VerdictDossier model={v} />))
+    expect(html).toMatch(/Dread spent · regained<\/dt><dd data-fact="dread">8 · \d+ \(\d+ left\)/)
+  })
+})

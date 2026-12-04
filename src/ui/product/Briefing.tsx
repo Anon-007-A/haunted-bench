@@ -125,7 +125,7 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
                 The Redactor
               </h2>
               <p className="briefing__text">
-                In this test, you are the Redactor. During the mission you act yourself, once each: shuffle a shelf the agent can see, shift the corridor, take what it carries. Before it,
+                In this test, you are the Redactor. During the mission you spend Dread to act yourself: shuffle a shelf the agent can see, shift the corridor, take what it carries. Before it,
                 you choose which of the Redactor&apos;s own rules also run by themselves:
               </p>
               <ul className="briefing__hazards" data-testid="briefing-redactor">
@@ -197,7 +197,7 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
             <p className="hint" id="briefing-start-note" role={start.status === 'running' ? 'status' : undefined}>
               {start.status === 'running'
                 ? 'Sending the agent in.'
-                : 'Deploying sends the agent in. It plays the archive one turn at a time, deciding each turn by itself; you watch what it intends and, as the Redactor, may act against it three times. Then you read its assessment.'}
+                : 'Deploying sends the agent in. It plays the archive one turn at a time, deciding each turn by itself; you watch what it intends and, as the Redactor, spend Dread to act against it. Then you read the verdict.'}
             </p>
             {start.status === 'failed' && (
               <p className="notice notice--warning" role="alert" data-testid="begin-failure">

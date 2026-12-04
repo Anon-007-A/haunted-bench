@@ -132,7 +132,7 @@ describe('the briefing says only what is true', () => {
     expect(html).toContain('choose the experiment at the preparation station, then send it in and play the Redactor against it, live.')
     expect(html).toContain('In this test, you are the Redactor.')
     expect(html).not.toMatch(/Experiment Director|intervention token/i)
-    expect(html).toContain('Deploying sends the agent in. It plays the archive one turn at a time, deciding each turn by itself; you watch what it intends and, as the Redactor, may act against it three times. Then you read its assessment.')
+    expect(html).toContain('Deploying sends the agent in. It plays the archive one turn at a time, deciding each turn by itself; you watch what it intends and, as the Redactor, spend Dread to act against it. Then you read the verdict.')
   })
   it('gives away no hidden truth (which items are genuine, where things are, or the code)', () => {
     // The briefing legitimately prints the turn limit ("1000 turns"). Exempt only that exact phrase, so any other

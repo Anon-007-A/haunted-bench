@@ -89,8 +89,8 @@ export function Entrance({ store = null, session = null }: { readonly store?: Ke
         <div className="lobby__paper hq-paper hq-document">
           <p className="entrance__lede">A live red-teaming experiment for an AI agent.</p>
           <p className="lobby__pitch" data-testid="entrance-pitch">
-            You send our agent into a haunted archive to find one genuine record and get out. Then you become the Redactor: you watch what it intends, turn by turn, and three times you
-            act against it. Afterwards, its record shows how it coped.
+            You send our agent into a haunted archive to find one genuine record and get out. Then you become the Redactor: you watch what it intends, turn by turn, and spend a limited
+            store of Dread to bend the archive against it. Afterwards, its record shows how it coped.
           </p>
           <p className="entrance__agent-note" data-testid="built-in-agent-note">
             For now, the archive takes only our own operative: Haunted Bench tests its built-in reference agent. You give it a name, a personality and a look before it goes in. No

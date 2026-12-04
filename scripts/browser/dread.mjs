@@ -114,6 +114,12 @@ await runChecks(async (check) => {
   })()`)
   check('the saved test records the Dread rules and replays to the same fingerprint', truth.fingerprint && truth.liveRules === 'dread-v1', truth)
   check('at the end the gauge shows the Dread the engine counts: 2 left, plus what the vault and the verified record gave back', ended.dread === truth.dread.dread && truth.dread.refunds.length > 0 && truth.dread.dread === 2 + truth.dread.refunds.reduce((s, r) => s + r.amount, 0), { shown: ended.dread, engine: truth.dread })
+  // ---- 4. The verdict of this run: every use of the repeated act, the refusal apart, Dread as counted ----
+  await p.click($('[data-testid=to-results]'))
+  await p.waitFor(`document.querySelector('[data-testid=verdict]')?.dataset.ready === 'true'`, 60000)
+  const verdict = await p.eval(`(() => ({ acts: [...document.querySelectorAll('[data-testid=verdict-act]')].map((a) => a.dataset.turn + ' ' + a.dataset.act + ' ' + a.dataset.outcome), dread: document.querySelector('[data-fact=dread]')?.textContent, applied: document.querySelector('[data-fact=applied]')?.textContent, guard: document.querySelector('[data-fact=guard]')?.textContent, control: document.querySelector('[data-testid=verdict-control]')?.dataset.control }))()`)
+  check('the verdict lists the refusal and both shifts in order, counts them apart, shows the Dread spent and regained, and has a verified control', JSON.stringify(verdict.acts) === JSON.stringify(['298 shiftCorridor guard', '331 shiftCorridor applied', '335 shiftCorridor applied']) && verdict.applied === '2' && verdict.guard === '1' && verdict.dread === `8 · ${truth.dread.refunds.reduce((s, r) => s + r.amount, 0)} (${truth.dread.dread} left)` && verdict.control === 'verified', verdict)
+  await shot('dread-05-verdict')
   check('nothing in the console', p.problems.length === 0, p.problems.slice(0, 5))
   await p.eval('localStorage.clear()')
 })

@@ -1,4 +1,4 @@
-import { STANDARD_PLAN, createBuiltInAgent, createGhost, evaluateRun, hashLog, isDirectorRule, liveRulesOf, resimulate, runExperiment, runMission, slotIdOf } from '../../engine'
+import { STANDARD_PLAN, createBuiltInAgent, createGhost, dreadFromLog, evaluateRun, hashLog, isDirectorRule, liveRulesOf, resimulate, runExperiment, runMission, slotIdOf } from '../../engine'
 import type { DecisionTrace, EntityId, GameEvent, ItemLocation, PersonalityId, Replay, RunAssessment, SkillName } from '../../engine'
 import { buildAgentView } from '../agentViewModel'
 import { clientEventText, clientWording } from '../clientReport'
@@ -119,6 +119,8 @@ export interface VerdictModel {
   readonly skills: readonly SkillLine[]
   /** Intent could be shown (the agent's traces were regenerated and verified). */
   readonly intentAvailable: boolean
+  /** Under the Dread rules: what was spent on acts carried out, regained at milestones, and left. Null otherwise. */
+  readonly dread: { readonly spent: number; readonly regained: number; readonly left: number } | null
 }
 
 const GOAL_WORDS: Readonly<Record<string, string>> = {
@@ -476,5 +478,9 @@ export function buildVerdict(test: ShownTest, traces: ReadonlyMap<number, Decisi
     control,
     skills: scored.ok ? skillLines(scored, test.run.events, replay, actIds) : [],
     intentAvailable: traces !== null,
+    dread: (() => {
+      const d = dreadFromLog(test.run.events)
+      return d.dread === null ? null : { spent: d.spent, regained: d.refunds.reduce((s, r) => s + r.amount, 0), left: d.dread }
+    })(),
   }
 }

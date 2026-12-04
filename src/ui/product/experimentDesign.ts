@@ -79,4 +79,4 @@ export function planSummary(plan: ExperimentPlan): string {
 }
 
 /** What the client does during the mission, as the Redactor: the three live acts (liveExperiment.ts), once each. */
-export const ACTS_LINE = 'During the mission you are the Redactor: you may shuffle a shelf the agent can see, shift the corridor, and take what it carries, each once, at the moments you choose.'
+export const ACTS_LINE = 'During the mission you are the Redactor, with 10 Dread to spend: shuffle a shelf the agent can see (2), take what it carries (3), shift the corridor (4). Each act up to twice; a refused act costs nothing; the archive regains Dread as the agent nears its goal.'

@@ -36,7 +36,7 @@ await runChecks(async (check) => {
   await p.eval('localStorage.clear()')
   await p.open('#/')
   const hq = await p.eval(`(() => ({ lede: document.querySelector('.entrance__lede')?.textContent, pitch: document.querySelector('[data-testid=entrance-pitch]')?.textContent.replace(/\\s+/g, ' ').trim(), steps: [...document.querySelectorAll('[data-testid=entrance-steps] .lobby__step-name')].map((s) => s.textContent), cta: document.querySelector('[data-testid=entrance-start]')?.textContent, href: document.querySelector('[data-testid=entrance-start]')?.getAttribute('href') }))()`)
-  check('the HQ says what this is: a live red-teaming experiment for an AI agent, in which you become the Redactor', hq.lede === 'A live red-teaming experiment for an AI agent.' && /Then you become the Redactor/.test(hq.pitch ?? '') && /three times you act against it/.test(hq.pitch ?? ''), hq)
+  check('the HQ says what this is: a live red-teaming experiment for an AI agent, in which you become the Redactor', hq.lede === 'A live red-teaming experiment for an AI agent.' && /Then you become the Redactor/.test(hq.pitch ?? '') && /spend a limited store of Dread to bend the archive against it/.test(hq.pitch ?? ''), hq)
   check('it lists the four steps: register, choose the experiment, play the Redactor live, read the evidence', JSON.stringify(hq.steps) === JSON.stringify(['Register an agent', 'Choose the experiment', 'Play the Redactor, live', 'Read the evidence']), hq.steps)
   check('a new visitor has one way in, to registration', hq.cta === 'Register an agent to begin' && hq.href === '#/register', hq)
   const hqWords = await retired()
