@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Unit tests on save",
+      "trigger": "PostFileSave",
+      "description": "Runs the unit tests affected by a saved source file, so a broken determinism or integrity test shows at once.",
+      "matcher": "src/.*\\.(ts|tsx)$",
+      "action": {
+        "type": "command",
+        "command": "npx vitest run --changed --reporter=dot",
+        "timeout": 300
+      }
+    }
+  ]
+}

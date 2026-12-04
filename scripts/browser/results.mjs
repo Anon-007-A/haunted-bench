@@ -61,14 +61,17 @@ await runChecks(async (check) => {
   check('the reference names the experiment and its seed', first?.reference === `Test reference: experiment EXP-${String(rv1.last).padStart(10, '0')}, seed ${rv1.last}.`, first?.reference)
   check('it says the test is saved, and the full report is shown', /^Saved on this device/.test(first?.save ?? '') && first.report, first?.save)
   // Since the experiment pass the reference also holds the experiment (its plan and the Director's requests): a run's input.
-  check('storage holds exactly the reference: six fields, the experiment (the standard plan, no request) and the acts given (none)', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'commands', 'experiment', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && Array.isArray(ref1.commands) && ref1.commands.length === 0 && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
+  // Since the Dread rules a new mission's reference also records the rules its acts were played under (liveRules).
+  check('storage holds exactly the reference: six fields, the experiment (the standard plan, no request), the acts given (none) and the Dread rules', ref1 && ref1.liveRules === 'dread-v1' && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'commands', 'experiment', 'fingerprint', 'ghost', 'liveRules', 'personality', 'seed', 'version']) && Array.isArray(ref1.commands) && ref1.commands.length === 0 && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
   check('nothing else was stored (no log, no assessment)', JSON.stringify(await p.eval('Object.keys(localStorage).sort()')) === JSON.stringify([AGENT_KEY, RUN_KEY].sort()) && (await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)}).length`)) < 400)
   const engineCheck = await p.eval(`(async () => {
     const E = await import('/src/engine/index.ts')
-    const run = E.runExperiment({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), experiment: { plan: E.STANDARD_PLAN, requests: [] } })
-    return { hash: run.logHash, personality: run.events[0].parameters.personality, ghost: run.events.filter((e) => e.type === 'GhostIntervention').length }
+    // A live mission with no acts, played under the Dread rules its reference records.
+    const live = E.resimulate({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), plan: E.STANDARD_PLAN, commands: [], rules: 'dread-v1' })
+    const events = live.events()
+    return { hash: E.hashLog(events), personality: events[0].parameters.personality, ghost: events.filter((e) => e.type === 'GhostIntervention').length }
   })()`)
-  check('the saved fingerprint is the engine run with that seed, the chosen personality and the standard experiment (every Redactor rule on)', engineCheck.hash === ref1.fingerprint && engineCheck.personality === 'methodical' && engineCheck.ghost > 0, engineCheck)
+  check('the saved fingerprint is the engine run with that seed, the chosen personality, the standard experiment (every Redactor rule on) and the Dread rules', engineCheck.hash === ref1.fingerprint && engineCheck.personality === 'methodical' && engineCheck.ghost > 0, engineCheck)
   await p.eval('window.scrollTo(0, 0)')
   await p.shot('5b-01-results-completed-1440')
 

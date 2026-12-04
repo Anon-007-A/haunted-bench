@@ -1,99 +1,95 @@
 # HAUNTED BENCH — The Nightmare Engine
 
-A pixel-art psychological-horror experience built around a real AI-agent test. Haunted Bench is a fictional company that
-sends an autonomous operative into a haunted archive, records everything it does, and hands you a forensic assessment
-afterwards.
+**A live red-teaming experiment for an AI agent, played as psychological horror.** You are the Redactor: the
+intelligence inside a haunted archive. An autonomous agent has been sent in to retrieve Record 0417 and get out. You
+cannot touch it. You can change everything around it. Then the verdict shows, from the record alone and against a
+control run without you, whether you broke it.
 
 Built for Kiroween 2026.
 
-## What you do
+## The problem it addresses
 
-1. **Enter the night reception.** A registrar looks up from the counter. Talk to them, choose your replies, and look at
-   the room: the lift, the terminal, the stopped clock, the notice board, the archive door, the file on the counter.
-2. **Issue an operative.** Name it, pick a temperament (neutral, cautious, bold, methodical), and choose its coat and
-   pin. Its identity card updates as you go.
-3. **Read the file and design the experiment.** FILE NA-0417, THE NULL ARCHIVE: the orders given to the operative
-   word for word, the Redactor's behaviours, how the test ends and what is assessed. At the preparation station you are
-   the Experiment Director: pick a prepared experiment (memory under interference, the shifting wing, things taken, in
-   the dark, a control with no Redactor) or set the conditions yourself: which Redactor rules are on, how hard they
-   push, and how far the agent can see. The readout says what the experiment challenges, what to watch for, and what
-   it cannot establish.
-4. **Dispatch it.** The card is stamped, the archive lift goes down, and the mission's title comes up out of the dark.
-5. **Watch the recording.** The operative explores a 48 × 32 archive of nine rooms on its own, lantern in hand: the
-   Intake Hall, the Index Hall, the long aisles of the Stacks, Lost Property, the Forgotten Wing with its shifting
-   corridor, the Records Hall, the Registry Office, the Restricted Vault and the Service Exit. A camera follows it; tall
-   shelving blocks its sight. The Redactor moves records, rewrites labels, shuts corridors and takes things out of its
-   hands. Play, pause, step, scrub, change speed, jump to the important moments, open the discovered map, and click a
-   square the operative has seen to inspect it.
-   You hold **one intervention**: open the Director console and shuffle the Stacks or shift the corridor at the moment
-   you choose. The recording carries on from that turn under the changed conditions.
-6. **Return to the reception** for the forensic report: the experiment record (your conditions; what the agent, the
-   Redactor and you each did; what the agent did after your intervention; the same experiment without it), then the
-   outcome, a grade, four skill scores (memory, planning, adaptability, recovery), and the recorded events every
-   verdict cites.
+Agents are judged on clean benchmarks, but they fail in the world when things move under them: a file is not where it
+was, a route closes, something they were holding is gone. Testing that usually means hand-written fault scripts and log
+files nobody reads. Haunted Bench makes it an experience: a person plays the adversarial environment live, watching the
+agent's stated plan and choosing when to strike, and every claim the report makes rests on a deterministic, replayable
+event log and a fair counterfactual.
+
+**Who it is for:** people who build or evaluate agents and want to *see* robustness (memory, planning, adaptability,
+recovery) under interference; teams teaching what agent evaluation can and cannot claim; and anyone who wants to feel
+what it is like to be the thing an agent has to survive.
+
+## How to play (about 5 minutes)
+
+1. **The reception.** A night registrar greets you. The visitor notice says what this is in four steps.
+2. **Register an operative** (name, temperament, coat), **read the file** (the agent's orders word for word) and
+   **choose the experiment** at the preparation station: which of the archive's own rules also run, how hard, how dark.
+3. **The opening.** Four lines out of the dark: some records should not exist; 0417 is one; an agent is coming for it;
+   you are the archive. Skippable.
+4. **The mission.** A first-time introduction (four steps, once, replayable from *How to play*) points at what matters:
+   - **It intends…** — the agent's own plan, turn by turn. It decides for itself; you never control it.
+   - **Dread** — you start with 10. **Shuffle a shelf** it can see (2), **take what it carries** (3), **shift the
+     corridor** (4). Each act up to twice. A refused act costs nothing. The archive regains Dread when the agent opens
+     the vault and verifies the record: it grows desperate as the agent closes in.
+   - **The Solvability Guard** refuses anything that would make escape impossible, impartially, and says why.
+   - The mission pauses at turning points so you can choose your moment.
+5. **Watch the archive react.** The shelf you chose pulses and its item slides to the shelf it really went to; the old
+   corridor route seals square by square and the other lights up; the item lifts out of the agent's hands toward Lost
+   Property; a refusal is stamped in brass and the archive stays exactly as it was. The archive speaks at milestones.
+   Procedural sound throughout (mute and volume in the corner).
+6. **The ending** — *Record 0417 has left the archive*, the lights failing behind it; or the archive keeps it.
+7. **The verdict: "Did you break it?"** *It survived · You disrupted it · It failed · Inconclusive*, by a written rule,
+   with every act (what it intended, what you chose, what the archive did, what it did next by itself), what happened
+   afterwards, a verified control run without your acts, the four skills with the events they cite, and honest limits.
 
 ## What is real, and what is not
 
-- **The operative is Haunted Bench's built-in reference agent.** It decides by fixed rules; no outside AI model is
-  connected, and none can be yet. Different temperaments are runs of the same agent, not different agents.
-- **The test is real and deterministic.** A seeded engine runs the whole mission, with the Redactor (the "Ghost
-  Director") intervening by its rules, and writes an event log. The same seed and temperament give the same run.
-- **The recording is played back from that log.** It is not live: the test has finished before playback starts. It
-  shows only what the operative observed; nothing hidden from it (which record is genuine, codes, headers) is shown.
-- **Every experiment setting is a real engine setting** (the Redactor rules switched on, their own limits and cooldowns,
-  the agent's vision radius), written into the run's log with the seed.
-- **An intervention replays the experiment, it does not edit a video.** The engine plays the same seed, agent and
-  conditions again with your request at that turn. Runs are deterministic and the request acts only on its own turn,
-  so everything before it is identical; from there the run branches. The request is checked by the Solvability Guard,
-  logged as yours (never as the Redactor's), and saved with the experiment. The agent is never told; it finds out only
-  by looking. A run you intervened in is marked Director-modified, and the report names any verdict that rests on it.
-- **The Redactor's figure is presentation.** The Redactor acts through the engine's rules, and every change it makes is
-  in the log. The tall paper-faced figure the recording glimpses is not a creature in the simulation: it appears only
-  on the turn of a real change, or when the operative next walks into the place the change concerns, and only where the
-  operative could see. It never shows which item, shelf or route changed.
-- **The assessment is computed from the event log alone.** The conversation at the reception is narrative: nothing
-  you choose there changes a test.
-- **Nothing is sent anywhere.** Your operative's details and the reference to your last test stay in this browser
-  (localStorage).
+- **The agent is Haunted Bench's built-in, deterministic, goal-directed agent.** No GPT, Claude or other language model
+  is connected. Its "It intends" line is its own decision trace, never invented text.
+- **Every act goes through the engine.** It is queued for the next turn, checked by the Solvability Guard, logged as
+  yours (never the Redactor's), and either changes the world or is refused. The screen's effects are drawn only from
+  the logged change; a refusal never animates a change.
+- **Deterministic and replayable.** A run is its seed, personality, plan, your acts and the rules they were played under
+  (`liveRules: 'dread-v1'`, recorded in the log). Reloading rebuilds the very same run and checks its fingerprint; a
+  confirmed act that has not landed yet survives a reload. Runs saved before Dread replay under their original
+  one-use rules.
+- **The control run is fair:** same seed, personality, plan and rules, no acts, verified identical to your run up to
+  your first act. If it cannot be verified, no comparison is shown. A faster run after your acts counts too.
+- **The verdict claims only what the record shows.** One event following another is never called a cause.
+- **Nothing is sent anywhere.** Your operative and your last test stay in this browser.
+
+## How Kiro was used
+
+See [docs/KIRO.md](docs/KIRO.md). In short: specs for the big features (`.kiro/specs/`), steering files that hold the
+project's non-negotiables (`.kiro/steering/`: determinism, no fake AI, honest claims, testing), an agent hook, and
+autonomous agent sessions that inspected the real browser through headless Chrome, iterated on screenshots, and ran
+17 browser suites plus ~4,600 unit tests before every commit.
 
 ## Running it
 
-Requires Node.js 20.19 or later (or 22.12 or later), as Vite 8 does.
+Requires Node.js 20.19+ (or 22.12+).
 
 ```sh
 npm install
 npm run dev        # http://localhost:5173
 npm run check      # lint, typecheck, unit tests, production build
-npm run build      # production build in dist/
-npm run preview    # serve the production build
+npm run build && npm run preview
 ```
 
-Developer tools (the hidden world, the raw replay and the scorer) are at `#/dev/map`, `#/dev/replay` and
-`#/dev/results`.
+Developer tools (the hidden world, the raw replay, the scorer): `#/dev/map`, `#/dev/replay`, `#/dev/results`.
 
-### Browser checks
+**Browser checks:** `scripts/browser/*.mjs` drive headless Chrome over the DevTools protocol against the dev server
+(see `scripts/browser/cdp.mjs`), e.g. `node scripts/browser/dread.mjs`.
 
-`scripts/browser/*.mjs` drive a headless Chrome over the DevTools protocol against the dev server and check layout,
-accessibility, motion and behaviour on the real page. See `scripts/browser/cdp.mjs` for how to start the app and Chrome,
-then for example `node scripts/browser/experience.mjs`.
+## Architecture
 
-## Art
-
-All pixel art is original, drawn for this project as code and letter grids, and generated reproducibly:
-
-- `node scripts/sprites/make-hq-art.mjs`: the night reception, the registrar and the archive lift.
-- `node scripts/sprites/make-archive-tiles.mjs`: the Null Archive tileset.
-- `node scripts/sprites/make-courier-sprites.mjs`: the hooded archive courier.
-
-Each accepts `--check` to confirm the committed images match their source.
-
-## Project layout
-
-- `src/engine/`: the deterministic simulation, the Redactor, the reference agent, the event log, replay and scoring.
-- `src/storage/`: the operative profile and last-run reference in localStorage, validated on read.
-- `src/ui/product/`: the client experience (reception, intake, briefing, dispatch, recording, report).
-- `src/ui/`: shared views, playback and the developer tools.
-- `scripts/`: sprite generators and browser checks.
+- `src/engine/` — the deterministic simulation: the 48 × 32 archive, the Redactor's rules, the Solvability Guard, the
+  reference agent, live experiments and the Dread rules (`liveExperiment.ts`), the event log, replay and scoring.
+- `src/ui/product/` — the experience: reception, briefing, the live mission (`LiveMission.tsx`), scene effects drawn
+  from the log (`sceneEffects.ts`), the archive's voice (`archiveVoice.ts`), the verdict (`verdictModel.ts`).
+- `src/ui/audio/` — original procedural Web Audio: one context, created on the first click; no files, no network.
+- `src/storage/` — the operative, the last test and the mission in progress, validated on read.
+- `scripts/sprites/` — every sprite is original pixel art drawn as code, regenerable with `--check`.
 
 ## Licence
 

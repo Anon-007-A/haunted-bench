@@ -3,11 +3,21 @@
 Haunted Bench was built in Kiro through chat sessions with Kiro's agent, working directly in this repository. This
 note describes what was actually done. It does not describe Kiro features that were not used.
 
-## Not used
+## Kiro features used
 
-The repository has no `.kiro/` directory: no specs, steering files, agent hooks or MCP servers were configured for this
-project. The work was conversational ("vibe" sessions in Kiro's terms), with the agent working autonomously between the
-owner's instructions.
+- **Autonomous agent sessions (vibe).** Most of the build was conversational: the owner wrote a brief, the agent
+  inspected the code, asked when a choice was consequential, proposed a plan and implemented it, committing one task at
+  a time on a branch cut from a protected checkpoint.
+- **Specs.** The final experience overhaul was run as a spec in `.kiro/specs/final-overhaul/` (requirements, design,
+  tasks), so the Dread system, the story, the feedback, the sound and the first-time experience were agreed as
+  requirements and a design before implementation, then ticked off.
+- **Steering.** `.kiro/steering/` holds the project's non-negotiables as always-on rules, so every later session obeys
+  them without being re-told: `product.md` (the one journey, the tone, accessibility), `integrity.md` (determinism, no
+  fake AI, the information boundary, honest claims) and `testing.md` (what must pass, and never weakening a test).
+- **Agent hook.** `.kiro/hooks/unit-tests-on-save.json` runs the affected unit tests whenever a source file is saved,
+  so a broken determinism or integrity test surfaces at once.
+- **Long-session summaries.** When a conversation grew long, Kiro summarised its state, decisions and next steps, and
+  work continued from the summary.
 
 ## How the work was run
 
