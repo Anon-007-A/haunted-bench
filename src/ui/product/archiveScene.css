@@ -483,3 +483,134 @@
   background: rgb(208 83 63 / 0.3);
   animation: none;
 }
+
+/* ---- The human's acts, drawn in the archive from their logged change (sceneEffects.ts) ----
+   Still frames by default (reduced motion): the shelves marked, the sealed and opened routes lit, the token where it
+   went. With motion: the item slides to its new shelf, the old route seals square by square, the token is lifted
+   away. A refused act draws nothing here: the scene is only dimmed (scene--fx-refused), because nothing changed. */
+.scene-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 2400;
+  pointer-events: none;
+}
+.scene-fx__shelf,
+.scene-fx__seal,
+.scene-fx__open,
+.scene-fx__hands {
+  position: absolute;
+  left: calc(var(--x) * var(--t));
+  top: calc(var(--y) * var(--t));
+  width: var(--t);
+  height: var(--t);
+  box-sizing: border-box;
+}
+.scene-fx__shelf--from {
+  border: 3px solid #c8463a;
+  background: rgb(161 38 31 / 0.28);
+  box-shadow: 0 0 18px rgb(200 70 58 / 0.7);
+}
+.scene-fx__shelf--to {
+  border: 2px dashed #d8b46a;
+  background: rgb(216 180 106 / 0.18);
+  box-shadow: 0 0 14px rgb(216 180 106 / 0.5);
+}
+.scene-fx__ghost,
+.scene-fx__token {
+  position: absolute;
+  left: calc((var(--x) + 0.28) * var(--t));
+  top: calc((var(--y) + 0.18) * var(--t));
+  width: calc(0.44 * var(--t));
+  height: calc(0.56 * var(--t));
+  border: 2px solid #f3e2b8;
+  background: linear-gradient(#e9dcbc, #b9a678);
+  box-shadow: 0 0 12px rgb(243 226 184 / 0.8);
+  transform: translate(calc(var(--dx) * var(--t)), calc(var(--dy) * var(--t)));
+  opacity: 0.85;
+}
+.scene-fx__ghost--clearanceTag,
+.scene-fx__token--clearanceTag {
+  height: calc(0.32 * var(--t));
+  top: calc((var(--y) + 0.3) * var(--t));
+  background: linear-gradient(#cfe0d4, #7f9a8a);
+}
+.scene-fx__seal {
+  background: repeating-linear-gradient(135deg, rgb(161 38 31 / 0.75) 0 6px, rgb(20 8 8 / 0.85) 6px 12px);
+  box-shadow: inset 0 0 0 2px #a1261f;
+}
+.scene-fx__open {
+  background: radial-gradient(circle, rgb(170 220 230 / 0.55), rgb(120 180 200 / 0.12) 70%);
+  box-shadow: 0 0 16px rgb(150 210 225 / 0.6);
+}
+.scene-fx__hands {
+  border-radius: 50%;
+  border: 2px solid rgb(200 70 58 / 0.8);
+  box-shadow: 0 0 24px rgb(200 70 58 / 0.6);
+}
+.scene--fx-refused .scene__world {
+  filter: grayscale(0.85) brightness(0.8);
+}
+.scene--fx-corridor .scene__mood {
+  box-shadow: inset 0 0 140px rgb(120 180 200 / 0.28), inset 0 0 90px rgb(0 0 0 / 0.7);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene-fx__shelf--from {
+    animation: fx-pulse 0.5s steps(2, end) 3;
+  }
+  .scene-fx__ghost {
+    animation: fx-slide 1.1s cubic-bezier(0.5, 0, 0.3, 1) 0.25s 1 both;
+  }
+  .scene-fx__seal {
+    animation: fx-seal 0.5s ease-out calc(var(--i) * 45ms) 1 both;
+  }
+  .scene-fx__open {
+    animation: fx-open 0.8s ease-out calc(0.6s + var(--i) * 45ms) 1 both;
+  }
+  .scene-fx__token {
+    animation: fx-lift 1.4s cubic-bezier(0.4, 0, 0.6, 1) 0.15s 1 both;
+  }
+  .scene-fx__hands {
+    animation: fx-hands 0.9s ease-out 1 both;
+  }
+  .scene--fx-shuffle .scene__world,
+  .scene--fx-take .scene__world {
+    animation: fx-static 0.45s steps(4, end) 1;
+  }
+  .scene--fx-corridor .scene__world {
+    animation: scene-shake 0.6s steps(6, end) 0.4s 1 both;
+  }
+  .scene--fx-refused .scene__world {
+    transition: filter 0.3s;
+  }
+}
+@keyframes fx-pulse {
+  50% { opacity: 0.35; }
+}
+@keyframes fx-slide {
+  from { transform: translate(0, 0) scale(1.1); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: translate(calc(var(--dx) * var(--t)), calc(var(--dy) * var(--t))); opacity: 0.85; }
+}
+@keyframes fx-seal {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes fx-open {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fx-lift {
+  from { transform: translate(0, 0); opacity: 1; }
+  25% { transform: translate(0, calc(-0.8 * var(--t))); opacity: 1; }
+  to { transform: translate(calc(var(--dx) * var(--t)), calc((var(--dy) - 0.8) * var(--t))); opacity: 0; }
+}
+@keyframes fx-hands {
+  from { transform: scale(0.5); opacity: 1; }
+  to { transform: scale(1.6); opacity: 0; }
+}
+@keyframes fx-static {
+  0%, 100% { filter: none; }
+  25% { filter: contrast(1.6) hue-rotate(-12deg) brightness(1.3); }
+  50% { filter: brightness(0.6); }
+  75% { filter: contrast(1.3) saturate(0.4); }
+}

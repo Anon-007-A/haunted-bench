@@ -26,6 +26,8 @@ export interface MissionInput {
 }
 
 export interface ActRecord {
+  /** The act's own event in the log. */
+  readonly seq: number
   readonly turn: number
   readonly act: LiveCommand['act']
   readonly applied: boolean
@@ -52,6 +54,8 @@ export interface MissionFrame {
   readonly acts: readonly ActRecord[]
   readonly zone: ZoneId | null
   readonly events: readonly GameEvent[]
+  /** The rules, the Dread left (after reserving a queued act) and each act's cost, uses left and why it is unavailable. */
+  readonly standing: ReturnType<LiveExperiment['standing']>
 }
 
 /** The zones whose first entry is worth stopping for. */
@@ -189,9 +193,10 @@ export class LiveSession {
     const events = this.live.events()
     const replay = this.replay()
     const turn = this.live.turn
-    if (!replay) return { turn, ended: this.live.ended, replay, view: null, previous: null, intent: null, knows: [], feed: [], point: null, acts: [], zone: null, events }
+    const standing = this.live.standing()
+    if (!replay) return { turn, ended: this.live.ended, replay, view: null, previous: null, intent: null, knows: [], feed: [], point: null, acts: [], zone: null, events, standing }
     // Before the first turn: the archive dark, the camera on the entrance doors the agent will come through.
-    if (turn === 0) return { turn, ended: false, replay, view: buildAgentView(replay, 0), previous: null, intent: null, knows: agentKnows(replay, 0), feed: [], point: null, acts: [], zone: null, events }
+    if (turn === 0) return { turn, ended: false, replay, view: buildAgentView(replay, 0), previous: null, intent: null, knows: agentKnows(replay, 0), feed: [], point: null, acts: [], zone: null, events, standing }
     const ended = this.live.ended
     // After a jump to the end, the screen's work for the skipped turns is not needed for turning points.
     if (!ended || this.trackedTo === turn - 1) this.catchUp(replay)
@@ -210,10 +215,10 @@ export class LiveSession {
           const now = this.intentLines.get(t)
           if (now && now !== before) respondedWith = { turn: t, line: now }
         }
-        acts.push({ turn: e.turn, act: e.directorCommand.act as LiveCommand['act'], applied: e.type === 'GhostIntervention', line, intendedBefore: before, respondedWith, spot: this.spots.get(e.turn) ?? null })
+        acts.push({ seq: e.seq, turn: e.turn, act: e.directorCommand.act as LiveCommand['act'], applied: e.type === 'GhostIntervention', line, intendedBefore: before, respondedWith, spot: this.spots.get(e.turn) ?? null })
       }
     }
     const zone = view.position ? zoneOf(view.position.x, view.position.y) : null
-    return { turn, ended, replay, view, previous, intent, knows: agentKnows(replay, turn), feed: feed.slice(-7), point: this.points.get(turn) ?? null, acts, zone, events }
+    return { turn, ended, replay, view, previous, intent, knows: agentKnows(replay, turn), feed: feed.slice(-7), point: this.points.get(turn) ?? null, acts, zone, events, standing }
   }
 }

@@ -88,9 +88,13 @@ await runChecks(async (check) => {
 
   // ---- The first seconds ----
   const opening = await p.eval(`document.querySelector('[data-testid=mission-opening]')?.innerText ?? null`)
-  check('the mission opens on a short brief: you are the Redactor, the agent decides by itself, three acts', /You are the Redactor/.test(opening ?? '') && /decides every turn by itself/.test(opening) && /three acts/.test(opening), opening)
+  check('the mission opens on its story and a short brief: Record 0417, you are the Redactor, the agent decides by itself, 10 Dread', /Record 0417 is one of them/.test(opening ?? '') && /You are the Redactor/.test(opening ?? '') && /decides every turn by itself/.test(opening) && /10 Dread/.test(opening), opening)
   await shot('1-opening')
   await p.click(`document.querySelector('[data-testid=mission-begin]')`)
+  // A first-time visitor gets the four-step introduction before anything plays (Task 7: checked in full in intro.mjs).
+  await p.waitFor(`!!document.querySelector('[data-testid=coach]')`, 5000)
+  check('a first-time visitor is introduced before the agent moves: nothing plays yet', (await state()).turn === 0 && !(await state()).playing)
+  for (let i = 0; i < 4; i++) await p.click(`document.querySelector('[data-testid=coach-next]')`)
   const a = (await state()).turn
   await p.sleep(2600)
   const b = await state()
@@ -98,7 +102,7 @@ await runChecks(async (check) => {
   check('the agent’s intention is on the scene, in its own words', /^It intends/.test(b.intent ?? '') && !/tag-\d|record-\d|header [A-Z]|genuine|decoy/.test(b.intent), b.intent)
   const takeEmpty = b.acts.takeCarried
   check('carrying nothing, "Take what it carries" is unavailable and says why', takeEmpty.disabled && /carrying nothing/.test(takeEmpty.text), takeEmpty)
-  check('every act shows it is available once', ['shuffleShelf', 'shiftCorridor'].every((k) => b.acts[k].state === 'available' && /Once/.test(b.acts[k].text)), b.acts)
+  check('every act shows it is available, its cost in Dread and its two uses', ['shuffleShelf', 'shiftCorridor'].every((k) => b.acts[k].state === 'available' && /2 uses/.test(b.acts[k].text)) && /\b2\b/.test(b.acts.shuffleShelf.text) && /\b4\b/.test(b.acts.shiftCorridor.text), b.acts)
   await shot('2-playing-intent')
 
   // ---- A turning point ----
@@ -134,10 +138,10 @@ await runChecks(async (check) => {
   await choose('[data-testid=mission-speed]', 'slow')
   const pendingState = await p.eval(`(async () => { document.querySelector('[data-testid=act-do]').click(); await new Promise((r) => requestAnimationFrame(() => r())); const c = document.querySelector('.act[data-act=shuffleShelf]'); return { state: c.dataset.state, text: c.innerText } })()`)
   check('confirmed, the act is pending until the next turn is played', pendingState.state === 'pending' && /Takes effect on turn/.test(pendingState.text), pendingState)
-  const afterShuffle = await playUntil((s) => s.acts.shuffleShelf.state === 'spent')
+  const afterShuffle = await playUntil((s) => s.acts.shuffleShelf.state === 'used')
   await pause()
   const s1 = await state()
-  check('the shuffle is carried out: spent, the feed marks it yours and names the shelf’s real room, and the chain shows intended → you → the archive', s1.acts.shuffleShelf.state === 'spent' && s1.director.some((l) => /moved an item from a shelf in (The Stacks|Restricted Vault)/.test(l)) && /It intended/.test(s1.chain) && /The archive/.test(s1.chain), { director: s1.director, chain: s1.chain, turn: afterShuffle.turn })
+  check('the shuffle is carried out: used once (one more left), the feed marks it yours and names the shelf’s real room, and the chain shows intended → you → the archive', s1.acts.shuffleShelf.state === 'used' && /1 of 2 left/.test(s1.acts.shuffleShelf.text) && s1.director.some((l) => /moved an item from a shelf in (The Stacks|Restricted Vault)/.test(l)) && /It intended/.test(s1.chain) && /The archive/.test(s1.chain), { director: s1.director, chain: s1.chain, turn: afterShuffle.turn })
   await shot('5-shuffle-outcome')
 
   // ---- Reload in the middle ----
@@ -147,7 +151,7 @@ await runChecks(async (check) => {
   await p.waitFor(`!!document.querySelector('[data-testid=live-mission]')`, 30000)
   await p.sleep(400)
   const resumed = await state()
-  check(`after a reload the mission resumes on turn ${before.turn} with the shuffle spent, and no warning`, resumed.turn === before.turn && saved.turn === before.turn && resumed.acts.shuffleShelf.state === 'spent' && !(await p.eval(`!!document.querySelector('[data-testid=mission-problem]')`)), { before: before.turn, resumed: resumed.turn, saved: saved.turn })
+  check(`after a reload the mission resumes on turn ${before.turn} with the shuffle used once, and no warning`, resumed.turn === before.turn && saved.turn === before.turn && resumed.acts.shuffleShelf.state === 'used' && !(await p.eval(`!!document.querySelector('[data-testid=mission-problem]')`)), { before: before.turn, resumed: resumed.turn, saved: saved.turn })
   await choose('[data-testid=mission-speed]', 'faster')
 
   // ---- The Solvability Guard refuses a shift; then a shift is carried out ----
@@ -167,18 +171,18 @@ await runChecks(async (check) => {
     await choose('[data-testid=mission-speed]', 'slow')
     await p.click(`document.querySelector('.act[data-act=shiftCorridor]')`)
     await p.click(`document.querySelector('[data-testid=act-do]')`)
-    const refused = await playUntil((s) => s.acts.shiftCorridor.state === 'refused' || s.acts.shiftCorridor.state === 'spent')
+    const refused = await playUntil((s) => s.acts.shiftCorridor.state === 'refused' || s.acts.shiftCorridor.state === 'used')
     await pause()
     const r = await state()
-    check(`shifting the corridor with the agent in it (turn ${trapped.turn}): the Solvability Guard refuses; the act is not spent, the chain and the feed say so`, r.acts.shiftCorridor.state === 'refused' && /You still hold it/.test(r.acts.shiftCorridor.text) && r.director.some((l) => /refused: the Solvability Guard stopped it/.test(l)) && /Refused/.test(r.chain), { state: r.acts.shiftCorridor, director: r.director, chain: r.chain, turn: refused.turn })
+    check(`shifting the corridor with the agent in it (turn ${trapped.turn}): the Solvability Guard refuses; the act is not spent, the chain and the feed say so`, r.acts.shiftCorridor.state === 'refused' && /No Dread spent/.test(r.acts.shiftCorridor.text) && r.director.some((l) => /refused: the Solvability Guard stopped it/.test(l)) && /Refused/.test(r.chain), { state: r.acts.shiftCorridor, director: r.director, chain: r.chain, turn: refused.turn })
     await shot('6-guard-refused')
     // Later, out of the corridor: the shift is carried out.
     await choose('[data-testid=mission-speed]', 'faster')
     await playUntil((s) => s.turn >= r.turn + 30 && s.turning !== null)
     await p.click(`document.querySelector('.act[data-act=shiftCorridor]')`)
     await p.click(`document.querySelector('[data-testid=act-do]')`)
-    const shifted = await playUntil((s) => s.acts.shiftCorridor.state === 'spent' || (s.acts.shiftCorridor.state === 'refused' && s.turn > r.turn + 30))
-    check('tried again later, the shift is carried out and spent', shifted.acts.shiftCorridor.state === 'spent', shifted.acts.shiftCorridor)
+    const shifted = await playUntil((s) => s.acts.shiftCorridor.state === 'used' || (s.acts.shiftCorridor.state === 'refused' && s.turn > r.turn + 30))
+    check('tried again later, the shift is carried out (one use left)', shifted.acts.shiftCorridor.state === 'used', shifted.acts.shiftCorridor)
   }
 
   // ---- Take what it carries; the agent responds ----
@@ -189,12 +193,12 @@ await runChecks(async (check) => {
   const two = await p.eval(`!!document.querySelector('[data-testid=take-tag]')`)
   if (two) await p.click(`document.querySelector('[data-testid=take-tag]')`)
   await p.click(`document.querySelector('[data-testid=act-do]')`)
-  await playUntil((s) => s.acts.takeCarried.state === 'spent')
+  await playUntil((s) => s.acts.takeCarried.state === 'used')
   await p.sleep(1500)
   const responded = await playUntil((s) => /What it did next, by itself\nTurn \d+/.test(s.chain ?? ''), 60000)
   await pause()
   const t = await state()
-  check('the take is carried out; the chain shows the whole sequence, ending with how the agent’s intention changed by itself', t.acts.takeCarried.state === 'spent' && /It intended/.test(t.chain) && /You\ntake what it carries/.test(t.chain) && /took what the agent was carrying/.test(t.chain) && /What it did next, by itself\nTurn \d+:/.test(t.chain), t.chain)
+  check('the take is carried out; the chain shows the whole sequence, ending with how the agent’s intention changed by itself', t.acts.takeCarried.state === 'used' && /It intended/.test(t.chain) && /You\ntake what it carries/.test(t.chain) && /took what the agent was carrying/.test(t.chain) && /What it did next, by itself\nTurn \d+:/.test(t.chain), t.chain)
   void responded
   await shot('7-take-and-response')
   const layout = await p.eval(layoutProbe)

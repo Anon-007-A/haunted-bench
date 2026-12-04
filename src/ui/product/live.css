@@ -396,3 +396,497 @@
     margin-top: 0.4rem;
   }
 }
+
+/* ======================================================================================================================
+   The final overhaul: Dread, the acts, the archive's voice, the Guard, the opening, the introduction and the endings.
+   ==================================================================================================================== */
+.visually-hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The stage sits in the archive's own cold: blue-black around the scene, a lamp-warm edge. */
+.mission__screen {
+  box-shadow: 0 0 0 1px #1d2730, 0 24px 60px -20px rgb(0 0 0 / 0.9), 0 0 90px -30px rgb(90 130 160 / 0.25);
+}
+.mission__side {
+  background: linear-gradient(180deg, #11161b 0%, var(--hb-surface) 40%);
+  border-color: #26313a;
+}
+
+/* ---- Sound ---- */
+.mission__sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+}
+.mission__sound button {
+  min-height: 2rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid #4a3f2c;
+  background: #15120d;
+  color: var(--hb-text);
+  font: inherit;
+  cursor: pointer;
+}
+.mission__sound button[aria-pressed='false'] {
+  color: var(--hb-text-muted);
+}
+.mission__volume input {
+  width: 6.5rem;
+  accent-color: #c4a05a;
+}
+.mission__sound button:focus-visible,
+.mission__volume input:focus-visible,
+.opening__skip:focus-visible,
+.coach button:focus-visible {
+  outline: 2px solid #e8c27a;
+  outline-offset: 2px;
+}
+
+/* ---- Dread: ten marks of brass and glass ---- */
+.dread {
+  padding: 0.6rem 0.75rem 0.55rem;
+  border: 1px solid #4a3f2c;
+  border-top: 2px solid #a1261f;
+  background: radial-gradient(ellipse at 50% 0%, rgb(161 38 31 / 0.16), transparent 70%), #0b0d10;
+}
+.dread__label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 0.4rem;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: #c4a05a;
+}
+.dread__value {
+  font-family: var(--font-document);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: #f1dfd2;
+}
+.dread__max {
+  font-size: var(--text-xs);
+  color: #8a8070;
+}
+.dread__marks {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+}
+.dread__mark {
+  height: 1.05rem;
+  border: 1px solid #3a2a22;
+  border-radius: 2px;
+  background: #15100e;
+}
+.dread__mark--lit {
+  border-color: #c8463a;
+  background: linear-gradient(180deg, #e06a52, #8e2a22);
+  box-shadow: 0 0 8px rgb(200 70 58 / 0.55), inset 0 1px 0 rgb(255 200 180 / 0.35);
+}
+.dread__mark--reserved {
+  border-color: #c4a05a;
+  background: repeating-linear-gradient(135deg, rgb(196 160 90 / 0.55) 0 3px, rgb(30 22 14 / 0.9) 3px 6px);
+}
+.dread__note {
+  margin: 0.4rem 0 0;
+  font-size: var(--text-xs);
+  color: #a39a86;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dread__mark--reserved {
+    animation: dread-reserve 0.9s ease-in-out infinite;
+  }
+  .dread--rising .dread__mark--lit {
+    animation: dread-rise 0.6s steps(3, end) 3;
+  }
+}
+@keyframes dread-reserve {
+  50% { opacity: 0.45; }
+}
+@keyframes dread-rise {
+  50% { opacity: 0.2; filter: brightness(1.8); }
+}
+
+/* ---- The acts ---- */
+.act {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'glyph name cost' 'glyph purpose purpose' 'glyph state state';
+  column-gap: 0.6rem;
+  border-left-width: 3px;
+  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+}
+.act__glyph {
+  grid-area: glyph;
+  align-self: center;
+  width: 2rem;
+  font-size: 1.25rem;
+  text-align: center;
+  color: #d0533f;
+}
+.act__name {
+  grid-area: name;
+}
+.act__cost {
+  grid-area: cost;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.act__pip {
+  width: 0.45rem;
+  height: 0.7rem;
+  border-radius: 1px;
+  background: linear-gradient(180deg, #e06a52, #8e2a22);
+}
+.act__cost-n {
+  margin-left: 0.3rem;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: #e8a090;
+}
+.act__purpose {
+  grid-area: purpose;
+}
+.act__state {
+  grid-area: state;
+}
+.act:hover:not(:disabled) {
+  background: #1a120e;
+}
+.act--used {
+  border-left-color: #c4a05a;
+}
+.act--used .act__state {
+  color: #e8c27a;
+}
+.act--unaffordable .act__state {
+  color: #a39a86;
+}
+.act--unaffordable .act__pip {
+  background: #3a2a22;
+}
+.act--spent .act__glyph,
+.act--unaffordable .act__glyph {
+  color: #5a5040;
+}
+.act-confirm__cost {
+  color: #e8a090;
+  font-weight: 400;
+}
+.act-confirm__line--target {
+  color: #f1dfd2;
+  font-weight: 700;
+}
+.act-confirm__line--hint {
+  padding: 0.3rem 0.5rem;
+  border-left: 2px solid #c4a05a;
+  background: rgb(196 160 90 / 0.08);
+  font-size: var(--text-xs);
+}
+
+/* ---- The archive's voice ---- */
+.mission__voice {
+  position: absolute;
+  z-index: 3050;
+  right: 12px;
+  bottom: 12px;
+  max-width: min(22rem, calc(100% - 24px));
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #2c3a3f;
+  background: rgb(6 12 14 / 0.86);
+  color: #9fd0c0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  text-shadow: 0 0 6px rgb(143 200 180 / 0.45);
+}
+.mission__voice--omen {
+  border-color: #6e3b36;
+  color: #f0b7a8;
+  text-shadow: 0 0 8px rgb(200 70 58 / 0.55);
+}
+.mission__voice-label {
+  display: block;
+  color: #6f8f7c;
+  font-size: 0.68rem;
+}
+.mission__voice--omen .mission__voice-label {
+  color: #c8463a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mission__voice {
+    animation: voice-in 2.2s steps(8, end) 1 both;
+  }
+}
+@keyframes voice-in {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); }
+  40% { opacity: 1; clip-path: inset(0 0 0 0); }
+  45% { opacity: 0.3; }
+  50%, 100% { opacity: 1; }
+}
+
+/* ---- The Guard's refusal: impartial brass, never the Redactor's red ---- */
+.mission__refused {
+  position: absolute;
+  z-index: 3150;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  width: min(26rem, calc(100% - 32px));
+  padding: 0.7rem 1rem 0.8rem;
+  border: 3px double #c4a05a;
+  background: rgb(18 16 12 / 0.92);
+  color: #e9dcc0;
+  text-align: center;
+  box-shadow: 0 0 40px rgb(0 0 0 / 0.7);
+}
+.mission__refused-stamp {
+  margin: 0;
+  font-family: var(--font-document);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: #e8c27a;
+}
+.mission__refused-line {
+  margin: 0.35rem 0 0;
+  font-size: var(--text-sm);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mission__refused {
+    animation: refused-in 0.35s ease-out 1 both;
+  }
+}
+@keyframes refused-in {
+  from { transform: translate(-50%, -50%) scale(1.25) rotate(-3deg); opacity: 0; }
+  to { transform: translate(-50%, -50%) rotate(-1deg); opacity: 1; }
+}
+
+/* ---- The Forgotten Wing, in outline, when the corridor shifts ---- */
+.mission__diagram {
+  position: absolute;
+  z-index: 3060;
+  left: 12px;
+  top: 56px;
+  margin: 0;
+  padding: 0.4rem 0.5rem 0.3rem;
+  border: 1px solid #2c3a3f;
+  background: rgb(6 10 12 / 0.9);
+  color: #9fb8c0;
+  font-family: var(--font-data);
+  font-size: 0.68rem;
+}
+.mission__diagram figcaption {
+  margin-top: 0.1rem;
+}
+.diagram__room {
+  fill: #1d2427;
+  stroke: #5a6a70;
+}
+.diagram__route {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: square;
+}
+.diagram__route--sealed {
+  stroke: #a1261f;
+  stroke-dasharray: 4 4;
+}
+.diagram__route--open {
+  stroke: #9fd8e6;
+  filter: drop-shadow(0 0 3px rgb(159 216 230 / 0.8));
+}
+.diagram__x path {
+  stroke: #f0b7a8;
+  stroke-width: 3;
+}
+.diagram__label {
+  fill: #8a9296;
+  font-size: 9px;
+  font-family: var(--font-data);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .diagram__route--open {
+    stroke-dasharray: 260;
+    animation: route-open 1.2s ease-out 0.5s 1 both;
+  }
+}
+@keyframes route-open {
+  from { stroke-dashoffset: 260; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* ---- The opening: lines out of the dark ---- */
+.mission__opening {
+  width: min(36rem, calc(100% - 32px));
+  border-top-color: #a1261f;
+  background: rgb(4 5 7 / 0.96);
+  cursor: default;
+}
+.opening__lines {
+  margin: 0.5rem 0 0.6rem;
+}
+.opening__line {
+  margin: 0.35rem 0 0 !important;
+  font-family: var(--font-document);
+  font-size: var(--text-md);
+  color: #efe3c4;
+}
+.opening__line:last-child {
+  color: #f0b7a8;
+}
+.opening__brief {
+  padding-top: 0.5rem;
+  border-top: 1px solid #2a2219;
+}
+.opening__skip {
+  margin: 0.9rem 0 0 0.6rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid #4a3f2c;
+  background: transparent;
+  color: #a39a86;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mission__opening:not(.mission__opening--shown) .opening__line,
+  .mission__opening:not(.mission__opening--shown) .opening__brief {
+    animation: opening-line 1.2s ease-out calc(0.4s + var(--i) * 1.7s) 1 both;
+  }
+}
+@keyframes opening-line {
+  from { opacity: 0; filter: blur(3px); transform: translateY(4px); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+
+/* ---- The first-time introduction ---- */
+.coach {
+  position: absolute;
+  z-index: 3400;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  width: min(28rem, calc(100% - 32px));
+  padding: 0.8rem 1rem 0.85rem;
+  border: 1px solid #c4a05a;
+  border-top: 3px solid #c4a05a;
+  background: rgb(10 9 7 / 0.97);
+  color: #e9dcc0;
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.75);
+}
+.coach--intent {
+  top: 70px;
+  bottom: auto;
+}
+.coach__count {
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: #c4a05a;
+}
+.coach__title {
+  margin: 0.2rem 0 0;
+  font-size: var(--text-md);
+  color: #f1dfd2;
+}
+.coach__line {
+  margin: 0.35rem 0 0;
+  line-height: 1.5;
+}
+.coach__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.7rem 0 0;
+}
+.coach button {
+  min-height: 2.1rem;
+  padding: 0.25rem 0.9rem;
+  border: 1px solid #4a3f2c;
+  background: transparent;
+  color: #d8ccb0;
+  font: inherit;
+  cursor: pointer;
+}
+.coach .coach__next {
+  border-color: #c4a05a;
+  background: #c4a05a;
+  color: #1a140c;
+  font-weight: 700;
+}
+.coach .coach__skip {
+  margin-left: auto;
+  color: #a39a86;
+}
+/* The part of the screen the step explains is outlined in brass. */
+.mission[data-coach='intent'] [data-coach-target='intent'],
+.mission[data-coach='acts'] [data-coach-target='acts'],
+.mission[data-coach='dread'] [data-coach-target='dread'],
+.mission[data-coach='scene'] .scene__courier {
+  outline: 3px solid #e8c27a;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0);
+}
+.mission[data-coach='scene'] .scene__courier {
+  border-radius: 50%;
+}
+
+/* ---- The endings ---- */
+.mission__end-omen {
+  margin: 0 0 0.35rem !important;
+  font-family: var(--font-document);
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f0b7a8;
+}
+.mission--kept .mission__end-omen {
+  color: #9fd0c0;
+}
+.mission--escaped .scene__world {
+  filter: brightness(0.45) saturate(0.6);
+}
+.mission--kept .scene__world {
+  filter: saturate(0.5) brightness(0.7) hue-rotate(160deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mission--escaped .scene__world {
+    animation: lights-fail 2.6s steps(10, end) 1 both;
+  }
+}
+@keyframes lights-fail {
+  0% { filter: none; }
+  20% { filter: brightness(0.3); }
+  25% { filter: brightness(0.9); }
+  45% { filter: brightness(0.2); }
+  50% { filter: brightness(0.7); }
+  100% { filter: brightness(0.45) saturate(0.6); }
+}
+
+@media (max-width: 36rem) {
+  .mission__voice,
+  .mission__refused,
+  .mission__diagram,
+  .coach {
+    position: static;
+    transform: none;
+    width: auto;
+    max-width: none;
+    margin-top: 0.4rem;
+  }
+  .mission__sound {
+    width: 100%;
+  }
+  .act {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}

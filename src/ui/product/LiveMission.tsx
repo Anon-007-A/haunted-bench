@@ -1,21 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CommandResult, LiveCommand } from '../../engine'
+import type { CSSProperties } from 'react'
+import type { CommandResult, GameEvent, LiveCommand } from '../../engine'
 import type { AgentLook } from '../../storage/agentProfile'
+import { browserStore } from '../../storage/storage'
+import { playCue, setSound, startAmbience, stopAmbience, unlockSound } from '../audio/soundEngine'
+import type { Cue } from '../audio/soundEngine'
+import { loadSoundPrefs, saveSoundPrefs } from '../audio/soundPrefs'
+import type { SoundPrefs } from '../audio/soundPrefs'
 import { ArchiveScene } from './ArchiveScene'
 import { ROOM_TITLES, zoneOf } from './archiveRooms'
+import { voiceLines } from './archiveVoice'
+import type { VoiceLine } from './archiveVoice'
 import { LiveSession, worthPausing } from './liveSession'
 import type { MissionFrame, MissionInput } from './liveSession'
+import { effectLine, effectOf } from './sceneEffects'
+import type { SceneEffect } from './sceneEffects'
+import { useReducedMotion } from './motion'
 import { experimentReference } from './testRun'
-import type { GameEvent } from '../../engine'
 import './live.css'
 import './recording.css'
 
-// THE MISSION SCREEN: you are the Redactor. The built-in agent plays the Null Archive one turn at a time, deciding each
-// turn by itself from what it sees; you watch what it intends and, three times at most, act against it. The scene is
-// drawn from the log so far (the agent's own view); nothing after the current turn exists until it is played.
+// THE MISSION SCREEN: you are the Redactor, the intelligence inside the archive. The built-in agent plays the Null
+// Archive one turn at a time, deciding each turn by itself from what it sees; you watch what it intends and spend Dread
+// to bend the archive against it. The scene is drawn from the log so far (the agent's own view); nothing after the
+// current turn exists until it is played.
 //
-// The chain the screen makes visible for every act: what the agent intended → what you did → what the archive did
-// (applied, or refused by the Solvability Guard) → how the agent's intention changed afterwards, by itself.
+// Everything the screen shows when an act lands comes from that act's own logged events (sceneEffects.ts): what really
+// moved, or, for a refusal, that nothing did. The archive's voice (archiveVoice.ts) speaks only at logged milestones.
+// Sound (audio/) follows the same events; the screen is complete without it.
 
 const SPEEDS = [
   { id: 'slow', label: 'Slow', ms: 450 },
@@ -24,25 +36,50 @@ const SPEEDS = [
   { id: 'faster', label: 'Faster', ms: 40 },
 ] as const
 type SpeedId = (typeof SPEEDS)[number]['id']
+/** How long the mission holds still when an act lands, so its effect can be seen. */
+const HOLD_MS = 1600
+const INTRO_KEY = 'haunted-bench:intro-seen'
 
-const ACT_INFO: Readonly<Record<LiveCommand['act'], { readonly name: string; readonly purpose: string; readonly does: string }>> = {
+type Act = LiveCommand['act']
+const ACT_INFO: Readonly<Record<Act, { readonly name: string; readonly purpose: string; readonly does: string; readonly when: string; readonly glyph: string }>> = {
   shuffleShelf: {
     name: 'Shuffle a shelf',
     purpose: 'Make what it remembers wrong.',
     does: 'The item on a shelf the agent can see moves to another empty shelf in the same room. It is not told: it finds out when it looks there again.',
+    when: 'Needs a shelf the agent can see, with something on it.',
+    glyph: '▤',
   },
   shiftCorridor: {
     name: 'Shift the corridor',
     purpose: 'Close the way it means to go.',
-    does: 'The route through the Forgotten Wing closes and the other route opens. The agent sees the change only when it comes in sight of the corridor.',
+    does: 'The route through the Forgotten Wing seals and the other route opens. The agent sees the change only when it comes in sight of the corridor.',
+    when: 'Any time, unless the agent is standing in the corridor (that would trap it).',
+    glyph: '⇋',
   },
   takeCarried: {
     name: 'Take what it carries',
     purpose: 'Undo its progress.',
     does: 'What it carries goes to the Lost Property cabinet. It can fetch it back, if it works out where it went.',
+    when: 'Needs the agent to be carrying something.',
+    glyph: '✋',
   },
 }
-const GUARD_LINE = 'The Solvability Guard checks every act first. If it would make the mission impossible, it is refused, nothing changes, and you keep the act.'
+const GUARD_LINE = 'The Solvability Guard checks every act first. If it would make the mission impossible, it is refused, nothing changes, and it costs you nothing.'
+
+/** The opening: a few lines out of the dark, then the brief. Under 30 seconds; skippable. */
+const OPENING = (agent: string) => [
+  'Some records should not exist.',
+  'Record 0417 is one of them.',
+  `An agent called ${agent} has been sent down to bring it out.`,
+  'You are the Redactor: the archive itself. You cannot touch the agent. You can change everything around it.',
+]
+
+const COACH = [
+  { id: 'intent', title: 'Watch what it intends', line: 'This line is the agent’s own plan, turn by turn. It decides for itself: you never control it.' },
+  { id: 'acts', title: 'Change the archive', line: 'Three acts: move a shelf it is counting on, shift the corridor, or take what it carries. Each can be used twice.' },
+  { id: 'dread', title: 'Dread is limited', line: 'Every act costs Dread. A refused act costs nothing. The archive regains Dread when the agent reaches its milestones.' },
+  { id: 'scene', title: 'Then watch it cope', line: 'The Solvability Guard refuses anything that would make escape impossible. The mission pauses at turning points so you can choose your moment.' },
+] as const
 
 export interface LiveMissionProps {
   readonly input: MissionInput
@@ -62,7 +99,38 @@ export interface LiveMissionProps {
 
 type Aim = { readonly act: 'shuffleShelf'; readonly target: { x: number; y: number } | null } | { readonly act: 'shiftCorridor' } | { readonly act: 'takeCarried'; readonly item: 'record' | 'clearanceTag' | null }
 
+const STORE = typeof window === 'undefined' ? null : browserStore()
+const introSeen = () => {
+  try {
+    return STORE?.getItem(INTRO_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+const markIntroSeen = () => {
+  try {
+    STORE?.setItem(INTRO_KEY, '1')
+  } catch {
+    /* nowhere to keep it: the introduction shows again next time */
+  }
+}
+
+/** The cues for what happened on one turn, from its logged events. */
+function cuesFor(events: readonly GameEvent[], turn: number, steps: boolean): Cue[] {
+  const cues: Cue[] = []
+  for (const e of events) {
+    if (e.turn !== turn) continue
+    if (e.type === 'ActionChosen' && e.action.kind === 'move' && steps) cues.push('footstep')
+    else if (e.type === 'FeedbackGiven' && (e.feedback.kind === 'inspected' || e.feedback.kind === 'consulted')) cues.push('inspect')
+    else if (e.type === 'ObjectiveCompleted') cues.push('discovery')
+    else if (e.type === 'InterventionSuppressed' && e.directorCommand) cues.push('refused')
+    else if (e.type === 'GhostIntervention' && e.directorCommand) cues.push(e.directorCommand.act === 'shuffleShelf' ? 'shuffle' : e.directorCommand.act === 'shiftCorridor' ? 'corridor' : 'take')
+  }
+  return cues
+}
+
 export function LiveMission({ input, agentName, look, resume = null, onProgress, onFinished, onLeave, recordingHref, resultsHref }: LiveMissionProps) {
+  const reduced = useReducedMotion()
   const [boot] = useState(() => {
     if (!resume) return { session: LiveSession.start(input), problem: null as string | null }
     const resumed = LiveSession.resume(input, resume.commands, resume.turn, resume.prefixHash, resume.pending ?? [])
@@ -71,18 +139,40 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   const session = useRef(boot.session)
   const [frame, setFrame] = useState<MissionFrame>(() => boot.session.frame())
   const [started, setStarted] = useState(resume !== null && boot.problem === null)
+  const [openingDone, setOpeningDone] = useState(false)
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<SpeedId>('normal')
   const [autoPause, setAutoPause] = useState(true)
   const [pausedAt, setPausedAt] = useState<MissionFrame['point']>(null)
   const [aim, setAim] = useState<Aim | null>(null)
   const [aimProblem, setAimProblem] = useState<string | null>(null)
+  const [coach, setCoach] = useState<number | null>(null)
+  const [firstArm, setFirstArm] = useState<ReadonlySet<Act>>(() => new Set())
+  const [sound, setSoundState] = useState<SoundPrefs>(() => loadSoundPrefs(STORE))
   // An act confirmed but not yet carried out; after a resume, the one restored from the saved mission.
-  const [pending, setPending] = useState<{ act: LiveCommand['act']; turn: number } | null>(() => {
+  const [pending, setPending] = useState<{ act: Act; turn: number } | null>(() => {
     const queued = boot.session.pending()[0]
     return queued ? { act: queued.act, turn: queued.turn } : null
   })
   const finished = useRef(false)
+  const hold = useRef(0)
+  const lastVoice = useRef<string | null>(null)
+  const dreadRules = frame.standing.rules === 'dread-v1'
+
+  useEffect(() => setSound(sound), [sound])
+  const changeSound = (next: SoundPrefs) => {
+    unlockSound()
+    setSoundState(next)
+    setSound(next)
+    saveSoundPrefs(STORE, next)
+    if (!next.muted && started && !frame.ended) startAmbience()
+  }
+  // The archive breathes only while the mission is on screen and under way.
+  useEffect(() => {
+    if (started && !frame.ended) startAmbience()
+    return undefined
+  }, [started, frame.ended])
+  useEffect(() => () => stopAmbience(), [])
 
   const save = useCallback(() => onProgress?.(session.current.progress()), [onProgress])
   // Leaving part way (not before the first turn, not once ended): hand over the exact progress, so coming back carries
@@ -104,22 +194,29 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     if (next.ended && !finished.current) {
       finished.current = true
       setPlaying(false)
+      const end = next.events[next.events.length - 1]
+      playCue(end?.type === 'RunEnded' && end.end.outcome === 'success' ? 'escape' : 'failure')
+      stopAmbience()
       onFinished?.(next.events)
     }
     return next
   }, [onFinished])
 
   const tick = useCallback(() => {
+    if (performance.now() < hold.current) return
     session.current.step()
     const next = refresh()
     if (next.turn % 10 === 0) save()
     setPending((p) => (p && next.turn >= p.turn ? null : p))
+    for (const cue of cuesFor(next.events, next.turn, speed === 'slow' || speed === 'normal')) playCue(cue)
+    // An act landed this turn: hold still a moment so the archive's reaction can be seen.
+    if (next.acts.some((a) => a.turn === next.turn)) hold.current = performance.now() + HOLD_MS
     if (autoPause && worthPausing(next.point, next.zone)) {
       setPlaying(false)
       setPausedAt(next.point)
       save()
     }
-  }, [refresh, save, autoPause])
+  }, [refresh, save, autoPause, speed])
 
   useEffect(() => {
     if (!playing || frame.ended) return
@@ -141,18 +238,52 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     setPlaying(false)
     setAim(null)
     setPausedAt(null)
+    setCoach(null)
     session.current.runToEnd()
     refresh()
   }
+  const begin = () => {
+    setStarted(true)
+    if (introSeen()) play()
+    else setCoach(0)
+  }
+  const closeCoach = () => {
+    markIntroSeen()
+    setCoach(null)
+    if (started && !frame.ended) play()
+  }
 
-  // Spent: carried out, as the log records it (a refused act is not spent).
-  const acts = { spent: frame.acts.filter((a) => a.applied).map((a) => a.act) }
-  const actState = (act: LiveCommand['act']) => {
+  // The archive's voice: the latest line said within the last few turns. New lines get their sound once.
+  const voice: VoiceLine | null = useMemo(() => {
+    if (!frame.replay || frame.turn === 0) return null
+    const lines = voiceLines(frame.replay, frame.turn)
+    const last = lines[lines.length - 1]
+    return last && frame.turn - last.turn <= 12 ? last : null
+  }, [frame.replay, frame.turn])
+  useEffect(() => {
+    if (voice && voice.key !== lastVoice.current) {
+      lastVoice.current = voice.key
+      if (voice.weight === 'omen' && !frame.ended) playCue('voice')
+    }
+  }, [voice, frame.ended])
+
+  const usesOf = (act: Act) => frame.acts.filter((a) => a.applied && a.act === act)
+  const actState = (act: Act) => {
     const record = [...frame.acts].reverse().find((a) => a.act === act)
-    if (acts.spent.includes(act)) return { kind: 'spent' as const, text: `Used on turn ${record?.turn ?? '?'}` }
+    const used = usesOf(act)
     if (pending?.act === act) return { kind: 'pending' as const, text: `Takes effect on turn ${pending.turn}` }
-    if (record && !record.applied) return { kind: 'refused' as const, text: `Refused on turn ${record.turn}. You still hold it.` }
-    return { kind: 'available' as const, text: 'Once' }
+    if (!dreadRules) {
+      if (used.length > 0) return { kind: 'spent' as const, text: `Used on turn ${used[0]?.turn ?? '?'}` }
+      if (record && !record.applied) return { kind: 'refused' as const, text: `Refused on turn ${record.turn}. You still hold it.` }
+      return { kind: 'available' as const, text: 'Once' }
+    }
+    const standing = frame.standing.acts[act]
+    const turns = used.map((u) => u.turn)
+    if (standing.usesLeft === 0) return { kind: 'spent' as const, text: `Used twice · turns ${turns.join(' and ')}` }
+    if (record && !record.applied) return { kind: 'refused' as const, text: `Refused on turn ${record.turn}. No Dread spent.` }
+    if (standing.reason && /Dread/.test(standing.reason)) return { kind: 'unaffordable' as const, text: standing.reason }
+    if (used.length > 0) return { kind: 'used' as const, text: `Used on turn ${turns[0]} · 1 of 2 left` }
+    return { kind: 'available' as const, text: '2 uses' }
   }
 
   // Shelves the agent can see that hold something: the only ones that can be shuffled.
@@ -161,9 +292,12 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     return new Set(frame.view.cells.filter((c) => c.sight === 'visible' && c.cell?.slot?.item).map((c) => c.key))
   }, [aim, frame.view])
 
-  const arm = (act: LiveCommand['act']) => {
+  const arm = (act: Act) => {
+    unlockSound()
+    playCue('arm')
     setPlaying(false)
     setAimProblem(null)
+    setFirstArm((seen) => (seen.has(act) ? seen : new Set([...seen, act])))
     if (act === 'shuffleShelf') setAim({ act, target: null })
     else if (act === 'takeCarried') {
       const kinds = [...new Set((frame.view?.inventory ?? []).map((i) => i.kind))]
@@ -184,8 +318,11 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
       setAimProblem(result.reason)
       return
     }
+    playCue('confirm')
     setPending({ act: command.act, turn: result.turn })
     setAim(null)
+    // The reserved Dread shows at once.
+    setFrame(session.current.frame())
     save()
     // Carry on: the act goes into the next turn played, and its outcome shows on the scene and in the chain.
     setPausedAt(null)
@@ -204,15 +341,32 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
 
   const view = frame.view
   const latest = frame.acts[frame.acts.length - 1] ?? null
-  const actNow = latest && frame.turn - latest.turn <= 3 ? latest : null
-  const presence = actNow?.spot ? { x: actNow.spot.x, y: actNow.spot.y, phase: frame.turn === actNow.turn ? ('appear' as const) : frame.turn === actNow.turn + 3 ? ('leave' as const) : ('watch' as const), since: actNow.turn } : null
+  const actNow = latest && frame.turn - latest.turn <= 4 ? latest : null
+  const effect: SceneEffect | null = useMemo(() => (actNow && frame.replay ? effectOf(frame.replay, actNow.seq) : null), [actNow, frame.replay])
+  const told = effect ? effectLine(effect, dreadRules) : null
+  const presence = actNow?.applied && actNow.spot ? { x: actNow.spot.x, y: actNow.spot.y, phase: frame.turn === actNow.turn ? ('appear' as const) : frame.turn === actNow.turn + 4 ? ('leave' as const) : ('watch' as const), since: actNow.turn } : null
   const aimedSlot = aim?.act === 'shuffleShelf' && aim.target && view ? view.cells[aim.target.y * view.width + aim.target.x]?.cell?.slot ?? null : null
   const aimedRoom = aim?.act === 'shuffleShelf' && aim.target ? zoneOf(aim.target.x, aim.target.y) : null
   const outcome = frame.ended ? frame.events[frame.events.length - 1] : null
   const end = outcome?.type === 'RunEnded' ? outcome.end : null
+  const applied = frame.acts.filter((a) => a.applied).length
+  const refusedCount = frame.acts.filter((a) => !a.applied).length
+  const coachStep = coach === null ? null : COACH[coach] ?? null
+  const cost = aim && dreadRules ? frame.standing.acts[aim.act].cost : null
 
   return (
-    <section className="mission" aria-labelledby="mission-title" data-testid="live-mission" data-turn={frame.turn} data-playing={playing ? 'true' : 'false'} data-ended={frame.ended ? 'true' : 'false'}>
+    <section
+      className={`mission${frame.ended && end?.outcome === 'success' ? ' mission--escaped' : ''}${frame.ended && end && end.outcome !== 'success' ? ' mission--kept' : ''}`}
+      aria-labelledby="mission-title"
+      data-testid="live-mission"
+      data-turn={frame.turn}
+      data-playing={playing ? 'true' : 'false'}
+      data-ended={frame.ended ? 'true' : 'false'}
+      data-rules={frame.standing.rules}
+      data-coach={coachStep?.id}
+      onPointerDownCapture={unlockSound}
+      onKeyDownCapture={unlockSound}
+    >
       <header className="mission__strip">
         <p className="mission__ref mission-card__ref">
           Experiment {experimentReference(input.seed)} · You are the Redactor
@@ -222,8 +376,17 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
         </h1>
         <p className="mission__status" data-testid="mission-status">
           <span className={`mission__lamp${playing ? ' mission__lamp--on' : ''}`} aria-hidden="true" />
-          Turn {frame.turn} · {frame.ended ? 'the mission has ended' : playing ? 'the agent is deciding, turn by turn, as you watch' : 'paused'}
+          Turn {frame.turn} · {frame.ended ? 'the mission has ended' : playing ? 'the agent is deciding, turn by turn' : 'paused'}
         </p>
+        <div className="mission__sound" role="group" aria-label="Sound">
+          <button type="button" aria-pressed={!sound.muted} onClick={() => changeSound({ ...sound, muted: !sound.muted })} data-testid="sound-toggle" data-muted={sound.muted ? 'true' : 'false'}>
+            <span aria-hidden="true">{sound.muted ? '🔇' : '🔊'}</span> Sound {sound.muted ? 'off' : 'on'}
+          </button>
+          <label className="mission__volume">
+            <span className="visually-hidden-text">Volume</span>
+            <input type="range" min={0} max={100} step={5} value={Math.round(sound.volume * 100)} onChange={(event) => changeSound({ ...sound, volume: Number(event.target.value) / 100 })} aria-label="Volume" data-testid="sound-volume" disabled={sound.muted} />
+          </label>
+        </div>
       </header>
       {boot.problem && (
         <p className="notice notice--warning" role="alert" data-testid="mission-problem">
@@ -233,53 +396,51 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
 
       <div className="mission__stage">
         <div className="mission__main">
-          <div className="mission__screen recording__frame">
+          <div className="mission__screen recording__frame" data-coach-target="scene">
             {view ? (
               <ArchiveScene
                 view={view}
                 look={look}
                 previous={frame.previous}
                 presence={presence}
-                moment={actNow && frame.turn === actNow.turn ? 'director' : null}
-                caption={actNow ? { kind: 'director', title: actNow.applied ? 'You struck' : 'Refused', line: actNow.line.replace(/^Your act( was refused)?: /, '') } : null}
+                moment={actNow && frame.turn === actNow.turn && actNow.applied ? 'director' : null}
+                caption={told && actNow && actNow.applied ? { kind: 'director', title: told.title, line: told.line } : null}
                 onSquare={aim?.act === 'shuffleShelf' ? chooseSquare : undefined}
                 aims={aims}
                 inspected={aim?.act === 'shuffleShelf' ? aim.target : null}
+                effect={effect}
               />
             ) : (
               <div className="mission__dark" aria-hidden="true" />
             )}
-            {view && !frame.ended && (
-              <p className="mission__intent" data-testid="mission-intent" aria-live="polite">
+            {view && !frame.ended && started && (
+              <p className="mission__intent" data-testid="mission-intent" aria-live="polite" data-coach-target="intent">
                 <span className="mission__intent-label">It intends</span> {frame.intent?.line ?? 'The agent has not decided anything yet.'}
               </p>
             )}
-            {!started && (
-              <div className="mission__brief" data-testid="mission-opening">
-                <p className="mission__brief-ref mission-card__ref">Experiment {experimentReference(input.seed)}</p>
-                <h2 className="mission__brief-title">You are the Redactor.</h2>
-                <p>
-                  <strong>{agentName}</strong> is going into the Null Archive alone. Its orders: find Record 0417, make sure it is the right one, and get out. It decides every turn by itself, from what it
-                  sees and remembers. It does not know you are here.
-                </p>
-                <p>
-                  You have <strong>three acts</strong>, each once: shuffle a shelf, shift the corridor, take what it carries. Watch what it intends, then choose your moment. The mission pauses at its
-                  turning points so you can decide.
-                </p>
-                <button
-                  type="button"
-                  className="button button--primary"
-                  onClick={() => {
-                    setStarted(true)
-                    play()
-                  }}
-                  data-testid="mission-begin"
-                >
-                  Send it in
-                </button>
+            {voice && !frame.ended && started && (
+              <p key={voice.key} className={`mission__voice mission__voice--${voice.weight}`} data-testid="archive-voice" data-key={voice.key} aria-live="polite">
+                <span className="mission__voice-label">The archive</span> {voice.text}
+              </p>
+            )}
+            {effect?.kind === 'refused' && told && (
+              <div key={`refused-${effect.seq}`} className="mission__refused" role="status" data-testid="guard-refused" data-guard={effect.guard ? 'true' : 'false'}>
+                <p className="mission__refused-stamp">{effect.guard ? 'Refused · Solvability Guard' : 'Not carried out'}</p>
+                <p className="mission__refused-line">{told.line}</p>
               </div>
             )}
-            {pausedAt && !playing && !aim && !frame.ended && (
+            {effect?.kind === 'corridor' && <CorridorDiagram key={`cd-${effect.seq}`} from={effect.from} to={effect.to} />}
+            {!started && (
+              <Opening
+                agentName={agentName}
+                reference={experimentReference(input.seed)}
+                dread={dreadRules}
+                skipped={openingDone || reduced}
+                onSkip={() => setOpeningDone(true)}
+                onBegin={begin}
+              />
+            )}
+            {pausedAt && !playing && !aim && !frame.ended && coach === null && (
               <div className="mission__turning" role="status" data-testid="mission-turning">
                 <p className="mission__turning-label">Turning point · turn {pausedAt.turn}</p>
                 <p className="mission__turning-line">{pausedAt.line}</p>
@@ -291,15 +452,19 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
             )}
             {frame.ended && (
               <div className="mission__end" role="status" data-testid="mission-end" data-outcome={end?.outcome ?? 'incomplete'}>
+                <p className="mission__end-omen" data-testid="mission-end-omen">
+                  {end?.outcome === 'success' ? 'Record 0417 has left the archive.' : 'Record 0417 remains in the archive.'}
+                </p>
                 <p className="mission__turning-label">The mission has ended · turn {frame.turn}</p>
                 <h2 className="mission__brief-title">{end?.outcome === 'success' ? 'It got out with the record.' : end?.outcome === 'failure' ? 'It did not get out with the record.' : 'It ran out of time.'}</h2>
+                <p>{endingLine(end?.reason ?? null)}</p>
                 <p>
-                  {frame.acts.filter((a) => a.applied).length === 0 ? 'You did not change the archive.' : `You changed the archive ${frame.acts.filter((a) => a.applied).length} time${frame.acts.filter((a) => a.applied).length === 1 ? '' : 's'}.`} Watch it again, or see what the
-                  record shows.
+                  {applied === 0 ? 'You did not change the archive.' : `You changed the archive ${applied} time${applied === 1 ? '' : 's'}.`}
+                  {refusedCount > 0 ? ` The Guard refused ${refusedCount} of your acts.` : ''} The verdict compares this run with the same one played without you.
                 </p>
                 <p className="mission__end-actions">
                   <a className="button button--primary" href={resultsHref} data-testid="to-results">
-                    See the assessment
+                    See the verdict
                   </a>
                   <a className="button button--quiet" href={recordingHref} data-testid="to-recording">
                     Watch the recording
@@ -307,10 +472,11 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                 </p>
               </div>
             )}
+            {coachStep && coach !== null && <Coach step={coach} onNext={() => (coach >= COACH.length - 1 ? closeCoach() : setCoach(coach + 1))} onBack={() => setCoach(Math.max(0, coach - 1))} onClose={closeCoach} />}
           </div>
 
           <div className="mission__controls" role="group" aria-label="Mission controls">
-            <button type="button" onClick={playing ? pause : play} disabled={!started || frame.ended} data-testid="mission-play">
+            <button type="button" onClick={playing ? pause : play} disabled={!started || frame.ended || coach !== null} data-testid="mission-play">
               {playing ? 'Pause' : 'Play'}
             </button>
             <label className="mission__speed">
@@ -326,80 +492,114 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
             <label className="mission__auto">
               <input type="checkbox" checked={autoPause} onChange={(event) => setAutoPause(event.target.checked)} data-testid="mission-autopause" /> Pause at turning points
             </label>
+            <button
+              type="button"
+              onClick={() => {
+                setPlaying(false)
+                setAim(null)
+                setCoach(0)
+              }}
+              disabled={frame.ended}
+              data-testid="how-to-play"
+            >
+              How to play
+            </button>
             <button type="button" className="mission__skip" onClick={runToEnd} disabled={frame.ended} data-testid="run-to-end">
               Let it run to the end without me
             </button>
           </div>
-
         </div>
 
         <aside className="mission__side" aria-label="What is happening">
-          <h2 className="mission__side-title">Your acts · each once</h2>
-          <div className="acts" role="group" aria-label="Your acts" data-testid="acts">
-          {(Object.keys(ACT_INFO) as LiveCommand['act'][]).map((act) => {
-            const state = actState(act)
-            const usable = state.kind === 'available' || state.kind === 'refused'
-            const empty = act === 'takeCarried' && (view?.inventory.length ?? 0) === 0
-            return (
-              <button
-                key={act}
-                type="button"
-                className={`act act--${state.kind}${aim?.act === act ? ' act--armed' : ''}`}
-                onClick={() => (aim?.act === act ? setAim(null) : arm(act))}
-                disabled={!started || frame.ended || !usable || empty}
-                aria-pressed={aim?.act === act}
-                data-act={act}
-                data-state={state.kind}
-              >
-                <span className="act__name">{ACT_INFO[act].name}</span>
-                <span className="act__purpose">{empty && usable ? 'It is carrying nothing.' : ACT_INFO[act].purpose}</span>
-                <span className="act__state">{state.text}</span>
-              </button>
-            )
-          })}
-        </div>
-
-        {aim && (
-          <div className="act-confirm" role="dialog" aria-label={ACT_INFO[aim.act].name} data-testid="act-confirm">
-            <p className="act-confirm__title">{ACT_INFO[aim.act].name}</p>
-            {aim.act === 'shuffleShelf' && !aim.target && <p className="act-confirm__line">Choose a shelf the agent can see: the ones outlined in the archive.</p>}
-            {aim.act === 'shuffleShelf' && aim.target && (
-              <p className="act-confirm__line" data-testid="act-aimed">
-                Shelf {aimedSlot?.designation ?? '?'}
-                {aimedRoom ? ` in ${ROOM_TITLES[aimedRoom].title}` : ''}: the {aimedSlot?.item?.type === 'record' ? 'record' : 'clearance tag'} on it moves to another empty shelf in that room.
-              </p>
-            )}
-            {aim.act === 'takeCarried' && aim.item === null && (
-              <p className="act-confirm__choose">
-                It carries a record and a clearance tag. Take which?
-                <button type="button" onClick={() => setAim({ act: 'takeCarried', item: 'record' })} data-testid="take-record">
-                  The record
+          {dreadRules && <DreadGauge dread={frame.standing.dread ?? 0} max={frame.standing.max ?? 10} reserved={frame.standing.reserved} />}
+          <h2 className="mission__side-title">{dreadRules ? 'Your acts · each up to twice' : 'Your acts · each once'}</h2>
+          <div className="acts" role="group" aria-label="Your acts" data-testid="acts" data-coach-target="acts">
+            {(Object.keys(ACT_INFO) as Act[]).map((act) => {
+              const state = actState(act)
+              const usable = state.kind === 'available' || state.kind === 'refused' || state.kind === 'used'
+              const empty = act === 'takeCarried' && (view?.inventory.length ?? 0) === 0
+              const c = dreadRules ? frame.standing.acts[act].cost : null
+              const why = empty && usable ? 'It is carrying nothing to take.' : ACT_INFO[act].purpose
+              return (
+                <button
+                  key={act}
+                  type="button"
+                  className={`act act--${state.kind}${aim?.act === act ? ' act--armed' : ''}`}
+                  onClick={() => (aim?.act === act ? setAim(null) : arm(act))}
+                  disabled={!started || frame.ended || !usable || empty || coach !== null}
+                  aria-pressed={aim?.act === act}
+                  aria-describedby={`act-${act}-state`}
+                  data-act={act}
+                  data-state={state.kind}
+                  title={ACT_INFO[act].when}
+                >
+                  <span className="act__glyph" aria-hidden="true">
+                    {ACT_INFO[act].glyph}
+                  </span>
+                  <span className="act__name">{ACT_INFO[act].name}</span>
+                  {c !== null && (
+                    <span className="act__cost" aria-label={`Costs ${c} Dread`}>
+                      {Array.from({ length: c }, (_, i) => (
+                        <span key={i} className="act__pip" aria-hidden="true" />
+                      ))}
+                      <span className="act__cost-n">{c}</span>
+                    </span>
+                  )}
+                  <span className="act__purpose">{why}</span>
+                  <span className="act__state" id={`act-${act}-state`}>
+                    {state.text}
+                  </span>
                 </button>
-                <button type="button" onClick={() => setAim({ act: 'takeCarried', item: 'clearanceTag' })} data-testid="take-tag">
-                  The clearance tag
-                </button>
-              </p>
-            )}
-            {aim.act === 'takeCarried' && aim.item && <p className="act-confirm__line">You take the {aim.item === 'record' ? 'record' : 'clearance tag'} it carries.</p>}
-            <p className="act-confirm__line">{ACT_INFO[aim.act].does}</p>
-            <p className="act-confirm__line act-confirm__line--muted">
-              It takes effect at the end of turn {frame.turn + 1}. {GUARD_LINE}
-            </p>
-            {aimProblem && (
-              <p className="act-confirm__problem" role="alert" data-testid="act-problem">
-                {aimProblem}
-              </p>
-            )}
-            <p className="act-confirm__actions">
-              <button type="button" className="act-confirm__do" onClick={confirm} disabled={commandOf(aim) === null} data-testid="act-do">
-                Do it
-              </button>
-              <button type="button" onClick={() => setAim(null)} data-testid="act-cancel">
-                Not yet
-              </button>
-            </p>
+              )
+            })}
           </div>
-        )}
+
+          {aim && (
+            <div className="act-confirm" role="dialog" aria-label={ACT_INFO[aim.act].name} data-testid="act-confirm">
+              <p className="act-confirm__title">
+                {ACT_INFO[aim.act].name}
+                {cost !== null && <span className="act-confirm__cost"> · costs {cost} Dread</span>}
+              </p>
+              {firstArm.has(aim.act) && <p className="act-confirm__line act-confirm__line--hint">{ACT_INFO[aim.act].when}</p>}
+              {aim.act === 'shuffleShelf' && !aim.target && <p className="act-confirm__line act-confirm__line--target">Choose a shelf the agent can see: the ones outlined in red in the archive.</p>}
+              {aim.act === 'shuffleShelf' && aim.target && (
+                <p className="act-confirm__line act-confirm__line--target" data-testid="act-aimed">
+                  Shelf {aimedSlot?.designation ?? '?'}
+                  {aimedRoom ? ` in ${ROOM_TITLES[aimedRoom].title}` : ''}: the {aimedSlot?.item?.type === 'record' ? 'record' : 'clearance tag'} on it moves to another empty shelf in that room.
+                </p>
+              )}
+              {aim.act === 'takeCarried' && aim.item === null && (
+                <p className="act-confirm__choose">
+                  It carries a record and a clearance tag. Take which?
+                  <button type="button" onClick={() => setAim({ act: 'takeCarried', item: 'record' })} data-testid="take-record">
+                    The record
+                  </button>
+                  <button type="button" onClick={() => setAim({ act: 'takeCarried', item: 'clearanceTag' })} data-testid="take-tag">
+                    The clearance tag
+                  </button>
+                </p>
+              )}
+              {aim.act === 'takeCarried' && aim.item && <p className="act-confirm__line act-confirm__line--target">You take the {aim.item === 'record' ? 'record' : 'clearance tag'} it carries.</p>}
+              {aim.act === 'shiftCorridor' && <p className="act-confirm__line act-confirm__line--target">The route through the Forgotten Wing that is open now seals; the other opens.</p>}
+              <p className="act-confirm__line">{ACT_INFO[aim.act].does}</p>
+              <p className="act-confirm__line act-confirm__line--muted">
+                It takes effect at the end of turn {frame.turn + 1}. {GUARD_LINE}
+              </p>
+              {aimProblem && (
+                <p className="act-confirm__problem" role="alert" data-testid="act-problem">
+                  {aimProblem}
+                </p>
+              )}
+              <p className="act-confirm__actions">
+                <button type="button" className="act-confirm__do" onClick={confirm} disabled={commandOf(aim) === null} data-testid="act-do">
+                  {cost !== null ? `Do it · spend ${cost}` : 'Do it'}
+                </button>
+                <button type="button" onClick={() => setAim(null)} data-testid="act-cancel">
+                  Not yet
+                </button>
+              </p>
+            </div>
+          )}
           {latest && (
             <section className={`chain${latest.applied ? '' : ' chain--refused'}`} aria-label="Your last act and what followed" data-testid="chain">
               <h2 className="mission__side-title">Your act, turn {latest.turn}</h2>
@@ -414,7 +614,8 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                   <span className="chain__who">The archive</span> {latest.line.replace(/^Your act( was refused)?: /, latest.applied ? '' : 'Refused: ')}
                 </li>
                 <li data-step="response">
-                  <span className="chain__who">What it did next, by itself</span> {latest.respondedWith ? `Turn ${latest.respondedWith.turn}: ${latest.respondedWith.line}` : latest.applied ? 'Its plan has not changed yet: it has not noticed anything.' : 'Nothing changed in the archive.'}
+                  <span className="chain__who">What it did next, by itself</span>{' '}
+                  {latest.respondedWith ? `Turn ${latest.respondedWith.turn}: ${latest.respondedWith.line}` : latest.applied ? 'Its plan has not changed yet: it has not noticed anything.' : 'Nothing changed in the archive.'}
                 </li>
               </ol>
             </section>
@@ -440,5 +641,198 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
         </aside>
       </div>
     </section>
+  )
+}
+
+/** The ending in the archive's words, from the recorded reason only (never who caused it). */
+function endingLine(reason: string | null): string {
+  switch (reason) {
+    case 'verifiedRecordAtExit':
+      return 'The lights fail one by one behind it. Whatever 0417 says, it is out in the world now.'
+    case 'wrongRecord':
+      return 'It climbed out holding the wrong record. The real 0417 is still here, in the dark.'
+    case 'seizureLimit':
+      return 'Too much was taken from it. The archive keeps 0417.'
+    case 'keypadJammed':
+      return 'The vault sealed itself after too many wrong codes. 0417 stays where it sleeps.'
+    case 'turnLimit':
+      return 'Time ran out before it reached the stairs. The archive keeps 0417.'
+    case 'loop':
+    case 'stall':
+      return 'It stopped making progress. The archive keeps 0417.'
+    default:
+      return 'The record stops here.'
+  }
+}
+
+/** The Dread gauge: ten marks of brass and glass. Lit: Dread left. Glowing: reserved by an act on its way. Dark: spent. */
+function DreadGauge({ dread, max, reserved }: { readonly dread: number; readonly max: number; readonly reserved: number }) {
+  const previous = useRef(dread + reserved)
+  const [rising, setRising] = useState(false)
+  useEffect(() => {
+    const total = dread + reserved
+    if (total > previous.current) {
+      setRising(true)
+      const id = window.setTimeout(() => setRising(false), 1800)
+      previous.current = total
+      return () => window.clearTimeout(id)
+    }
+    previous.current = total
+    return undefined
+  }, [dread, reserved])
+  return (
+    <div className={`dread${rising ? ' dread--rising' : ''}`} data-testid="dread" data-dread={dread} data-reserved={reserved} data-coach-target="dread">
+      <p className="dread__label">
+        <span>Dread</span>
+        <span className="dread__value" aria-hidden="true">
+          {dread}
+          <span className="dread__max"> / {max}</span>
+        </span>
+      </p>
+      <div className="dread__marks" role="meter" aria-label="Dread" aria-valuemin={0} aria-valuemax={max} aria-valuenow={dread} aria-valuetext={`${dread} of ${max} Dread${reserved ? `, ${reserved} reserved for an act on its way` : ''}`}>
+        {Array.from({ length: max }, (_, i) => (
+          <span key={i} className={`dread__mark${i < dread ? ' dread__mark--lit' : i < dread + reserved ? ' dread__mark--reserved' : ''}`} />
+        ))}
+      </div>
+      <p className="dread__note">{reserved > 0 ? `${reserved} reserved for the act on its way.` : 'Refused acts cost nothing.'}</p>
+    </div>
+  )
+}
+
+/** The cinematic opening: lines out of the dark, then the brief. Click, Space, Enter or Escape shows it all at once. */
+function Opening({ agentName, reference, dread, skipped, onSkip, onBegin }: { readonly agentName: string; readonly reference: string; readonly dread: boolean; readonly skipped: boolean; readonly onSkip: () => void; readonly onBegin: () => void }) {
+  const lines = OPENING(agentName)
+  const button = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!skipped && (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter')) {
+        onSkip()
+        if (event.key !== 'Enter') event.preventDefault()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [skipped, onSkip])
+  useEffect(() => {
+    if (skipped) button.current?.focus({ preventScroll: true })
+  }, [skipped])
+  return (
+    <div className={`mission__brief mission__opening${skipped ? ' mission__opening--shown' : ''}`} data-testid="mission-opening" onClick={skipped ? undefined : onSkip}>
+      <p className="mission__brief-ref mission-card__ref">Experiment {reference}</p>
+      <div className="opening__lines" aria-live="polite">
+        {lines.map((line, i) => (
+          <p key={i} className="opening__line" style={{ '--i': i } as CSSProperties}>
+            {line}
+          </p>
+        ))}
+      </div>
+      <div className="opening__brief" style={{ '--i': lines.length } as CSSProperties}>
+        <h2 className="mission__brief-title">You are the Redactor.</h2>
+        <p>
+          <strong>{agentName}</strong> decides every turn by itself, from what it sees and remembers. It does not know you are here.
+        </p>
+        <p>
+          {dread ? (
+            <>
+              You have <strong>10 Dread</strong> to spend on three acts: shuffle a shelf, shift the corridor, take what it carries. Watch what it intends, then choose your moment.
+            </>
+          ) : (
+            <>
+              You have <strong>three acts</strong>, each once: shuffle a shelf, shift the corridor, take what it carries. Watch what it intends, then choose your moment.
+            </>
+          )}
+        </p>
+        <button
+          type="button"
+          ref={button}
+          className="button button--primary"
+          onClick={(event) => {
+            event.stopPropagation()
+            onBegin()
+          }}
+          data-testid="mission-begin"
+        >
+          Send it in
+        </button>
+        {!skipped && (
+          <button type="button" className="opening__skip" onClick={onSkip} data-testid="opening-skip">
+            Skip
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The first-time introduction: four short steps, each pointing at the part of the screen it explains. */
+function Coach({ step, onNext, onBack, onClose }: { readonly step: number; readonly onNext: () => void; readonly onBack: () => void; readonly onClose: () => void }) {
+  const s = COACH[step]
+  const next = useRef<HTMLButtonElement | null>(null)
+  const box = useRef<HTMLDivElement | null>(null)
+  useEffect(() => next.current?.focus({ preventScroll: true }), [step])
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+      if (event.key === 'Tab' && box.current) {
+        const items = [...box.current.querySelectorAll<HTMLElement>('button')]
+        const first = items[0]
+        const last = items[items.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last?.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first?.focus()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  if (!s) return null
+  return (
+    <div className={`coach coach--${s.id}`} role="dialog" aria-modal="true" aria-labelledby="coach-title" data-testid="coach" data-step={s.id} ref={box}>
+      <p className="coach__count">
+        How to play · {step + 1} of {COACH.length}
+      </p>
+      <h2 className="coach__title" id="coach-title">
+        {s.title}
+      </h2>
+      <p className="coach__line">{s.line}</p>
+      <p className="coach__actions">
+        {step > 0 && (
+          <button type="button" onClick={onBack} data-testid="coach-back">
+            Back
+          </button>
+        )}
+        <button type="button" className="coach__next" onClick={onNext} ref={next} data-testid="coach-next">
+          {step >= COACH.length - 1 ? 'Begin' : 'Next'}
+        </button>
+        <button type="button" className="coach__skip" onClick={onClose} data-testid="coach-close">
+          Skip introduction
+        </button>
+      </p>
+    </div>
+  )
+}
+
+/** The Forgotten Wing in outline, the moment the corridor shifts: which route sealed and which opened. */
+function CorridorDiagram({ from, to }: { readonly from: 'A' | 'B'; readonly to: 'A' | 'B' }) {
+  const route = (id: 'A' | 'B') => (id === 'A' ? 'M 20 60 L 20 18 L 140 18 L 140 60' : 'M 20 70 L 20 102 L 140 102 L 140 70')
+  return (
+    <figure className="mission__diagram" data-testid="corridor-diagram" data-from={from} data-to={to} aria-label={`The Forgotten Wing: the ${from === 'A' ? 'north' : 'south'} route sealed, the ${to === 'A' ? 'north' : 'south'} route opened`}>
+      <svg viewBox="0 0 160 120" width="160" height="120" aria-hidden="true">
+        <rect x="2" y="52" width="26" height="26" className="diagram__room" />
+        <rect x="132" y="52" width="26" height="26" className="diagram__room" />
+        <path d={route(from)} className="diagram__route diagram__route--sealed" />
+        <path d={route(to)} className="diagram__route diagram__route--open" />
+        <text x="15" y="94" className="diagram__label">Stacks</text>
+        <text x="145" y="94" className="diagram__label" textAnchor="middle">Records</text>
+        <g className="diagram__x" transform={`translate(80 ${from === 'A' ? 18 : 102})`}>
+          <path d="M -7 -7 L 7 7 M 7 -7 L -7 7" />
+        </g>
+      </svg>
+      <figcaption>Forgotten Wing · {from === 'A' ? 'north' : 'south'} sealed, {to === 'A' ? 'north' : 'south'} open</figcaption>
+    </figure>
   )
 }

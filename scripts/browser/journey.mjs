@@ -82,6 +82,9 @@ await runChecks(async (check) => {
   check('no retired Director wording on the mission screen', clean(await retired()), await retired())
   await shot('j-05-mission-entry')
   await p.click($('[data-testid=mission-begin]'))
+  // A first-time visitor: the four-step introduction comes first (intro.mjs checks it); close it to play.
+  await p.waitFor(`!!document.querySelector('[data-testid=coach]')`, 5000)
+  await p.click($('[data-testid=coach-close]'))
   for (const t0 = Date.now(); ; ) {
     const s = await mission()
     if (s.turn >= 14 || s.ended) break

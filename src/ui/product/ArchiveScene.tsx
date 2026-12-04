@@ -8,6 +8,7 @@ import type { GroundCell, ObjectCell, SceneLight, SquareFacts, WorldSheet } from
 import type { SpriteLoader } from '../sprites/spriteLoader'
 import { useSpriteStatus } from '../sprites/useSpriteStatus'
 import { ENTRANCE, ROOM_TITLES, dressingAt, themeAt, zoneOf } from './archiveRooms'
+import type { SceneEffect } from './sceneEffects'
 import './archiveScene.css'
 
 // The Null Archive as the client sees it in the recording: the agent's own view, drawn with the archive's art, seen
@@ -171,13 +172,15 @@ interface ArchiveSceneProps {
   readonly inspected?: Point | null
   /** Squares the client may choose right now (the shelves an act can be aimed at), marked; keys are "x,y". */
   readonly aims?: ReadonlySet<string> | null
+  /** One of the human's acts taking effect, drawn from its logged change (sceneEffects.ts); null for none. */
+  readonly effect?: SceneEffect | null
   /** The loader for the sheets. Defaults to the shared one (tests pass their own). */
   readonly loader?: SpriteLoader<WorldSheet>
 }
 
 const tileVars = (x: number, y: number) => ({ '--x': x, '--y': y })
 
-export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, moment = null, onSquare, inspected = null, aims = null, loader = worldLoader }: ArchiveSceneProps) {
+export function ArchiveScene({ view, look, previous = null, redactor = { active: false, level: 0 }, caption = null, presence = null, moment = null, onSquare, inspected = null, aims = null, effect = null, loader = worldLoader }: ArchiveSceneProps) {
   const sheets = [useSpriteStatus<WorldSheet>('ground', loader), useSpriteStatus<WorldSheet>('objects', loader), useSpriteStatus<WorldSheet>('redactor', loader)]
   const ready = sheets.every((status) => status === 'ready')
   const position = view.position
@@ -256,7 +259,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
 
   return (
     <div
-      className={`scene${ready ? '' : ' scene--fallback'}${redactor.active ? ' scene--redactor' : ''}${moment ? ` scene--${moment}` : ''}`}
+      className={`scene${ready ? '' : ' scene--fallback'}${redactor.active ? ' scene--redactor' : ''}${moment ? ` scene--${moment}` : ''}${effect ? ` scene--fx-${effect.kind}` : ''}`}
       style={style}
       role="group"
       aria-label={`The archive as the agent saw it at the start of turn ${view.turn}: ${view.visibleCount} squares in sight, ${view.rememberedCount} seen earlier${zone ? `, in ${ROOM_TITLES[zone].title}` : ''}`}
@@ -267,6 +270,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
       data-redactor={redactor.active ? 'active' : undefined}
       data-zone={zone ?? undefined}
       data-moment={moment ?? undefined}
+      data-effect={effect?.kind}
     >
       <div
         className="scene__world"
@@ -307,6 +311,7 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
                 const chosen = inspected !== null && inspected.x === x && inspected.y === y
                 return <span key={`aim-${key}`} className="scene__aim" style={tileVars(x ?? 0, y ?? 0) as CSSProperties} data-x={x} data-y={y} data-chosen={chosen ? '' : undefined} data-testid="scene-aim" />
               })}
+            {effect && <EffectLayer key={`fx-${effect.seq}`} effect={effect} />}
             <div className="scene__lights" aria-hidden="true">
               {lights.map((light, i) => (
                 <span
@@ -345,6 +350,48 @@ export function ArchiveScene({ view, look, previous = null, redactor = { active:
       )}
     </div>
   )
+}
+
+/**
+ * One act taking effect, drawn in the archive itself, from its logged change only. A refused act draws nothing in the
+ * world (the scene is dimmed instead, by its class): the world did not change.
+ */
+function EffectLayer({ effect }: { readonly effect: SceneEffect }) {
+  if (effect.kind === 'shuffle') {
+    const d = { '--dx': effect.to.x - effect.from.x, '--dy': effect.to.y - effect.from.y }
+    return (
+      <span className="scene-fx" aria-hidden="true" data-testid="scene-fx" data-fx="shuffle">
+        <span className="scene-fx__shelf scene-fx__shelf--from" style={tileVars(effect.from.x, effect.from.y) as CSSProperties} />
+        <span className="scene-fx__shelf scene-fx__shelf--to" style={tileVars(effect.to.x, effect.to.y) as CSSProperties} />
+        <span className={`scene-fx__ghost scene-fx__ghost--${effect.item}`} style={{ ...tileVars(effect.from.x, effect.from.y), ...d } as CSSProperties} />
+      </span>
+    )
+  }
+  if (effect.kind === 'corridor') {
+    return (
+      <span className="scene-fx" aria-hidden="true" data-testid="scene-fx" data-fx="corridor">
+        {effect.closing.map((p, i) => (
+          <span key={`c${p.x},${p.y}`} className="scene-fx__seal" style={{ ...tileVars(p.x, p.y), '--i': i } as CSSProperties} />
+        ))}
+        {effect.opening.map((p, i) => (
+          <span key={`o${p.x},${p.y}`} className="scene-fx__open" style={{ ...tileVars(p.x, p.y), '--i': i } as CSSProperties} />
+        ))}
+      </span>
+    )
+  }
+  if (effect.kind === 'take' && effect.at) {
+    const dx = effect.toward.x - effect.at.x
+    const dy = effect.toward.y - effect.at.y
+    const len = Math.max(1, Math.hypot(dx, dy))
+    const d = { '--dx': (dx / len) * 3.5, '--dy': (dy / len) * 3.5 }
+    return (
+      <span className="scene-fx" aria-hidden="true" data-testid="scene-fx" data-fx="take">
+        <span className={`scene-fx__token scene-fx__token--${effect.item}`} style={{ ...tileVars(effect.at.x, effect.at.y), ...d } as CSSProperties} />
+        <span className="scene-fx__hands" style={tileVars(effect.at.x, effect.at.y) as CSSProperties} />
+      </span>
+    )
+  }
+  return null
 }
 
 /**
