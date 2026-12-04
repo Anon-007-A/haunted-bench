@@ -1,16 +1,16 @@
 import { useMemo } from 'react'
 import type { RunAssessment, SkillName } from '../../engine'
 import { prepareRun, playRun } from '../runs'
-import { DIRECTOR_ACTS, planSummary, readPlan } from './experimentDesign'
+import { planSummary, readPlan } from './experimentDesign'
 import { compareRuns, comparisonVerdict, experimentOf, skillsResting, tallyActors } from './experimentRecord'
 import { experimentReference } from './testRun'
 import type { PlayRun, ShownTest } from './testRun'
 import './experiment.css'
 
 // The experiment record on the results page, before the skill-by-skill report: the conditions the human set, who
-// changed the archive (the agent, the Redactor, the Director), what the agent did after the Director's intervention,
-// and the same experiment without that intervention, for comparison. Everything comes from the event log; the
-// comparison is the engine playing the same seed, agent and conditions again without the request.
+// changed the archive (the agent, the Redactor's own rules, and the human's acts), what the agent did after each act,
+// and the same experiment without the acts, for comparison. Everything comes from the event log; the comparison is the
+// engine playing the same seed, agent and conditions again with none of the acts.
 
 const SKILL_NAMES: Readonly<Record<SkillName, string>> = { memory: 'Memory', planning: 'Planning', adaptability: 'Adaptability', recovery: 'Recovery' }
 const STATUS_WORDS: Readonly<Record<string, string>> = { pass: 'passed', fail: 'failed', not_tested: 'not tested' }
@@ -20,10 +20,11 @@ export function ExperimentReport({ test, play = playRun }: { readonly test: Show
   const scored = test.run.scored
   const experiment = experimentOf(test.run.events)
   const tally = useMemo(() => (replay ? tallyActors(replay) : null), [replay])
-  const director = tally?.director ?? null
-  // The counterfactual: only worth playing when the human intervened.
+  const acts = tally?.acts ?? []
+  const acted = acts.length > 0
+  // The counterfactual: only worth playing when the human acted.
   const without = useMemo(() => {
-    if (!director || !scored.ok) return null
+    if (!acted || !scored.ok) return null
     try {
       const events = play(test.reference.seed, test.agent.personality, true, { plan: experiment.plan, requests: [] })
       const run = prepareRun(events)
@@ -31,13 +32,14 @@ export function ExperimentReport({ test, play = playRun }: { readonly test: Show
     } catch {
       return null
     }
-  }, [director, scored, play, test.reference.seed, test.agent.personality, experiment.plan])
+  }, [acted, scored, play, test.reference.seed, test.agent.personality, experiment.plan])
   if (!replay || !tally || !scored.ok) return null
   const assessment: RunAssessment = scored
-  const resting = skillsResting(assessment, director)
+  const resting = skillsResting(assessment, acts)
+  const applied = acts.filter((act) => act.applied).length
   const comparison = without ? compareRuns(assessment, without) : null
   return (
-    <section className="exp-report" aria-labelledby="exp-report-title" data-testid="experiment-report" data-modified={director ? 'director' : 'none'}>
+    <section className="exp-report" aria-labelledby="exp-report-title" data-testid="experiment-report" data-modified={acted ? 'director' : 'none'}>
       <header className="exp-report__header">
         <p className="exp-report__ref mission-card__ref">Experiment {experimentReference(test.reference.seed)}</p>
         <h2 className="exp-report__title" id="exp-report-title">
@@ -46,9 +48,9 @@ export function ExperimentReport({ test, play = playRun }: { readonly test: Show
         <p className="exp-report__conditions" data-testid="report-conditions">
           Conditions you set: <strong>{planSummary(experiment.plan)}</strong>. Challenging: {readPlan(experiment.plan).challenges.join(', ')}.
         </p>
-        {director && (
+        {acted && (
           <p className="exp-report__stamp" data-testid="report-modified">
-            Director-modified: one disruption in this run was yours, not the Redactor’s.
+            Changed by you: {applied === 0 ? 'none of your acts changed the archive' : `${applied} disruption${applied === 1 ? ' in this run was' : 's in this run were'} yours`}, not the Redactor’s own rules.
           </p>
         )}
       </header>
@@ -77,36 +79,45 @@ export function ExperimentReport({ test, play = playRun }: { readonly test: Show
           {tally.redactor.refused > 0 && <p className="hint">{tally.redactor.refused} more refused by the Solvability Guard.</p>}
         </section>
         <section className="exp-report__actor exp-report__actor--director" aria-label="What you did" data-testid="report-director">
-          <h3 className="exp-report__actor-name">You, the Director</h3>
-          {director ? (
-            <p>
-              Turn {director.turn}: {DIRECTOR_ACTS[director.act].name}. {director.applied ? 'It changed the archive.' : 'The Solvability Guard refused it: nothing changed.'}
-            </p>
+          <h3 className="exp-report__actor-name">You, the Redactor</h3>
+          {acted ? (
+            <ul>
+              {acts.map((act) => (
+                <li key={act.eventIds[0]}>
+                  Turn {act.turn}: {act.line}
+                </li>
+              ))}
+            </ul>
           ) : (
-            <p>You did not intervene. Every disruption in this run came from the Redactor’s rules.</p>
+            <p>You did not act. Every disruption in this run came from the Redactor’s own rules.</p>
           )}
         </section>
       </div>
 
-      {director && (
+      {acted && (
         <section className="exp-report__after" aria-labelledby="exp-after-title" data-testid="report-after">
           <h3 className="exp-report__subtitle" id="exp-after-title">
-            After your intervention
+            After your acts
           </h3>
-          <p className="hint">What the agent did next, as recorded. It was not told about your intervention; it could only find out by looking.</p>
-          <ol className="exp-report__turns">
-            {director.after.map((entry) => (
-              <li key={entry.turn}>
-                <span className="exp-report__turn">Turn {entry.turn}</span> {entry.lines.join(' ')}
-              </li>
-            ))}
-          </ol>
+          <p className="hint">What the agent did next, as recorded. It was never told about your acts; it could only find out by looking.</p>
+          {acts.map((act) => (
+            <div key={act.eventIds[0]} className="exp-report__after-act">
+              <p className="exp-report__after-title">After turn {act.turn}</p>
+              <ol className="exp-report__turns">
+                {act.after.map((entry) => (
+                  <li key={entry.turn}>
+                    <span className="exp-report__turn">Turn {entry.turn}</span> {entry.lines.join(' ')}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
           {resting.length > 0 ? (
             <p data-testid="report-resting">
-              The {resting.map((s) => SKILL_NAMES[s]).join(' and ')} verdict{resting.length === 1 ? ' rests' : 's rest'} partly on your intervention: they judge how the agent responded to a change you made.
+              The {resting.map((s) => SKILL_NAMES[s]).join(' and ')} verdict{resting.length === 1 ? ' rests' : 's rest'} partly on your acts: they judge how the agent responded to a change you made.
             </p>
           ) : (
-            <p data-testid="report-resting">No skill verdict cites your intervention’s events.</p>
+            <p data-testid="report-resting">No skill verdict cites the events of your acts.</p>
           )}
         </section>
       )}
@@ -114,9 +125,9 @@ export function ExperimentReport({ test, play = playRun }: { readonly test: Show
       {comparison && (
         <section className="exp-report__compare" aria-labelledby="exp-compare-title" data-testid="report-compare">
           <h3 className="exp-report__subtitle" id="exp-compare-title">
-            The same experiment without your intervention
+            The same experiment without your acts
           </h3>
-          <p className="hint">Same seed, same agent, same conditions, played again by the engine without your request. The difference is what your intervention changed.</p>
+          <p className="hint">Same seed, same agent, same conditions, played again by the engine with none of your acts. The difference is what your acts changed.</p>
           <p className="exp-report__verdict" data-testid="report-verdict">
             {comparisonVerdict(comparison)}
           </p>
@@ -124,8 +135,8 @@ export function ExperimentReport({ test, play = playRun }: { readonly test: Show
             <thead>
               <tr>
                 <th scope="col" />
-                <th scope="col">With your intervention</th>
-                <th scope="col">Without it</th>
+                <th scope="col">With your acts</th>
+                <th scope="col">Without them</th>
               </tr>
             </thead>
             <tbody>

@@ -101,7 +101,7 @@ describe('what each route shows', () => {
       const html = page(hash)
       expect(html).toContain('class="shell"')
       expect(html).toContain('aria-labelledby="entrance-title"')
-      expect(html).toContain('<a class="entrance__begin" href="#/register">Register an agent</a>')
+      expect(html).toContain('<a class="entrance__begin" href="#/register" data-testid="entrance-start">Register an agent to begin</a>')
       const footer = html.slice(html.indexOf('<footer'))
       expect(footer).toContain('<a href="#/dev/map">Map inspector</a>')
       expect(footer).toContain('<a href="#/dev/replay">Run replay</a>')

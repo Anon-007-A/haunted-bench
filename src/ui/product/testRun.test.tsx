@@ -77,7 +77,7 @@ describe('a fresh seed', () => {
 })
 
 describe('starting a test', () => {
-  it('runs the mission to the end with the chosen personality and the Ghost Director on, through the shared pipeline', () => {
+  it('runs the mission to the end with the chosen personality and the Redactor on, through the shared pipeline', () => {
     for (const personality of ['neutral', 'cautious', 'bold', 'methodical'] as const) {
       const store = new FakeStore()
       const result = startTest(store, { ...PROFILE, personality }, 42)
@@ -252,7 +252,7 @@ describe('the results page', () => {
     expect(testId(html, 'origin-text')).toBe('Test completed just now. The engine ran the whole test before this page was shown.')
     expect(html).toContain('<p class="registered__name">Night Clerk</p>')
     expect(html).toMatch(/data-testid="run-agent"[\s\S]*?agent-mark agent-mark--diamond agent-mark--small" style="--agent-colour:var\(--hb-agent-verdigris\)"/)
-    expect(testId(html, 'test-reference')).toBe('Test reference: seed 42, Ghost Director on.')
+    expect(testId(html, 'test-reference')).toBe('Test reference: experiment EXP-0000000042, seed 42.')
     expect(testId(html, 'save-state')).toBe('Saved on this device. Reloading this page will restore this test.')
     // The shared report in its client form: the full assessment with its cited events in plain words, and no developer
     // replay (it shows the hidden world); the client watches its own recording instead.
@@ -284,7 +284,7 @@ describe('the results page', () => {
     expect(html).toContain('<p class="hint">Bold personality</p>')
     expect(testId(html, 'look-not-recorded')).toMatch(/appearance is not saved with a test/)
     expect(html).not.toMatch(/data-testid="run-agent"[\s\S]{0,200}agent-mark/)
-    expect(testId(html, 'test-reference')).toBe('Test reference: seed 7, Ghost Director on.')
+    expect(testId(html, 'test-reference')).toBe('Test reference: experiment EXP-0000000007, seed 7.')
     expect(html).not.toContain('data-testid="save-state"')
     expect(html).toContain('aria-label="Results"')
   })
@@ -330,7 +330,7 @@ describe('the results page', () => {
     store.failWrites = null
     const html = page('#/results', { test, store })
     expect(html).toContain('data-origin="completed"')
-    expect(testId(html, 'test-reference')).toBe('Test reference: seed 42, Ghost Director on.')
+    expect(testId(html, 'test-reference')).toBe('Test reference: experiment EXP-0000000042, seed 42.')
     expect(html).not.toContain('Earlier Agent')
   })
   it('the briefing offers the start button in the app', () => {

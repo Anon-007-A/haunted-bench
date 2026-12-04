@@ -1,5 +1,5 @@
 // Browser check for the mission screen (#/mission): you are the Redactor while the built-in agent plays the archive a
-// turn at a time. Seed 3, the neutral agent, the "Control: no Redactor" experiment (the archive's own rules off), so
+// turn at a time. Seed 3, the neutral agent, the "Only your acts" experiment (the archive's own rules off), so
 // every change to the archive is the agent's or yours.
 //
 // It checks, on the real page: the opening brief; the engine stepping; the agent's intention on the scene; a turning

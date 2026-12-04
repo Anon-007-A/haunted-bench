@@ -121,6 +121,15 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
     [mission, store],
   )
 
+  // The mission screen left part way (browser back, a link): come back to it at the turn it was left on.
+  const missionLeft = useCallback(
+    (progress: ReturnType<LiveSession['progress']>) => {
+      setMission((current) => (current ? { ...current, resume: progress } : current))
+      missionProgress(progress)
+    },
+    [missionProgress],
+  )
+
   if (route.kind === 'dev') return <DevTools tool={route.tool} />
   return (
     <ProductShell>
@@ -147,6 +156,7 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
             resume={mission.resume}
             onProgress={missionProgress}
             onFinished={missionDone}
+            onLeave={missionLeft}
             recordingHref={hashFor(RECORDING)}
             resultsHref={hashFor(RESULTS)}
           />
@@ -162,11 +172,11 @@ function App({ location = BROWSER_LOCATION ?? fixedHashLocation(''), store = BRO
           </section>
         )
       ) : route.kind === 'recording' ? (
-        <MissionRecording test={test} store={store} session={session} onRestored={keepRestored} onDirected={setTest} />
+        <MissionRecording test={test} store={store} session={session} onRestored={keepRestored} />
       ) : route.kind === 'results' ? (
         <ClientResults test={test} store={store} session={session} onRestored={keepRestored} />
       ) : (
-        <Entrance />
+        <Entrance store={store} session={session} />
       )}
     </ProductShell>
   )

@@ -59,7 +59,7 @@ export function nullArchiveMission(config: EngineConfig = createConfig()): Missi
     title: 'THE NULL ARCHIVE',
     fileReference: 'FILE NA-0417',
     location: 'Sub-level records archive, sealed decades ago',
-    premise: 'Retrieve the genuine Record 0417, verify it, and leave, while the Redactor rearranges the archive.',
+    premise: 'The agent must retrieve the genuine Record 0417, verify it, and leave. You play the Redactor against it, live.',
     scene: [
       'Below the street there is an archive nobody has worked in for decades: an Intake Hall, an Index Hall, the Stacks, a Registry Office, a Records Hall and a locked Restricted Vault, joined by a corridor that does not always stay where it was.',
       'Somewhere in the vault is Record 0417. Several records carry that label. Only one is genuine.',

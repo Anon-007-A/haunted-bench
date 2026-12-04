@@ -474,6 +474,33 @@
   margin: 0;
 }
 
+/* The four steps of a test, under the way in: numbered, the step's name in bold, its detail after it. */
+.lobby__steps {
+  margin: 0.2rem 0 0;
+  padding: 0.6rem 0 0 1.4rem;
+  border-top: 1px solid var(--hb-border);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--hb-text-soft);
+}
+.lobby__steps li::marker {
+  color: var(--hb-accent);
+}
+.lobby__steps li {
+  overflow-wrap: anywhere;
+}
+.lobby__step-name {
+  font-weight: 700;
+}
+.lobby__step-name::after {
+  content: ' ·';
+  font-weight: 400;
+}
+.lobby__agent-line {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--hb-text-muted);
+}
 .lobby__way-in {
   display: grid;
   gap: 0.6rem;

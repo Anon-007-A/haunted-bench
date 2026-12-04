@@ -59,7 +59,7 @@ export const REDACTOR_VERBS: Readonly<Record<string, { readonly did: string; rea
   R3: { did: 'shifted the corridor: one route closed and the other opened', tried: 'shift the corridor' },
   R5: { did: 'took an item out of the agent’s hands and put it in Lost Property', tried: 'take an item out of the agent’s hands' },
 }
-/** What the Experiment Director's interventions do, in the same words as the Redactor's (kind only: no item, no shelf). */
+/** What the human's acts do (D1–D3; D1 and D2 also as the older one-token experiments recorded them), kind only: no item, no shelf. */
 export const DIRECTOR_VERBS: Readonly<Record<string, { readonly did: string; readonly tried: string }>> = {
   D1: { did: 'shuffled the Stacks: an item there was moved to a different shelf', tried: 'shuffle the Stacks' },
   D2: { did: 'shifted the corridor: one route closed and the other opened', tried: 'shift the corridor' },
@@ -174,12 +174,12 @@ export function feedForTurn(replay: Replay, turn: number): FeedTurn {
         lines.push({ seq: event.seq, tone: 'told', text: describeFeedback(event.feedback, observation) })
         break
       case 'GhostIntervention':
-        if (isDirectorRule(event.ruleId)) lines.push({ seq: event.seq, tone: 'director', text: `Your intervention: you ${directorDid(event)}.` })
+        if (isDirectorRule(event.ruleId)) lines.push({ seq: event.seq, tone: 'director', text: `Your act: you ${directorDid(event)}.` })
         else lines.push({ seq: event.seq, tone: 'redactor', text: `The Redactor ${verbsFor(event.ruleId).did}.` })
         break
       case 'InterventionSuppressed':
         if (isDirectorRule(event.ruleId)) {
-          lines.push({ seq: event.seq, tone: 'directorRefused', text: `Your intervention was refused: ${directorRefusal(event)} Nothing changed.` })
+          lines.push({ seq: event.seq, tone: 'directorRefused', text: `Your act was refused: ${directorRefusal(event)} Nothing changed.` })
           break
         }
         lines.push({ seq: event.seq, tone: 'redactorRefused', text: `The Redactor tried to ${verbsFor(event.ruleId).tried}, but the change was refused because it would have made the mission impossible. Nothing changed.` })

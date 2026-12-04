@@ -106,7 +106,7 @@ await runChecks(async (check) => {
 
   // 5. The evidence.
   const feed = await p.eval(`[...document.querySelectorAll('[data-testid=spike-feed] [data-tone=director]')].map((li) => li.innerText)`)
-  check('the feed records it as yours, in the Director’s tone', feed.length === 1 && /Your intervention: you shifted the corridor/.test(feed[0]), feed)
+  check('the feed records it as yours, in the Director’s tone', feed.length === 1 && /Your act: you shifted the corridor/.test(feed[0]), feed)
   const counts = await p.eval(`document.querySelector('[data-testid=spike-counts]').innerText`)
   check('agent, Redactor and Director are counted apart (the archive’s own rules are off, so no Redactor events)', /Redactor events 0 · Director events 1/.test(counts), counts)
 

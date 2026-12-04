@@ -4,7 +4,7 @@ import { AgentMark } from './AgentPreview'
 import { currentAgent } from './currentAgent'
 import { PERSONALITY_INFO } from './personalityInfo'
 import type { SessionAgent } from './registrationModel'
-import { restoreLastRun } from './testRun'
+import { experimentReference, restoreLastRun } from './testRun'
 import type { PlayRun, RestoreResult, ShownTest } from './testRun'
 import './missions.css'
 import './product.css'
@@ -71,7 +71,7 @@ export function TestHeader({ test, store, session, page }: { readonly test: Show
       )}
 
       <p className="hint" data-testid="test-reference">
-        Test reference: seed {reference.seed}, Ghost Director {reference.ghost ? 'on' : 'off'}.
+        Test reference: experiment {experimentReference(reference.seed)}, seed {reference.seed}{reference.ghost ? '' : ', with the Redactor off'}.
       </p>
 
       {test.origin === 'completed' &&

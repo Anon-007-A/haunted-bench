@@ -6,8 +6,7 @@ import type { Experiment, ExperimentPlan } from '../../engine'
 import { FakeStore } from '../../storage/fakeStore'
 import { loadLastRun } from '../../storage/lastRun'
 import { fixedHashLocation } from '../routing/hashLocation'
-import { playRun, prepareRun } from '../runs'
-import { opportunityAt } from './DirectorConsole'
+import { playLiveAgain, playRun, prepareRun } from '../runs'
 import { ExperimentDesigner } from './ExperimentDesigner'
 import { ExperimentReport } from './ExperimentReport'
 import { compareRuns, comparisonVerdict, experimentOf, skillsResting, tallyActors } from './experimentRecord'
@@ -15,9 +14,8 @@ import { PRESETS, presetOf, readPlan } from './experimentDesign'
 import { feedForTurn, redactorSoFar } from './missionFeed'
 import { recordingMoments } from './recordingMoments'
 import { glimpseStarts } from './redactorPresence'
-import { interveneInTest, startTest } from './testRun'
+import { finishLiveTest, restoreLastRun, startTest } from './testRun'
 import type { CompletedTest } from './testRun'
-import { buildAgentView } from '../agentViewModel'
 
 const decode = (html: string) => html.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 const PROFILE = { version: 1 as const, name: 'Night Clerk', personality: 'neutral' as const, look: { colour: 'verdigris' as const, symbol: 'diamond' as const } }
@@ -48,85 +46,107 @@ describe('the preparation station', () => {
     const briefing = decode(renderToStaticMarkup(<App location={fixedHashLocation('#/missions/null-archive')} store={new FakeStore({ 'haunted-bench:agent': JSON.stringify(PROFILE) })} />))
     expect(briefing).toContain('data-testid="experiment-designer"')
     expect(briefing).toContain('Deploy the agent')
-    expect(briefing).not.toMatch(/\blive\b/i)
+    // The briefing says what the client will do: play the Redactor, live. The old one-token Director is not offered.
+    expect(briefing).toContain('play the Redactor against it, live')
+    expect(briefing).not.toMatch(/Experiment Director|Director-modified|intervention token/i)
   })
 })
 
-describe('deploying and intervening', () => {
+describe('deploying, and the acts in the record', () => {
   const store = new FakeStore()
-  const started = startTest(store, PROFILE, 3, playRun, plain({ rules: ['R1', 'R2'], intensity: 'severe', lighting: 'lit' }))
+  const PLAN: ExperimentPlan = { rules: ['R1', 'R2'], intensity: 'severe', lighting: 'lit' }
+  const started = startTest(store, PROFILE, 3, playRun, plain(PLAN))
   if (!started.ok) throw new Error(started.message)
   const deployed: CompletedTest = started.test
+  // An experiment saved by the retired one-token Director (before live missions): its single request is part of its input.
+  const oneToken = (act: 'shiftCorridor' | 'shuffleShelves', where = new FakeStore()) => {
+    const run = startTest(where, PROFILE, 3, playRun, { plan: PLAN, requests: [{ turn: 45, act }] })
+    if (!run.ok || !run.test.run.replay) throw new Error('no run')
+    return run.test
+  }
 
   it('the experiment is the run’s input: recorded in RunStarted and in the saved reference, and it restores', () => {
     expect(experimentOf(deployed.run.events).plan.rules).toEqual(['R1', 'R2'])
     const load = loadLastRun(store)
-    expect(load.status === 'loaded' && load.lastRun.experiment).toEqual(plain({ rules: ['R1', 'R2'], intensity: 'severe', lighting: 'lit' }))
+    expect(load.status === 'loaded' && load.lastRun.experiment).toEqual(plain(PLAN))
   })
 
-  it('an intervention plays the same experiment again with the request: identical before its turn, recorded, saved; one token only', () => {
-    const directed = interveneInTest(store, deployed, { turn: 45, act: 'shiftCorridor' })
-    if (!directed.ok) throw new Error(directed.message)
+  it('an older one-token experiment still restores exactly from its saved reference, and its recording has no Director console', () => {
+    const saved = new FakeStore({ 'haunted-bench:agent': JSON.stringify(PROFILE) })
+    const directed = oneToken('shiftCorridor', saved)
     const before = (events: readonly { turn: number }[]) => events.slice(1).filter((e) => e.turn < 45)
-    expect(before(directed.test.run.events)).toEqual(before(deployed.run.events))
-    expect(directed.test.reference.experiment?.requests).toEqual([{ turn: 45, act: 'shiftCorridor' }])
-    const load = loadLastRun(store)
-    expect(load.status === 'loaded' && load.lastRun.fingerprint).toBe(hashLog(directed.test.run.events))
-    const again = interveneInTest(store, directed.test, { turn: 60, act: 'shuffleShelves' })
-    expect(again.ok).toBe(false)
-    const late = interveneInTest(store, deployed, { turn: deployed.run.replay?.lastTurn ?? 0, act: 'shuffleShelves' })
-    expect(late.ok).toBe(false)
+    expect(before(directed.run.events)).toEqual(before(deployed.run.events))
+    const restored = restoreLastRun(saved)
+    expect(restored.status).toBe('restored')
+    expect(restored.status === 'restored' && restored.test.reference.experiment?.requests).toEqual([{ turn: 45, act: 'shiftCorridor' }])
+    expect(restored.status === 'restored' && hashLog(restored.test.run.events)).toBe(hashLog(directed.run.events))
+    const html = decode(renderToStaticMarkup(<App location={fixedHashLocation('#/recording')} store={saved} />))
+    expect(html).toContain('data-testid="recording"')
+    expect(html).not.toMatch(/data-testid="director|Experiment Director|intervention held|Intervene now/)
   })
 
-  it('the feed, the moments, the Redactor’s tally and its glimpses keep the Director’s act apart from the Redactor’s', () => {
-    const directed = interveneInTest(new FakeStore(), deployed, { turn: 45, act: 'shuffleShelves' })
-    if (!directed.ok || !directed.test.run.replay) throw new Error('no run')
-    const replay = directed.test.run.replay
+  it('the feed, the moments, the Redactor’s tally and its glimpses keep the human’s act apart from the Redactor’s', () => {
+    const directed = oneToken('shuffleShelves')
+    const replay = directed.run.replay
+    if (!replay) throw new Error('no run')
     const lines = feedForTurn(replay, 45).lines
-    expect(lines.filter((l) => l.tone === 'director').map((l) => l.text)).toEqual(['Your intervention: you shuffled the Stacks: an item there was moved to a different shelf.'])
+    expect(lines.filter((l) => l.tone === 'director').map((l) => l.text)).toEqual(['Your act: you shuffled the Stacks: an item there was moved to a different shelf.'])
     expect(lines.some((l) => l.tone === 'redactor' && /shuffled/.test(l.text))).toBe(false)
     const original = deployed.run.replay
     if (!original) throw new Error('no run')
     expect(redactorSoFar(replay, 45)).toEqual(redactorSoFar(original, 45))
-    expect(recordingMoments(replay).filter((m) => m.kind === 'director')).toEqual([{ turn: 45, kind: 'director', label: 'Your intervention: shuffle the Stacks' }])
+    expect(recordingMoments(replay).filter((m) => m.kind === 'director')).toEqual([{ turn: 45, kind: 'director', label: 'Your act: shuffle the Stacks' }])
     expect(glimpseStarts(replay).some((s) => s.turn === 45 && s.room === null && !glimpseStarts(original).some((o) => o.turn === 45))).toBe(false)
   })
 
-  it('the experiment record tells the actors apart, cites only the log, and compares with the run without the intervention', () => {
-    const directed = interveneInTest(new FakeStore(), deployed, { turn: 45, act: 'shiftCorridor' })
-    if (!directed.ok || !directed.test.run.replay || !directed.test.run.scored.ok || !deployed.run.scored.ok) throw new Error('no run')
-    const tally = tallyActors(directed.test.run.replay)
-    expect(tally.director).toMatchObject({ turn: 45, act: 'shiftCorridor' })
+  it('the experiment record tells the actors apart, cites only the log, and compares with the run without the acts', () => {
+    const directed = oneToken('shiftCorridor')
+    if (!directed.run.replay || !directed.run.scored.ok || !deployed.run.scored.ok) throw new Error('no run')
+    const tally = tallyActors(directed.run.replay)
+    expect(tally.acts).toHaveLength(1)
+    expect(tally.acts[0]).toMatchObject({ turn: 45, ruleId: 'D2' })
     expect(tally.redactor.changes.every((c) => !c.ruleId.startsWith('D'))).toBe(true)
-    expect(tally.director?.after.length).toBeGreaterThan(0)
-    for (const skill of skillsResting(directed.test.run.scored, tally.director)) {
-      expect(directed.test.run.scored.skills.find((s) => s.skill === skill)?.evidence.some((id) => tally.director?.eventIds.includes(id))).toBe(true)
+    expect(tally.acts[0]?.after.length).toBeGreaterThan(0)
+    for (const skill of skillsResting(directed.run.scored, tally.acts)) {
+      expect(directed.run.scored.skills.find((s) => s.skill === skill)?.evidence.some((id) => tally.acts.some((act) => act.eventIds.includes(id)))).toBe(true)
     }
-    const comparison = compareRuns(directed.test.run.scored, deployed.run.scored)
+    const comparison = compareRuns(directed.run.scored, deployed.run.scored)
     expect(comparison.turns.without).toBe(deployed.run.scored.mission.turns)
-    expect(comparisonVerdict(comparison)).toMatch(/^Your intervention changed/)
+    expect(comparisonVerdict(comparison)).toMatch(/^Your acts changed/)
     const same = compareRuns(deployed.run.scored, deployed.run.scored)
     expect(comparisonVerdict(same)).toMatch(/changed nothing that was measured/)
-    const html = decode(renderToStaticMarkup(<ExperimentReport test={directed.test} />))
+    const html = decode(renderToStaticMarkup(<ExperimentReport test={directed} />))
     expect(html).toContain('data-modified="director"')
-    expect(html).toContain('Turn 45: Shift the corridor.')
-    expect(html).toContain('The same experiment without your intervention')
+    expect(html).toContain('You, the Redactor')
+    expect(html).toContain('Turn 45: Your act: you shifted the corridor')
+    expect(html).toContain('The same experiment without your acts')
+    expect(html).not.toMatch(/Director|intervention/)
     expect(html).not.toMatch(/genuine|decoy|filler|\btarget\b|NA-0417-|CL2-/i)
   })
 
-  it('without an intervention the record says so, and plays no comparison', () => {
-    const html = decode(renderToStaticMarkup(<ExperimentReport test={deployed} play={() => { throw new Error('should not be played') }} />))
-    expect(html).toContain('data-modified="none"')
-    expect(html).toContain('You did not intervene.')
-    expect(html).not.toContain('data-testid="report-compare"')
+  it('a live mission’s record lists every act, each by what it really was (a take is a take), applied or refused', () => {
+    const plan: ExperimentPlan = { rules: [], intensity: 'standard', lighting: 'lit' }
+    const commands = [
+      { turn: 58, act: 'takeCarried' as const },
+      { turn: 201, act: 'shiftCorridor' as const },
+    ]
+    const events = playLiveAgain(3, 'neutral', plan, commands)
+    const finished = finishLiveTest(new FakeStore(), { name: 'Night Clerk', personality: 'neutral', look: null }, 3, plan, events)
+    if (!finished.ok || !finished.test.run.replay) throw new Error('no run')
+    const tally = tallyActors(finished.test.run.replay)
+    expect(tally.acts.map((act) => `${act.ruleId}@${act.turn}`)).toEqual(['D3@58', 'D2@201'])
+    expect(tally.acts[0]?.line).toBe('Your act: you took what the agent was carrying and put it in Lost Property.')
+    const html = decode(renderToStaticMarkup(<ExperimentReport test={finished.test} />))
+    expect(html).toContain('Turn 58: Your act: you took what the agent was carrying and put it in Lost Property.')
+    expect(html).toContain('Turn 201: Your act')
+    expect(html).not.toMatch(/Shuffle the Stacks|Director|intervention/)
   })
 
-  it('the console suggests a moment only from the view: the Stacks, the Wing, near the vault, or just after the Redactor acted', () => {
-    const replay = deployed.run.replay
-    if (!replay) throw new Error('no run')
-    expect(opportunityAt(buildAgentView(replay, 45), false)).toMatch(/Stacks/)
-    expect(opportunityAt(buildAgentView(replay, 2), false)).toBeNull()
-    expect(opportunityAt(buildAgentView(replay, 2), true)).toMatch(/Redactor has just acted/)
+  it('without an act the record says so, and plays no comparison', () => {
+    const html = decode(renderToStaticMarkup(<ExperimentReport test={deployed} play={() => { throw new Error('should not be played') }} />))
+    expect(html).toContain('data-modified="none"')
+    expect(html).toContain('You did not act.')
+    expect(html).not.toContain('data-testid="report-compare"')
   })
 })
 

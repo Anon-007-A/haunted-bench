@@ -153,7 +153,7 @@ export function LiveSpike() {
             look={null}
             previous={previous}
             moment={directed ? 'director' : null}
-            caption={directed ? { kind: 'director', title: 'Your intervention', line: 'The corridor shifted: one route closed and the other opened.' } : null}
+            caption={directed ? { kind: 'director', title: 'Your act', line: 'The corridor shifted: one route closed and the other opened.' } : null}
           />
         </div>
       )}

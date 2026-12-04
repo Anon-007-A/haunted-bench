@@ -57,7 +57,8 @@ await runChecks(async (check) => {
   for (const n of truth.numbers) check(`the limit ${n} from the engine configuration is shown`, shown.limits.includes(String(n)))
   check('the four skills are listed', JSON.stringify(shown.skills) === JSON.stringify(['Memory', 'Planning', 'Adaptability', 'Recovery']), shown.skills)
   check('the chosen personality is named', shown.personality === 'Methodical', shown.personality)
-  check('the word "live" is never used', !/\blive\b/i.test(shown.text))
+  // Since the live mission (Task 4), the client plays the Redactor while the agent works: the briefing says so.
+  check('the briefing says the mission is played live, with you as the Redactor', /play the Redactor against it, live\./.test(shown.text) && /In this test, you are the Redactor\./.test(shown.text))
   const begin = await p.eval(`(() => { const b = document.querySelector('[data-testid=begin-test]'); return { disabled: b.disabled, note: document.getElementById(b.getAttribute('aria-describedby'))?.textContent } })()`)
   check('"Deploy the agent" is available, and says the agent plays a turn at a time and you may act against it (running it is checked in results.mjs)', !begin.disabled && /one turn at a time/.test(begin.note ?? ''), begin)
   await p.eval('window.scrollTo(0, 0)')

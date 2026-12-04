@@ -58,7 +58,7 @@ await runChecks(async (check) => {
   check('the results open at the top of the page, with the header in view', (await p.eval(`Math.round(scrollY)`)) === 0 && (await p.eval(`document.querySelector('[data-testid=run-origin]').getBoundingClientRect().top`)) >= 0)
   check('the seed came from crypto.getRandomValues (one call), never Math.random', rv1.calls === 1 && rv1.math === 0 && ref1?.seed === rv1.last, rv1)
   check('labelled as completed just now, with the agent and its appearance', first?.origin === 'completed' && /^Test completed just now/.test(first.originText ?? '') && first.agent === 'Night Clerk' && first.mark, first)
-  check('the reference names the seed and the Ghost Director on', first?.reference === `Test reference: seed ${rv1.last}, Ghost Director on.`, first?.reference)
+  check('the reference names the experiment and its seed', first?.reference === `Test reference: experiment EXP-${String(rv1.last).padStart(10, '0')}, seed ${rv1.last}.`, first?.reference)
   check('it says the test is saved, and the full report is shown', /^Saved on this device/.test(first?.save ?? '') && first.report, first?.save)
   // Since the experiment pass the reference also holds the experiment (its plan and the Director's requests): a run's input.
   check('storage holds exactly the reference: six fields, the experiment (the standard plan, no request) and the acts given (none)', ref1 && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'commands', 'experiment', 'fingerprint', 'ghost', 'personality', 'seed', 'version']) && Array.isArray(ref1.commands) && ref1.commands.length === 0 && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
@@ -123,7 +123,7 @@ await runChecks(async (check) => {
   await p.shot('5b-03-results-not-saved-1440')
   await p.open('#/results')
   const afterFail = await header()
-  check('after a reload the EARLIER saved test is shown, labelled restored, not the unsaved one', afterFail?.origin === 'restored' && afterFail.reference === `Test reference: seed ${second.seed}, Ghost Director on.` && rv3.last !== second.seed, { shown: afterFail?.reference, unsavedSeed: rv3.last })
+  check('after a reload the EARLIER saved test is shown, labelled restored, not the unsaved one', afterFail?.origin === 'restored' && afterFail.reference === `Test reference: experiment EXP-${String(second.seed).padStart(10, '0')}, seed ${second.seed}.` && rv3.last !== second.seed, { shown: afterFail?.reference, unsavedSeed: rv3.last })
 
   // ---- 5. A different current agent: the saved test keeps its own identity ----
   await p.eval(`localStorage.setItem(${JSON.stringify(AGENT_KEY)}, ${JSON.stringify(JSON.stringify({ ...PROFILE, name: 'Lamp', personality: 'bold', look: { colour: 'rust', symbol: 'triangle' } }))})`)

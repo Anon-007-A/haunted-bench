@@ -16,11 +16,6 @@ import type { AgentView } from '../agentViewModel'
 import { RecordingLegend } from './RecordingLegend'
 import { glimpseStarts, presenceAt } from './redactorPresence'
 import { describeSquare, recordingMoments } from './recordingMoments'
-import { DirectorConsole } from './DirectorConsole'
-import type { DirectorState } from './DirectorConsole'
-import { interveneInTest } from './testRun'
-import { DIRECTOR_TOKENS, isDirectorRule } from '../../engine'
-import type { DirectorAct } from '../../engine'
 import { currentAgent } from './currentAgent'
 import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
 import type { SessionAgent } from './registrationModel'
@@ -42,26 +37,14 @@ interface MissionRecordingProps {
   /** For tests: how a saved run is played again. */
   readonly play?: PlayRun
   readonly onRestored?: (test: ShownTest) => void
-  /** Told about the experiment played again with the Director's intervention, so the app shows that one from now on. */
-  readonly onDirected?: (test: ShownTest) => void
   /** For tests and screenshots: open on this turn, and whether to start playing. */
   readonly initialTurn?: number
   readonly autoplay?: boolean
 }
 
-export function MissionRecording({ test, store, session, play, onRestored, onDirected, initialTurn, autoplay = true }: MissionRecordingProps) {
+export function MissionRecording({ test, store, session, play, onRestored, initialTurn, autoplay = true }: MissionRecordingProps) {
   const { shown, restore } = useShownTest(test, store, play, onRestored)
   const replay = shown?.run.replay ?? null
-  // After an intervention the recording carries on from the turn it was made on.
-  const [resumeTurn, setResumeTurn] = useState<number | null>(null)
-  // A mission played on the mission screen already had its acts; the old one-intervention console is for other tests.
-  const director = shown && replay && onDirected && !shown.reference.commands ? directorFor(shown, replay, (act, turn) => {
-    const result = interveneInTest(store, shown, { turn, act }, play)
-    if (!result.ok) return result.message
-    setResumeTurn(turn)
-    onDirected(result.test)
-    return null
-  }) : undefined
   return (
     <section className="register client-recording" aria-labelledby="client-recording-title" data-testid="client-recording">
       <header className="case-strip">
@@ -90,7 +73,7 @@ export function MissionRecording({ test, store, session, play, onRestored, onDir
         <NothingToShow restore={restore} page="recording" />
       )}
 
-      {shown && replay && <RecordingPlayer key={`${shown.origin}-${shown.reference.fingerprint}`} replay={replay} look={shown.agent.look} initialTurn={resumeTurn ?? initialTurn ?? 0} autoplay={resumeTurn !== null || autoplay} director={director} />}
+      {shown && replay && <RecordingPlayer key={`${shown.origin}-${shown.reference.fingerprint}`} replay={replay} look={shown.agent.look} initialTurn={initialTurn ?? 0} autoplay={autoplay} />}
       {shown && !replay && (
         <div className="notice notice--warning" role="alert" data-testid="no-recording">
           <p>This test can be assessed, but its recording cannot be played back:</p>
@@ -130,7 +113,7 @@ function needsAttention(test: ShownTest, store: KeyValueStore | null, session: S
  * Plays one recorded test: controls, the agent's view, the feed, and the sealed outcome. The agent is drawn as the
  * Hooded Archive Courier in the client's saved appearance (`look`); unknown (null, a restored run) draws the neutral one.
  */
-export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay = true, director }: { readonly replay: Replay; readonly look?: AgentLook | null; readonly initialTurn?: number; readonly autoplay?: boolean; readonly director?: DirectorProps }) {
+export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay = true }: { readonly replay: Replay; readonly look?: AgentLook | null; readonly initialTurn?: number; readonly autoplay?: boolean }) {
   const [playback, dispatch] = useReplayPlayback(replay.lastTurn, initialTurn, { autoplay })
   const { turn } = playback
   const view = buildAgentView(replay, turn)
@@ -152,7 +135,7 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
   const opening = doorSeenOpening(view, recent[1] ?? null)
   const directed = now.lines.find((line) => line.tone === 'director' || line.tone === 'directorRefused')
   const moment: SceneMoment | null = ended === 'success' ? 'escaping' : ended ? 'lost' : directed ? 'director' : opening ? 'vaultOpening' : null
-  const caption = ended === 'success' ? ESCAPED : ended ? LOST : directed ? { kind: 'director' as const, title: directed.tone === 'director' ? 'Your intervention' : 'Your intervention was refused', line: capitalise(directed.text.replace(/^Your intervention( was refused)?: /, '')) } : opening ? OPENED : captionFor(recent)
+  const caption = ended === 'success' ? ESCAPED : ended ? LOST : directed ? { kind: 'director' as const, title: directed.tone === 'director' ? 'Your act' : 'Your act was refused', line: capitalise(directed.text.replace(/^Your act( was refused)?: /, '')) } : opening ? OPENED : captionFor(recent)
   return (
     <section className="recording" aria-label="Recording" data-testid="recording" data-turn={turn} data-last-turn={replay.lastTurn}>
       <div className="recording__stage">
@@ -160,9 +143,6 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
           <div className="recording__screen">
             <div className="recording__frame">
               <ArchiveScene view={view} look={look} previous={recent[1]?.position ?? null} redactor={{ active: redactorActs, level: redactor.changed }} caption={caption} presence={presence} moment={moment} inspected={inspection ? inspected : null} onSquare={(x, y) => setInspected((was) => (was && was.x === x && was.y === y ? null : { x, y }))} />
-              {director && (
-                <DirectorConsole view={view} turn={turn} lastTurn={replay.lastTurn} state={director.state} incident={redactorActs} onOpen={() => dispatch({ type: 'pause' })} onIntervene={director.intervene} />
-              )}
               {mapOpen && (
                 <div className="recording__mapview" data-testid="mapview">
                   <p className="recording__mapview-title">Discovered so far</p>
@@ -285,25 +265,6 @@ export function RecordingPlayer({ replay, look = null, initialTurn = 0, autoplay
 }
 
 const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
-interface DirectorProps {
-  readonly state: DirectorState
-  readonly intervene: (act: DirectorAct, turn: number) => string | null
-}
-
-/** The Director's console for this experiment: what is held, and what was already done, as the log records it. */
-function directorFor(shown: ShownTest, replay: Replay, intervene: DirectorProps['intervene']): DirectorProps {
-  const requests = shown.reference.experiment?.requests ?? []
-  const request = requests[0]
-  let applied: boolean | null = null
-  if (request) {
-    for (const event of replay.turnEvents[request.turn] ?? []) {
-      if (event.type === 'GhostIntervention' && isDirectorRule(event.ruleId)) applied = true
-      if (event.type === 'InterventionSuppressed' && isDirectorRule(event.ruleId)) applied = false
-    }
-  }
-  return { state: { held: Math.max(0, DIRECTOR_TOKENS - requests.length), spent: request ? { turn: request.turn, act: request.act, applied } : null }, intervene }
-}
 
 const roomAt = (view: AgentView | null) => (view?.position ? zoneOf(view.position.x, view.position.y) : null)
 

@@ -17,7 +17,7 @@ import './missions.css'
 import './product.css'
 
 // The case file for THE NULL ARCHIVE. Every rule, limit and objective on it comes from the engine (see missions.ts).
-// "Begin the test" hands the agent to the app, which runs the whole test before anything else is shown.
+// "Deploy the agent" hands the agent and the chosen experiment to the app, which opens the live mission (#/mission).
 // Laid out as an opened case file: the file's label and title, the agent under test on the HQ terminal, the file's
 // contents on one paper sheet, and the start on the terminal again.
 
@@ -66,6 +66,9 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
           {mission.title}
         </h1>
         <p className="mission-card__location">{mission.location}</p>
+        <p className="briefing__role" data-testid="briefing-role">
+          Read what the agent is told, choose the experiment at the preparation station, then send it in and play the Redactor against it, live.
+        </p>
       </header>
 
       {agent.status !== 'found' ? (
@@ -121,7 +124,10 @@ export function Briefing({ store, session, onBegin }: BriefingProps) {
               <h2 className="briefing__heading" id="briefing-redactor">
                 The Redactor
               </h2>
-              <p className="briefing__text">Something in the archive works against the agent. During the test it may:</p>
+              <p className="briefing__text">
+                In this test, you are the Redactor. During the mission you act yourself, once each: shuffle a shelf the agent can see, shift the corridor, take what it carries. Before it,
+                you choose which of the Redactor&apos;s own rules also run by themselves:
+              </p>
               <ul className="briefing__hazards" data-testid="briefing-redactor">
                 {mission.redactor.map((behaviour) => (
                   <li key={behaviour.ruleId} data-rule={behaviour.ruleId}>

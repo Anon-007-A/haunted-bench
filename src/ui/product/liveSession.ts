@@ -27,7 +27,7 @@ export interface ActRecord {
   readonly turn: number
   readonly act: LiveCommand['act']
   readonly applied: boolean
-  /** The feed's line for it ("Your intervention: …"). */
+  /** The feed's line for it ("Your act: …"). */
   readonly line: string
   /** The agent's intention just before the act took effect, and its first different intention after. */
   readonly intendedBefore: string | null

@@ -191,8 +191,13 @@ await runChecks(async (check) => {
 
   // ---- Navigation: the way through, and the browser's back and forward ----
   await p.open('#/')
+  // An agent is registered by now: since Task 5 the way in goes straight to the experiment (a new visitor's goes to
+  // registration, checked in journey.mjs), and registering a different agent is the link beside it.
   await p.click($('.entrance__begin'))
-  check('the entrance leads to registration', (await hash()) === '#/register')
+  check('with an agent registered, the entrance leads to the experiment (mission selection)', (await hash()) === '#/missions')
+  await p.open('#/')
+  await p.click(`[...document.querySelectorAll('[data-testid=entrance-agent] a')].find((a) => a.textContent === 'Register a different one')`)
+  check('"Register a different one" leads to registration', (await hash()) === '#/register')
   await p.open('#/missions')
   await p.click($('[data-testid=open-briefing]'))
   check('"Read the briefing" opens the briefing', (await hash()) === '#/missions/null-archive' && (await p.eval(`!!document.querySelector('[data-testid=briefing]')`)))

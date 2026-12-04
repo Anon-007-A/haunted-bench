@@ -165,16 +165,22 @@ describe('regression: a profile saved by registration loads back after a reload 
 
 describe('the entrance', () => {
   const html = decode(renderToStaticMarkup(<Entrance />))
-  it('introduces the company, says what the test involves, and has one way in: to registration', () => {
+  it('says what the product is (a live red-teaming experiment where you play the Redactor), its four steps, and has one way in: to registration', () => {
     expect(html).toContain('HAUNTED BENCH')
-    expect(html).toContain('We test AI agents in places that do not want them there.')
+    expect(html).toContain('A live red-teaming experiment for an AI agent.')
+    expect(html).toContain('Then you become the Redactor')
     expect(html).toMatch(/memory, planning, adaptability and recovery/)
+    expect([...html.matchAll(/<span class="lobby__step-name">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(['Register an agent', 'Choose the experiment', 'Play the Redactor, live', 'Read the evidence'])
     expect(html.match(/<a /g)).toHaveLength(1)
-    expect(html).toContain('<a class="entrance__begin" href="#/register">Register an agent</a>')
+    expect(html).toContain('<a class="entrance__begin" href="#/register" data-testid="entrance-start">Register an agent to begin</a>')
+    expect(html).not.toMatch(/Experiment Director|intervention/i)
   })
-  it('never calls the test live: it is a recording', () => {
-    expect(html).toContain('the recording of its test')
-    expect(html).not.toMatch(/\blive\b/i)
+  it('with an agent on this device, the way in goes straight to the experiment, and registering another stays possible', () => {
+    const store = new FakeStore({ 'haunted-bench:agent': JSON.stringify({ version: 1, name: 'Night Clerk', personality: 'bold', look: { colour: 'rust', symbol: 'triangle' } }) })
+    const known = decode(renderToStaticMarkup(<Entrance store={store} />))
+    expect(known).toContain('<a class="entrance__begin" href="#/missions" data-testid="entrance-start">Start an experiment</a>')
+    expect(known).toMatch(/Your agent: <strong>Night Clerk<\/strong>/)
+    expect(known).toContain('href="#/register">Register a different one</a>')
   })
 })
 

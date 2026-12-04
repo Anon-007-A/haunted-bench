@@ -74,7 +74,7 @@ await runChecks(async (check) => {
     await p.sleep(80)
   }
   const operative = await dialogue()
-  check('after a first visit the registrar says "Still here?"; the operative answer is honest about the built-in agent', operative.node === 'operative' && /recording of its test/.test(operative.text) && operative.choices.includes('Issue me an operative.'), operative)
+  check('after a first visit the registrar says "Still here?"; the operative answer is honest about the built-in agent and your part (the Redactor, live)', operative.node === 'operative' && /you play the Redactor against it, live/.test(operative.text) && /watch the recording/.test(operative.text) && operative.choices.includes('Issue me an operative.'), operative)
   await choose('Issue me an operative')
   await p.sleep(300)
   check('"Issue me an operative." goes to registration', (await p.eval('location.hash')) === '#/register')

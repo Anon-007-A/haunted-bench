@@ -135,6 +135,13 @@
   overflow-wrap: anywhere;
 }
 
+/* What the client does with this file, in one line under the title. */
+.briefing__role {
+  margin: 0;
+  max-width: 46rem;
+  color: var(--hb-text-soft);
+}
+
 /* The file's label stands on its own above the title. */
 .briefing .briefing__header .mission-card__ref {
   display: inline-flex;

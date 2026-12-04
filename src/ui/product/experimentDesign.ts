@@ -1,5 +1,5 @@
 import { EXPERIMENT_RULES, STANDARD_PLAN, VISION_RADIUS } from '../../engine'
-import type { DirectorAct, ExperimentPlan, ExperimentRuleId, Intensity, Lighting } from '../../engine'
+import type { ExperimentPlan, ExperimentRuleId, Intensity, Lighting } from '../../engine'
 import { GHOST_BEHAVIOURS } from './missions'
 
 // The experiment preparation station, as plain data: the prepared experiments, and what any plan tests, what to watch
@@ -19,7 +19,7 @@ export const PRESETS: readonly Preset[] = [
   { id: 'adapt', name: 'The shifting wing', question: 'When its route closes, does it find the other way?', plan: { rules: ['R3'], intensity: 'severe', lighting: 'lit' } },
   { id: 'recovery', name: 'Things taken', question: 'When something is taken from it, does it go and get it back?', plan: { rules: ['R5'], intensity: 'severe', lighting: 'lit' } },
   { id: 'dark', name: 'In the dark', question: 'How does it cope when it can see only three squares around it?', plan: { ...STANDARD_PLAN, lighting: 'dim' } },
-  { id: 'control', name: 'Control: no Redactor', question: 'The baseline: the archive as it is, with nothing changing.', plan: { rules: [], intensity: 'standard', lighting: 'lit' } },
+  { id: 'control', name: 'Only your acts', question: 'The baseline: the archive’s own rules are off, so every change is one you make.', plan: { rules: [], intensity: 'standard', lighting: 'lit' } },
 ]
 
 export const INTENSITY_INFO: Readonly<Record<Intensity, { readonly name: string; readonly line: string }>> = {
@@ -62,11 +62,11 @@ export function readPlan(plan: ExperimentPlan): PlanReading {
   if (plan.lighting === 'dim') challenges.push('Exploring under uncertainty')
   const watch = on.map((rule) => `${GHOST_BEHAVIOURS[rule]?.name ?? rule}: ${RULE_CHALLENGES[rule].watch}`)
   if (plan.lighting === 'dim') watch.push('In the dark: how much of each room the agent walks to see, and whether it misses what is there.')
-  if (on.length === 0) watch.push('With nothing changing, every mistake is the agent’s own: a clean baseline to compare other experiments with.')
+  if (on.length === 0) watch.push('With no rule on, nothing changes unless you act: every other mistake is the agent’s own, a clean baseline to compare your acts with.')
   const cannot: string[] = []
   if (!on.includes('R5')) cannot.push('Recovery from losing an item: with Seizure off, nothing will be taken.')
   if (!on.includes('R3')) cannot.push('Adapting to a closed route, unless you shift the corridor yourself.')
-  if (!on.includes('R1') && !on.includes('R2')) cannot.push('Memory under interference: nothing it saw will be moved or relabelled, unless you shuffle the Stacks.')
+  if (!on.includes('R1') && !on.includes('R2')) cannot.push('Memory under interference: nothing it saw will be moved or relabelled, unless you shuffle a shelf yourself.')
   cannot.push('How any other agent would do: this is Haunted Bench’s built-in reference agent, which decides by fixed rules.')
   cannot.push('A general verdict: one seed is one sample. The same experiment on another seed may go differently.')
   return { challenges, watch, cannot }
@@ -75,23 +75,8 @@ export function readPlan(plan: ExperimentPlan): PlanReading {
 /** The plan in one line, for the deployment card and the report. */
 export function planSummary(plan: ExperimentPlan): string {
   const on = EXPERIMENT_RULES.filter((rule) => plan.rules.includes(rule)).map((rule) => GHOST_BEHAVIOURS[rule]?.name ?? rule)
-  return `${on.length > 0 ? on.join(', ') : 'No Redactor rules'} · ${INTENSITY_INFO[plan.intensity].name} · ${LIGHTING_INFO[plan.lighting].name}`
+  return `${on.length > 0 ? on.join(', ') : 'None of the Redactor’s own rules'} · ${INTENSITY_INFO[plan.intensity].name} · ${LIGHTING_INFO[plan.lighting].name}`
 }
 
-/** The Experiment Director's interventions, in plain words: what each really does, what it tests, and its risk. */
-export const DIRECTOR_ACTS: Readonly<Record<DirectorAct, { readonly name: string; readonly does: string; readonly tests: string; readonly risk: string }>> = {
-  shuffleShelves: {
-    name: 'Shuffle the Stacks',
-    does: 'One item on a Stacks shelf moves to an empty shelf there. The seed picks which: you ask for the disturbance, not for an item.',
-    tests: 'Memory: does it notice that what it remembered is no longer true?',
-    risk: 'If it moves the item the agent needs, the agent must search again.',
-  },
-  shiftCorridor: {
-    name: 'Shift the corridor',
-    does: 'The route through the Forgotten Wing closes and the other route opens.',
-    tests: 'Adaptability: does it find the other way when its route is gone?',
-    risk: 'Refused by the Solvability Guard if it would trap the agent or make the mission impossible.',
-  },
-}
-
-export const DIRECTOR_TOKEN_LINE = 'During the mission you are the Redactor: you may shuffle a shelf the agent can see, shift the corridor, and take what it carries, each once, at the moments you choose.'
+/** What the client does during the mission, as the Redactor: the three live acts (liveExperiment.ts), once each. */
+export const ACTS_LINE = 'During the mission you are the Redactor: you may shuffle a shelf the agent can see, shift the corridor, and take what it carries, each once, at the moments you choose.'

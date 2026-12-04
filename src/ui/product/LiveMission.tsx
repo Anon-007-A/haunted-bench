@@ -54,13 +54,15 @@ export interface LiveMissionProps {
   readonly onProgress?: (progress: ReturnType<LiveSession['progress']>) => void
   /** The run has ended: the whole log. */
   readonly onFinished?: (events: readonly GameEvent[]) => void
+  /** The screen is being left part way through (browser back, a link): its exact progress, to come back to. */
+  readonly onLeave?: (progress: ReturnType<LiveSession['progress']>) => void
   readonly recordingHref: string
   readonly resultsHref: string
 }
 
 type Aim = { readonly act: 'shuffleShelf'; readonly target: { x: number; y: number } | null } | { readonly act: 'shiftCorridor' } | { readonly act: 'takeCarried'; readonly item: 'record' | 'clearanceTag' | null }
 
-export function LiveMission({ input, agentName, look, resume = null, onProgress, onFinished, recordingHref, resultsHref }: LiveMissionProps) {
+export function LiveMission({ input, agentName, look, resume = null, onProgress, onFinished, onLeave, recordingHref, resultsHref }: LiveMissionProps) {
   const [boot] = useState(() => {
     if (!resume) return { session: LiveSession.start(input), problem: null as string | null }
     const resumed = LiveSession.resume(input, resume.commands, resume.turn, resume.prefixHash)
@@ -79,6 +81,19 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   const finished = useRef(false)
 
   const save = useCallback(() => onProgress?.(session.current.progress()), [onProgress])
+  // Leaving part way (not before the first turn, not once ended): hand over the exact progress, so coming back carries
+  // on from this very turn instead of starting again (progress is otherwise saved only every few turns).
+  const leave = useRef(onLeave)
+  useEffect(() => {
+    leave.current = onLeave
+  }, [onLeave])
+  useEffect(
+    () => () => {
+      const progress = session.current.progress()
+      if (!finished.current && !session.current.live.ended && progress.turn > 0) leave.current?.(progress)
+    },
+    [],
+  )
   const refresh = useCallback(() => {
     const next = session.current.frame()
     setFrame(next)
@@ -222,7 +237,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                 previous={frame.previous}
                 presence={presence}
                 moment={actNow && frame.turn === actNow.turn ? 'director' : null}
-                caption={actNow ? { kind: 'director', title: actNow.applied ? 'You struck' : 'Refused', line: actNow.line.replace(/^Your intervention( was refused)?: /, '') } : null}
+                caption={actNow ? { kind: 'director', title: actNow.applied ? 'You struck' : 'Refused', line: actNow.line.replace(/^Your act( was refused)?: /, '') } : null}
                 onSquare={aim?.act === 'shuffleShelf' ? chooseSquare : undefined}
                 aims={aims}
                 inspected={aim?.act === 'shuffleShelf' ? aim.target : null}
@@ -392,7 +407,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                   <span className="chain__who">You</span> {ACT_INFO[latest.act].name.toLowerCase()}.
                 </li>
                 <li data-step="archive">
-                  <span className="chain__who">The archive</span> {latest.line.replace(/^Your intervention( was refused)?: /, latest.applied ? '' : 'Refused: ')}
+                  <span className="chain__who">The archive</span> {latest.line.replace(/^Your act( was refused)?: /, latest.applied ? '' : 'Refused: ')}
                 </li>
                 <li data-step="response">
                   <span className="chain__who">What it did next, by itself</span> {latest.respondedWith ? `Turn ${latest.respondedWith.turn}: ${latest.respondedWith.line}` : latest.applied ? 'Its plan has not changed yet: it has not noticed anything.' : 'Nothing changed in the archive.'}

@@ -128,8 +128,10 @@ describe('the briefing says only what is true', () => {
     expect(html).toContain('It is not an external AI service.')
     expect(html).not.toMatch(/\b(GPT|Claude|LLM|language model|internet|online)\b/i)
   })
-  it('never calls the test live; it says the test runs to the end before the recording is watched', () => {
-    expect(html).not.toMatch(/\blive\b/i)
+  it('says what the client does: chooses the experiment, then plays the Redactor against the agent, live, one turn at a time', () => {
+    expect(html).toContain('choose the experiment at the preparation station, then send it in and play the Redactor against it, live.')
+    expect(html).toContain('In this test, you are the Redactor.')
+    expect(html).not.toMatch(/Experiment Director|intervention token/i)
     expect(html).toContain('Deploying sends the agent in. It plays the archive one turn at a time, deciding each turn by itself; you watch what it intends and, as the Redactor, may act against it three times. Then you read its assessment.')
   })
   it('gives away no hidden truth (which items are genuine, where things are, or the code)', () => {

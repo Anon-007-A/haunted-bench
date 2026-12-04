@@ -1,11 +1,11 @@
 import { EXPERIMENT_RULES } from '../../engine'
 import type { ExperimentPlan, ExperimentRuleId, Intensity, Lighting } from '../../engine'
-import { DIRECTOR_TOKEN_LINE, INTENSITY_INFO, LIGHTING_INFO, PRESETS, presetOf, readPlan } from './experimentDesign'
+import { ACTS_LINE, INTENSITY_INFO, LIGHTING_INFO, PRESETS, presetOf, readPlan } from './experimentDesign'
 import { GHOST_BEHAVIOURS } from './missions'
 import './experiment.css'
 
-// The experiment preparation station on the briefing: the human, as Experiment Director, chooses the conditions the
-// agent will face. A prepared experiment can be chosen, or the conditions set one by one. Every control sets a real
+// The experiment preparation station on the briefing: the human, who plays the Redactor, chooses the conditions the
+// agent will face before it goes in. A prepared experiment can be chosen, or the conditions set one by one. Every control sets a real
 // engine parameter (experiment.ts): which Redactor rules are on, their intensity, how far the agent sees. The readout
 // says, from those settings alone, what the experiment challenges, what to watch for and what it cannot establish.
 
@@ -22,11 +22,11 @@ export function ExperimentDesigner({ plan, onChange, disabled = false }: Experim
   return (
     <section className="lab hq-crt" aria-labelledby="lab-title" data-testid="experiment-designer" data-preset={preset?.id ?? 'custom'}>
       <header className="lab__header">
-        <p className="lab__ref mission-card__ref">Preparation station · Experiment Director</p>
+        <p className="lab__ref mission-card__ref">Preparation station · Your experiment</p>
         <h2 className="lab__title" id="lab-title">
           Design the experiment
         </h2>
-        <p className="lab__lede">You set the conditions. The agent is not told what you choose: it meets them in the archive.</p>
+        <p className="lab__lede">Choose which of the Redactor’s rules run by themselves, how hard, and in what light. The agent is not told what you choose: it meets them in the archive.</p>
       </header>
 
       <fieldset className="lab__presets" disabled={disabled}>
@@ -111,7 +111,7 @@ export function ExperimentDesigner({ plan, onChange, disabled = false }: Experim
           <h3 className="lab__read-title">Your acts</h3>
           <p className="lab__token">
             <span className="lab__token-mark" aria-hidden="true" />
-            {DIRECTOR_TOKEN_LINE}
+            {ACTS_LINE}
           </p>
         </div>
       </div>

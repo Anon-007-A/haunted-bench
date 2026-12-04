@@ -3,9 +3,12 @@ import type { CSSProperties } from 'react'
 import backUrl from '../../assets/sprites/hq/lobby-back.png'
 import frontUrl from '../../assets/sprites/hq/lobby-front.png'
 import registrarUrl from '../../assets/sprites/hq/registrar.png'
-import { REGISTER, hashFor } from '../routing/route'
+import type { KeyValueStore } from '../../storage/storage'
+import { MISSIONS, REGISTER, hashFor } from '../routing/route'
+import { currentAgent } from './currentAgent'
 import { LOBBY_HOTSPOTS, LOBBY_SCRIPT, REGISTRAR_NAME } from './lobbyScript'
 import type { LobbyChoice } from './lobbyScript'
+import type { SessionAgent } from './registrationModel'
 import { useTypedText } from './motion'
 import './product.css'
 import './lobby.css'
@@ -16,12 +19,16 @@ import './lobby.css'
 // few things in the room (each one a real button). Choosing never changes a test: the replies only lead to the
 // registrar's explanations, to registration, or to the briefing.
 //
-// Under the room, the visitor notice says plainly what the product does and what it does not (the built-in reference
-// agent, no outside AI, nothing sent anywhere), so nobody has to talk to anyone to find out.
+// Under the room, the visitor notice says plainly what the product is (a live red-teaming experiment: you play the
+// Redactor against the agent while it works), the four steps of a test, and what it is not (the built-in reference
+// agent, no outside AI, nothing sent anywhere), so nobody has to talk to anyone to find out. With an agent already on
+// this device, the way in goes straight to the experiment; without one, to registration.
 
 const ART = { '--hq-back': `url("${backUrl}")`, '--hq-front': `url("${frontUrl}")`, '--hq-registrar': `url("${registrarUrl}")` } as CSSProperties
 
-export function Entrance() {
+export function Entrance({ store = null, session = null }: { readonly store?: KeyValueStore | null; readonly session?: SessionAgent | null } = {}) {
+  const agent = currentAgent(session, store)
+  const registered = agent.status === 'found'
   // The conversation open now (a node of the script), or null when the client is looking around.
   const [node, setNode] = useState<string | null>('greet')
   const [line, setLine] = useState(0)
@@ -80,10 +87,10 @@ export function Entrance() {
 
       <div className="lobby__notice">
         <div className="lobby__paper hq-paper hq-document">
-          <p className="entrance__lede">We test AI agents in places that do not want them there.</p>
-          <p className="lobby__pitch">
-            Your agent goes in alone while the Redactor moves records, rewrites labels, shuts corridors and takes things out of its hands. We report what it showed about its memory,
-            planning, adaptability and recovery, from the record alone. Afterwards, you may watch the recording of its test.
+          <p className="entrance__lede">A live red-teaming experiment for an AI agent.</p>
+          <p className="lobby__pitch" data-testid="entrance-pitch">
+            You send our agent into a haunted archive to find one genuine record and get out. Then you become the Redactor: you watch what it intends, turn by turn, and three times you
+            act against it. Afterwards, its record shows how it coped.
           </p>
           <p className="entrance__agent-note" data-testid="built-in-agent-note">
             For now, the archive takes only our own operative: Haunted Bench tests its built-in reference agent. You give it a name, a personality and a look before it goes in. No
@@ -91,9 +98,37 @@ export function Entrance() {
           </p>
         </div>
         <div className="lobby__way-in">
-          <a className="entrance__begin" href={hashFor(REGISTER)}>
-            Register an agent
-          </a>
+          {registered ? (
+            <>
+              <a className="entrance__begin" href={hashFor(MISSIONS)} data-testid="entrance-start">
+                Start an experiment
+              </a>
+              <p className="lobby__agent-line" data-testid="entrance-agent">
+                Your agent: <strong>{agent.profile.name}</strong>.{' '}
+                <a className="register__back" href={hashFor(REGISTER)}>
+                  Register a different one
+                </a>
+              </p>
+            </>
+          ) : (
+            <a className="entrance__begin" href={hashFor(REGISTER)} data-testid="entrance-start">
+              Register an agent to begin
+            </a>
+          )}
+          <ol className="lobby__steps" aria-label="How a test goes" data-testid="entrance-steps">
+            <li>
+              <span className="lobby__step-name">Register an agent</span> its name, temperament and look
+            </li>
+            <li>
+              <span className="lobby__step-name">Choose the experiment</span> which of the archive&apos;s own rules run
+            </li>
+            <li>
+              <span className="lobby__step-name">Play the Redactor, live</span> shuffle a shelf, shift the corridor, take what it carries
+            </li>
+            <li>
+              <span className="lobby__step-name">Read the evidence</span> the recording, and what it showed about its memory, planning, adaptability and recovery
+            </li>
+          </ol>
           <p className="lobby__motto">Investigate · Survive · Uncover</p>
           <p className="entrance__fineprint hq-crt">Nothing is sent anywhere. Your agent&apos;s details stay in this browser.</p>
         </div>

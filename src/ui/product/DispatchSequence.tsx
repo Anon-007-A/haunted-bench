@@ -6,10 +6,10 @@ import { CourierSprite } from '../sprites/CourierSprite'
 import { useReducedMotion } from './motion'
 import './dispatch.css'
 
-// The dispatch sequence (the game experience pass): a short cut scene between accepting the briefing and the recording.
-// The test has already run to its end when this plays (the app runs it first, so a test that cannot start never shows
-// a dispatch); the sequence only marks the hand-over: the operative's card is stamped, the archive lift takes it down,
-// and the mission's title comes up out of the dark. Then the recording opens.
+// The dispatch sequence (the game experience pass): a short cut scene between accepting the briefing and the live
+// mission. It plays only once the mission has been prepared (a test that cannot start never shows a dispatch); it marks
+// the hand-over: the operative's card is stamped, the archive lift takes it down, and the mission's title comes up out
+// of the dark. Then the mission screen opens, where the client plays the Redactor.
 //
 // Three shots, cut by a timer: the card, the lift, the title. Skippable at any point (the button, or Escape). With
 // reduced motion nothing moves: the same three shots are shown as still frames, more briefly.
@@ -99,11 +99,11 @@ export function DispatchSequence({ profile, onDone, experiment = null }: { reado
         <div className="dispatch__title">
           <p className="dispatch__ref">FILE NA-0417</p>
           <p className="dispatch__mission">THE NULL ARCHIVE</p>
-          <p className="dispatch__line">Sub-level unlisted. The recording begins.</p>
+          <p className="dispatch__line">Sub-level unlisted. You have the Redactor’s console.</p>
         </div>
       )}
       <button type="button" className="dispatch__skip" onClick={end} ref={skip} data-testid="dispatch-skip">
-        Skip to the recording
+        Skip to the archive
       </button>
     </div>
   )

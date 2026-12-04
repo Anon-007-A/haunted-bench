@@ -64,14 +64,9 @@
   gap: 0.25rem;
 }
 .lab__radio:focus-visible + .lab__card-body,
-.lab__segment input:focus-visible + .lab__segment-text,
-.director__choice input:focus-visible + .director__choice-body {
+.lab__segment input:focus-visible + .lab__segment-text {
   outline: 2px solid #e8c27a;
   outline-offset: 3px;
-}
-.director__choice-body {
-  display: grid;
-  gap: 0.15rem;
 }
 .lab__radio,
 .lab__segment input,
@@ -240,175 +235,7 @@
   color: var(--hq-paper);
   font-weight: 600;
 }
-/* ---- The Director's console on the recording ---- */
-.director {
-  position: absolute;
-  z-index: 6;
-  top: 30px;
-  right: 12px;
-  display: grid;
-  justify-items: end;
-  gap: 0.4rem;
-  max-width: min(23rem, calc(100% - 24px));
-  font-family: var(--font-data);
-  line-height: 1.4;
-}
-.director__lamp {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2rem;
-  padding: 0.25rem 0.75rem 0.25rem 0.5rem;
-  border: 1px solid #6b4a2a;
-  border-radius: 2px;
-  background: rgb(10 8 6 / 0.9);
-  color: #e9dcc0;
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-.director__lamp:hover,
-.director--open .director__lamp {
-  border-color: #c4a05a;
-}
-.director__lamp:focus-visible {
-  outline: 2px solid #e8c27a;
-  outline-offset: 2px;
-}
-.director__bulb {
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #e9b9a8, #a1261f 60%, #4d1b1b);
-  box-shadow: 0 0 8px rgb(161 38 31 / 0.7);
-}
-.director__hint {
-  margin: 0;
-  padding: 0.35rem 0.6rem;
-  border-left: 2px solid #a1261f;
-  background: rgb(10 8 6 / 0.85);
-  color: #d8ccb0;
-  font-size: var(--text-xs);
-}
-.director__panel {
-  width: 100%;
-  max-height: min(30rem, 68vh);
-  overflow-y: auto;
-  padding: 0.75rem 0.9rem 0.85rem;
-  border: 1px solid #6b4a2a;
-  border-top: 2px solid #a1261f;
-  background: rgb(9 8 6 / 0.95);
-  color: #d8ccb0;
-  box-shadow: 0 12px 30px rgb(0 0 0 / 0.6);
-}
-.director__ref,
-.director__label {
-  margin: 0;
-  font-size: var(--text-xs);
-  color: #c4a05a;
-}
-.director__title {
-  margin: 0.2rem 0 0;
-  font-weight: 700;
-  color: #efe3c4;
-}
-.director__line {
-  margin: 0.4rem 0 0;
-  font-size: var(--text-xs);
-}
-.director__line--muted {
-  color: #a39a86;
-}
-.director__choices {
-  margin: 0.6rem 0 0;
-  padding: 0;
-  border: 0;
-  display: grid;
-  gap: 0.45rem;
-}
-.director__choice {
-  position: relative;
-  display: grid;
-  gap: 0.15rem;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid #3f3424;
-  border-left: 3px solid #3f3424;
-  cursor: pointer;
-}
-.director__choice input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-}
-.director__choice--on {
-  border-color: #8a6a3a;
-  border-left-color: #a1261f;
-  background: rgb(161 38 31 / 0.08);
-}
-.director__choice-name {
-  font-weight: 700;
-  color: #efe3c4;
-  font-size: var(--text-sm);
-}
-.director__choice-line {
-  font-size: var(--text-xs);
-  color: #c9bd9e;
-}
-.director__choice-line--risk {
-  color: #d08f7d;
-}
-.director__actions {
-  position: sticky;
-  bottom: -0.85rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.7rem -0.9rem -0.85rem;
-  padding: 0.6rem 0.9rem 0.75rem;
-  background: rgb(9 8 6 / 0.98);
-  border-top: 1px solid #3f3424;
-}
-.director__confirm,
-.director__cancel {
-  min-height: 2.2rem;
-  padding: 0.3rem 0.9rem;
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-.director__confirm {
-  border: 1px solid #c44a3a;
-  background: #6e1c17;
-  color: #fbe9df;
-}
-.director__confirm:hover {
-  background: #8a241d;
-}
-.director__cancel {
-  border: 1px solid #4a3f2c;
-  background: transparent;
-  color: #d8ccb0;
-}
-.director__confirm:focus-visible,
-.director__cancel:focus-visible {
-  outline: 2px solid #e8c27a;
-  outline-offset: 2px;
-}
-.director__problem {
-  margin: 0.5rem 0 0;
-  color: #e8a090;
-  font-size: var(--text-xs);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .director--opportunity .director__bulb {
-    animation: director-pulse 1.6s ease-in-out infinite;
-  }
-}
-@keyframes director-pulse {
-  50% { box-shadow: 0 0 2px rgb(161 38 31 / 0.3); opacity: 0.55; }
-}
-/* ---- The scene, on the turn of the Director's intervention ---- */
+/* ---- The scene, on the turn of one of the human's acts ---- */
 .scene--director .scene__mood {
   box-shadow:
     inset 0 0 120px rgb(161 38 31 / 0.5),
@@ -425,14 +252,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .scene--director .scene__world {
     animation: scene-shake 0.5s steps(5, end) 1 both;
-  }
-}
-@media (max-width: 36rem) {
-  .director {
-    position: static;
-    max-width: none;
-    justify-items: stretch;
-    margin-top: 0.5rem;
   }
 }
 /* ---- The experiment record on the results page ---- */
@@ -504,6 +323,17 @@
   margin: 0.4rem 0 0;
   padding-left: 1.1rem;
   font-size: var(--text-sm);
+}
+.exp-report__after-act + .exp-report__after-act {
+  margin-top: 0.6rem;
+}
+.exp-report__after-title {
+  margin: 0.4rem 0 0;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hb-text-muted);
 }
 .exp-report__turn {
   font-family: var(--font-data);

@@ -43,7 +43,7 @@ export const LOBBY_SCRIPT: Readonly<Record<string, LobbyNode>> = {
     speaker: 'registrar',
     lines: [
       'Haunted Bench. We test artificial agents in places that do not want them there.',
-      'We send one in alone. The building rearranges itself while it works: records move, labels are rewritten, corridors close and open somewhere else.',
+      'We send one in alone, and you work against it while it is down there: records move, labels are rewritten, corridors close and open somewhere else.',
       'We never tell it what is real. We watch, we write every step down, and from that record alone we judge its memory, planning, adaptability and recovery.',
     ],
     choices: [...without('place'), STEP_BACK],
@@ -53,7 +53,7 @@ export const LOBBY_SCRIPT: Readonly<Record<string, LobbyNode>> = {
     lines: [
       'You don’t bring your own. Not yet.',
       'The archive takes only our operative: Haunted Bench’s built-in reference agent. It decides by fixed rules. No outside AI model is connected to it.',
-      'You give it a name, a temperament and a coat. It goes down alone, and afterwards you may watch the recording of its test.',
+      'You give it a name, a temperament and a coat. It goes down alone, and you play the Redactor against it, live, from up here. Afterwards you may watch the recording.',
     ],
     choices: [{ label: 'Issue me an operative.', href: hashFor(REGISTER) }, ...without('operative'), STEP_BACK],
   },
@@ -63,6 +63,7 @@ export const LOBBY_SCRIPT: Readonly<Record<string, LobbyNode>> = {
       'It came back.',
       'It was carrying a record marked 0417. Several records down there carry that number. Only one of them is the record.',
       'Something rearranges the archive while you are in it. We call it the Redactor. It moves records, rewrites labels, shuts corridors, and takes things out of an operative’s hands.',
+      'Tonight, you sit at the Redactor’s console.',
       'The file is on the counter, if you want it.',
     ],
     choices: [{ label: 'Open the file.', next: 'file' }, ...without('previous'), STEP_BACK],
@@ -91,7 +92,7 @@ export const LOBBY_SCRIPT: Readonly<Record<string, LobbyNode>> = {
   },
   liftAsk: {
     speaker: 'registrar',
-    lines: ['Only operatives ride it. You watch from up here, afterwards.', 'Everything it does down there is written down. Nothing is left out but what it was told.'],
+    lines: ['Only operatives ride it. You stay up here, at the Redactor’s console, and work against it while it is down there.', 'Everything it does down there is written down. Nothing is left out but what it was told.'],
     choices: [{ label: 'I was told you needed an operative.', next: 'operative' }, STEP_BACK],
   },
   clock: {

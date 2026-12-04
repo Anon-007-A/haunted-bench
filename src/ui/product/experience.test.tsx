@@ -35,19 +35,21 @@ describe('the reception’s conversation', () => {
     expect(LOBBY_HOTSPOTS.map((h) => h.id)).toEqual(['registrar', 'file', 'terminal', 'lift', 'clock', 'notice', 'door'])
     for (const spot of LOBBY_HOTSPOTS) expect(LOBBY_SCRIPT[spot.node], spot.id).toBeDefined()
   })
-  it('says truthfully who is tested and what happens: the built-in agent, no outside AI, a recording afterwards, nothing sent', () => {
+  it('says truthfully who is tested and what happens: the built-in agent, no outside AI, you play the Redactor live, a recording afterwards, nothing sent', () => {
     const operative = LOBBY_SCRIPT['operative']?.lines.join(' ') ?? ''
     expect(operative).toMatch(/built-in reference agent/)
     expect(operative).toMatch(/No outside AI model is connected/)
-    expect(operative).toMatch(/recording of its test/)
+    expect(operative).toMatch(/you play the Redactor against it, live/)
+    expect(operative).toMatch(/watch the recording/)
     expect(LOBBY_SCRIPT['terminal']?.lines.join(' ')).toMatch(/stay in this browser/)
     expect(LOBBY_SCRIPT['place']?.lines.join(' ')).toMatch(/memory, planning, adaptability and recovery/)
     // The Redactor's behaviours as the engine has them, and nothing it does not do.
     expect(LOBBY_SCRIPT['previous']?.lines.join(' ')).toMatch(/moves records, rewrites labels, shuts corridors, and takes things out of an operative’s hands/)
   })
-  it('never calls a test live, never claims a choice changes a test, and never names an outside model', () => {
+  // The mission is played live (you are the Redactor), so the reception may say so; it still claims no more than that.
+  it('never claims real time, never claims a reply in the conversation changes a test, and never names an outside model', () => {
     for (const text of allText) {
-      expect(text).not.toMatch(/\blive\b|real[- ]time|happening now/i)
+      expect(text).not.toMatch(/real[- ]time|happening now/i)
       expect(text).not.toMatch(/GPT|Claude|Gemini|LLM/)
       expect(text).not.toMatch(/(changes?|affects?) (the|your) (test|mission|outcome)/i)
     }

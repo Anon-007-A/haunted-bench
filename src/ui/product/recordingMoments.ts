@@ -39,7 +39,7 @@ export function recordingMoments(replay: Replay): Moment[] {
         carried = holding
       }
       if ((event.type === 'GhostIntervention' || event.type === 'InterventionSuppressed') && isDirectorRule(event.ruleId)) {
-        moments.push({ turn: t, kind: 'director', label: event.type === 'GhostIntervention' ? `Your intervention: ${DIRECTOR_VERBS[event.ruleId]?.tried ?? 'a change'}` : 'Your intervention (refused)' })
+        moments.push({ turn: t, kind: 'director', label: event.type === 'GhostIntervention' ? `Your act: ${DIRECTOR_VERBS[event.ruleId]?.tried ?? 'a change'}` : 'Your act (refused)' })
       } else if (event.type === 'GhostIntervention') {
         moments.push({ turn: t, kind: 'redactor', label: `The Redactor ${REDACTOR_VERBS[event.ruleId]?.did.split(':')[0] ?? 'changed something'}` })
       }
