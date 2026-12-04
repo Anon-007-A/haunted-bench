@@ -1,0 +1,457 @@
+/*
+  The verdict dossier on the results page ("Did you break it?"). HQ materials: the verdict itself on paper with an inked
+  stamp, the evidence on dark panels below it. Red stays rare: a failure's stamp and an act that changed the archive.
+*/
+
+.verdict {
+  display: grid;
+  gap: 1.1rem;
+  margin: 1.25rem 0 1.75rem;
+}
+/* Grid items may shrink below their content's width, so the comparison table scrolls in its own box on a phone. */
+.verdict > *,
+.verdict__section > * {
+  min-width: 0;
+}
+
+.verdict__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- A. The verdict, on paper ---- */
+
+.verdict__head {
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(1rem, 3.5vw, 2rem);
+}
+
+/* The question, typed as written: capitals and wide spacing are kept for file references and the company name. */
+.verdict__question {
+  margin: 0;
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--hq-brass-ink);
+}
+
+.verdict--pending .verdict__question {
+  color: var(--hb-accent);
+}
+
+.verdict__wait {
+  margin: 0;
+  color: var(--hb-text-muted);
+}
+
+.verdict__title {
+  margin: 0.25rem 0 0.35rem;
+  font-family: var(--font-document);
+  font-size: clamp(var(--text-xl), 7vw, var(--text-2xl));
+  line-height: 1.1;
+}
+
+/* The verdict is stamped on the file: double rule, slight angle, ink pressed into the paper. */
+.verdict__stamp {
+  display: inline-block;
+  padding: 0.2rem 0.8rem 0.25rem;
+  border: 4px double currentColor;
+  border-radius: 4px;
+  color: var(--hq-ink-signal);
+  max-width: 100%;
+  box-sizing: border-box;
+  transform: rotate(-2.5deg);
+  mix-blend-mode: multiply;
+  overflow-wrap: anywhere;
+}
+.verdict--disrupted .verdict__stamp {
+  color: var(--hq-brass-ink);
+}
+.verdict--failed .verdict__stamp {
+  color: var(--hq-stamp-red);
+}
+.verdict--inconclusive .verdict__stamp {
+  color: var(--hq-ink-faded);
+}
+
+.verdict__because {
+  margin: 0;
+  max-width: 48rem;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.verdict__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.5rem 1.25rem;
+  margin: 0.25rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px solid var(--hq-paper-rule);
+}
+.verdict__facts div {
+  min-width: 0;
+}
+@media (min-width: 48rem) {
+  .verdict__facts .verdict__facts-wide {
+    grid-column: span 2;
+  }
+}
+.verdict__facts dt {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hq-ink-faded);
+}
+.verdict__facts dd {
+  margin: 0.1rem 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* The most important evidence, on the first screen: the two runs' lengths side by side. */
+.verdict__key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1.5rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--hq-paper-rule);
+  background: var(--hq-paper-light);
+  font-family: var(--font-data);
+  font-size: var(--text-sm);
+}
+.verdict__key p {
+  margin: 0;
+}
+.verdict__key-label {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--hq-ink-faded);
+}
+.verdict__key-delta {
+  margin-left: auto !important;
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+
+.verdict__rule {
+  font-size: var(--text-sm);
+}
+.verdict__rule summary {
+  cursor: pointer;
+  color: var(--hq-brass-ink);
+}
+.verdict__rule p {
+  margin: 0.4rem 0 0;
+  max-width: 48rem;
+}
+.verdict__rule summary:focus-visible,
+.verdict__links a:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+
+.verdict__links {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.verdict__links a,
+.verdict__links a:visited {
+  color: var(--hq-brass-ink);
+  font-weight: 700;
+}
+.verdict__links a:hover {
+  color: var(--hq-ink);
+}
+
+/* ---- B–F. The evidence, on dark panels ---- */
+
+.verdict__section {
+  padding: clamp(0.9rem, 3vw, 1.4rem);
+  border: 1px solid var(--hb-border);
+  border-top: 2px solid var(--hb-accent-quiet);
+  background: var(--hb-surface);
+}
+
+.verdict__heading {
+  margin: 0 0 0.6rem;
+  font-family: var(--font-document);
+  font-size: var(--text-lg);
+}
+
+.verdict__section .hint {
+  margin: 0 0 0.6rem;
+}
+
+.verdict__empty {
+  margin: 0;
+  color: var(--hb-text-soft);
+}
+
+.verdict__turn {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-text-muted);
+  white-space: nowrap;
+}
+
+/* What you did: one entry per act, its chain read top to bottom. */
+.verdict__acts {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.verdict-act {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--hb-border);
+  border-left: 3px solid var(--hb-accent-quiet);
+  background: var(--hb-surface-raised);
+}
+.verdict-act--applied {
+  border-left-color: var(--sim-redactor);
+}
+.verdict-act--guard {
+  border-left-color: var(--hb-accent);
+}
+
+.verdict-act__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.6rem;
+  margin: 0 0 0.5rem;
+}
+.verdict-act__turn {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-text-muted);
+}
+.verdict-act__name {
+  font-weight: 700;
+}
+.verdict-act__badge {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-accent);
+}
+.verdict-act--applied .verdict-act__badge {
+  color: #d99a8c;
+}
+.verdict-act--notCarriedOut .verdict-act__badge {
+  color: var(--hb-text-muted);
+}
+
+.verdict-act__chain {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+.verdict-act__chain > div {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.verdict-act__chain dt {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-text-muted);
+  padding-top: 0.15rem;
+}
+.verdict-act__chain dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.verdict-act__unchanged {
+  color: var(--hb-accent);
+}
+.verdict-act__next {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.verdict-act__plan {
+  margin: 0.3rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--hb-text-soft);
+}
+
+/* What happened afterwards: a plain timeline. */
+.verdict__timeline {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0 0 0 0.9rem;
+  border-left: 1px solid var(--hb-border);
+  list-style: none;
+}
+.verdict__timeline li {
+  overflow-wrap: anywhere;
+}
+.verdict__timeline li[data-kind='lost'],
+.verdict__timeline li[data-kind='notRecovered'] {
+  color: #d99a8c;
+}
+.verdict__timeline li[data-kind='escaped'] {
+  color: var(--hb-signal);
+}
+
+/* The control experiment. */
+.verdict__verified {
+  margin: 0 0 0.75rem;
+  max-width: 52rem;
+  color: var(--hb-text-soft);
+  font-size: var(--text-sm);
+}
+.verdict__table-wrap {
+  overflow-x: auto;
+}
+.verdict__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.verdict__table th,
+.verdict__table td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--hb-border);
+  text-align: left;
+  vertical-align: top;
+}
+.verdict__table thead th {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-text-muted);
+  font-weight: 400;
+}
+.verdict__table thead th:nth-child(2) {
+  color: #d99a8c;
+}
+.verdict__table tbody th {
+  font-weight: 400;
+  color: var(--hb-text-soft);
+  white-space: nowrap;
+}
+.verdict__table tr[data-changed] td {
+  font-weight: 700;
+}
+.verdict__table tr[data-row='Difference'] td {
+  font-family: var(--font-data);
+}
+
+/* What this experiment reveals. */
+.verdict__skills {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.verdict-skill {
+  padding: 0.55rem 0.8rem;
+  border-left: 3px solid var(--hb-border);
+  background: var(--hb-surface-raised);
+}
+.verdict-skill--pass {
+  border-left-color: var(--hb-signal);
+}
+.verdict-skill--fail {
+  border-left-color: var(--hq-stamp-red);
+}
+.verdict-skill__head {
+  margin: 0 0 0.25rem;
+}
+.verdict-skill__name {
+  font-weight: 700;
+}
+.verdict-skill__status {
+  font-family: var(--font-data);
+  font-size: var(--text-xs);
+  color: var(--hb-text-muted);
+}
+.verdict-skill--pass .verdict-skill__status {
+  color: var(--hb-signal);
+}
+.verdict-skill--fail .verdict-skill__status {
+  color: #d99a8c;
+}
+.verdict-skill__yours {
+  font-size: var(--text-xs);
+  color: var(--hb-accent);
+}
+.verdict-skill__found {
+  margin: 0.1rem 0 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.verdict-skill__cited {
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--hb-text-soft);
+}
+
+/* Honest limitations. */
+.verdict__limits ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--hb-text-soft);
+}
+
+@media (max-width: 36rem) {
+  .verdict__title {
+    font-size: var(--text-xl);
+  }
+  .verdict__stamp {
+    max-width: calc(100% - 0.75rem);
+    transform: rotate(-1.5deg);
+  }
+  .verdict-act__chain > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+  .verdict__key-delta {
+    margin-left: 0 !important;
+  }
+  .verdict__table th,
+  .verdict__table td {
+    padding: 0.35rem 0.3rem;
+    overflow-wrap: anywhere;
+  }
+  .verdict__table tbody th {
+    white-space: normal;
+  }
+}
+
+/* The full assessment, folded under the verdict on the results page. */
+.full-assessment {
+  margin: 1.25rem 0;
+  border: 1px solid var(--hb-border);
+  background: var(--hb-surface);
+}
+.full-assessment__summary {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  font-family: var(--font-document);
+  font-weight: 700;
+}
+.full-assessment__summary:focus-visible {
+  outline: 2px solid var(--hb-accent);
+  outline-offset: 2px;
+}
+.full-assessment[open] > :not(summary) {
+  margin-left: clamp(0.75rem, 2.5vw, 1rem);
+  margin-right: clamp(0.75rem, 2.5vw, 1rem);
+}

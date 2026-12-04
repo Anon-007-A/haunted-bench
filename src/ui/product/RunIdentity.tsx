@@ -122,3 +122,10 @@ export function NothingToShow({ restore, page }: { readonly restore: RestoreResu
     </div>
   )
 }
+
+/** True when the run's header carries a warning the client should see without opening it. */
+export function needsAttention(test: ShownTest, store: KeyValueStore | null, session: SessionAgent | null): boolean {
+  if (test.origin === 'completed' && test.save.status !== 'saved') return true
+  const now = currentAgent(session, store)
+  return now.status === 'found' && (now.profile.name !== test.agent.name || now.profile.personality !== test.agent.personality)
+}

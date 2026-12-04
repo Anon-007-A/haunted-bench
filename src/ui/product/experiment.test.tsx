@@ -2,24 +2,24 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import App from '../../App'
 import { EXPERIMENT_RULES, STANDARD_PLAN, hashLog } from '../../engine'
-import type { Experiment, ExperimentPlan } from '../../engine'
+import type { Experiment, ExperimentPlan, GameEvent } from '../../engine'
 import { FakeStore } from '../../storage/fakeStore'
 import { loadLastRun } from '../../storage/lastRun'
 import { fixedHashLocation } from '../routing/hashLocation'
-import { playLiveAgain, playRun, prepareRun } from '../runs'
+import { playRun, prepareRun } from '../runs'
 import { ExperimentDesigner } from './ExperimentDesigner'
-import { ExperimentReport } from './ExperimentReport'
-import { compareRuns, comparisonVerdict, experimentOf, skillsResting, tallyActors } from './experimentRecord'
 import { PRESETS, presetOf, readPlan } from './experimentDesign'
 import { feedForTurn, redactorSoFar } from './missionFeed'
 import { recordingMoments } from './recordingMoments'
 import { glimpseStarts } from './redactorPresence'
-import { finishLiveTest, restoreLastRun, startTest } from './testRun'
+import { restoreLastRun, startTest } from './testRun'
 import type { CompletedTest } from './testRun'
 
 const decode = (html: string) => html.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 const PROFILE = { version: 1 as const, name: 'Night Clerk', personality: 'neutral' as const, look: { colour: 'verdigris' as const, symbol: 'diamond' as const } }
 const plain = (plan: ExperimentPlan): Experiment => ({ plan, requests: [] })
+/** The experiment a run was played under, as its first event records it (absent before experiments). */
+const experimentOf = (events: readonly GameEvent[]) => (events[0]?.type === 'RunStarted' ? events[0].parameters.experiment : undefined)
 
 describe('the preparation station', () => {
   it('each prepared experiment is a valid plan, recognised as itself, and different from the others', () => {
@@ -52,7 +52,7 @@ describe('the preparation station', () => {
   })
 })
 
-describe('deploying, and the acts in the record', () => {
+describe('deploying, and older one-token experiments', () => {
   const store = new FakeStore()
   const PLAN: ExperimentPlan = { rules: ['R1', 'R2'], intensity: 'severe', lighting: 'lit' }
   const started = startTest(store, PROFILE, 3, playRun, plain(PLAN))
@@ -66,7 +66,7 @@ describe('deploying, and the acts in the record', () => {
   }
 
   it('the experiment is the run’s input: recorded in RunStarted and in the saved reference, and it restores', () => {
-    expect(experimentOf(deployed.run.events).plan.rules).toEqual(['R1', 'R2'])
+    expect(experimentOf(deployed.run.events)?.plan.rules).toEqual(['R1', 'R2'])
     const load = loadLastRun(store)
     expect(load.status === 'loaded' && load.lastRun.experiment).toEqual(plain(PLAN))
   })
@@ -98,56 +98,6 @@ describe('deploying, and the acts in the record', () => {
     expect(recordingMoments(replay).filter((m) => m.kind === 'director')).toEqual([{ turn: 45, kind: 'director', label: 'Your act: shuffle the Stacks' }])
     expect(glimpseStarts(replay).some((s) => s.turn === 45 && s.room === null && !glimpseStarts(original).some((o) => o.turn === 45))).toBe(false)
   })
-
-  it('the experiment record tells the actors apart, cites only the log, and compares with the run without the acts', () => {
-    const directed = oneToken('shiftCorridor')
-    if (!directed.run.replay || !directed.run.scored.ok || !deployed.run.scored.ok) throw new Error('no run')
-    const tally = tallyActors(directed.run.replay)
-    expect(tally.acts).toHaveLength(1)
-    expect(tally.acts[0]).toMatchObject({ turn: 45, ruleId: 'D2' })
-    expect(tally.redactor.changes.every((c) => !c.ruleId.startsWith('D'))).toBe(true)
-    expect(tally.acts[0]?.after.length).toBeGreaterThan(0)
-    for (const skill of skillsResting(directed.run.scored, tally.acts)) {
-      expect(directed.run.scored.skills.find((s) => s.skill === skill)?.evidence.some((id) => tally.acts.some((act) => act.eventIds.includes(id)))).toBe(true)
-    }
-    const comparison = compareRuns(directed.run.scored, deployed.run.scored)
-    expect(comparison.turns.without).toBe(deployed.run.scored.mission.turns)
-    expect(comparisonVerdict(comparison)).toMatch(/^Your acts changed/)
-    const same = compareRuns(deployed.run.scored, deployed.run.scored)
-    expect(comparisonVerdict(same)).toMatch(/changed nothing that was measured/)
-    const html = decode(renderToStaticMarkup(<ExperimentReport test={directed} />))
-    expect(html).toContain('data-modified="director"')
-    expect(html).toContain('You, the Redactor')
-    expect(html).toContain('Turn 45: Your act: you shifted the corridor')
-    expect(html).toContain('The same experiment without your acts')
-    expect(html).not.toMatch(/Director|intervention/)
-    expect(html).not.toMatch(/genuine|decoy|filler|\btarget\b|NA-0417-|CL2-/i)
-  })
-
-  it('a live mission’s record lists every act, each by what it really was (a take is a take), applied or refused', () => {
-    const plan: ExperimentPlan = { rules: [], intensity: 'standard', lighting: 'lit' }
-    const commands = [
-      { turn: 58, act: 'takeCarried' as const },
-      { turn: 201, act: 'shiftCorridor' as const },
-    ]
-    const events = playLiveAgain(3, 'neutral', plan, commands)
-    const finished = finishLiveTest(new FakeStore(), { name: 'Night Clerk', personality: 'neutral', look: null }, 3, plan, events)
-    if (!finished.ok || !finished.test.run.replay) throw new Error('no run')
-    const tally = tallyActors(finished.test.run.replay)
-    expect(tally.acts.map((act) => `${act.ruleId}@${act.turn}`)).toEqual(['D3@58', 'D2@201'])
-    expect(tally.acts[0]?.line).toBe('Your act: you took what the agent was carrying and put it in Lost Property.')
-    const html = decode(renderToStaticMarkup(<ExperimentReport test={finished.test} />))
-    expect(html).toContain('Turn 58: Your act: you took what the agent was carrying and put it in Lost Property.')
-    expect(html).toContain('Turn 201: Your act')
-    expect(html).not.toMatch(/Shuffle the Stacks|Director|intervention/)
-  })
-
-  it('without an act the record says so, and plays no comparison', () => {
-    const html = decode(renderToStaticMarkup(<ExperimentReport test={deployed} play={() => { throw new Error('should not be played') }} />))
-    expect(html).toContain('data-modified="none"')
-    expect(html).toContain('You did not act.')
-    expect(html).not.toContain('data-testid="report-compare"')
-  })
 })
 
 describe('older saved tests', () => {
@@ -157,6 +107,7 @@ describe('older saved tests', () => {
     const load = loadLastRun(store)
     expect(load.status).toBe('loaded')
     expect(prepareRun(events).replay).not.toBeNull()
-    expect(experimentOf(events)).toEqual(plain(STANDARD_PLAN))
+    // Played as the standard run: no experiment recorded at all.
+    expect(experimentOf(events)).toBeUndefined()
   })
 })

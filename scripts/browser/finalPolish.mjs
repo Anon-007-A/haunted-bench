@@ -86,7 +86,9 @@ await runChecks(async (check) => {
   for (const width of WIDTHS) {
     await p.viewport(width, 900)
     await p.open('#/results')
-    await p.eval(`document.querySelectorAll('[aria-label=Results] details').forEach((d) => (d.open = true))`)
+    // Since the verdict (Task 6), the grade and the checks are folded under "The full assessment": open everything.
+    await p.waitFor(`document.querySelector('[data-testid=verdict]')?.dataset.ready === 'true'`, 60000)
+    await p.eval(`document.querySelectorAll('[data-testid=full-assessment], [aria-label=Results] details').forEach((d) => (d.open = true))`)
     await p.sleep(200)
     const page = await p.eval(`({ text: document.querySelector('[data-testid=client-results]').innerText, note: document.querySelector('[data-testid=assessment-note]')?.innerText ?? '', grade: document.querySelector('[data-testid=overall]')?.innerText ?? '' })`)
     const found = page.text.match(new RegExp(DEVELOPER_ONLY.source, 'g')) ?? []

@@ -182,30 +182,6 @@
   box-shadow: 0 0 0 2px rgb(142 42 34 / 0.25), 0 0 8px rgb(200 60 45 / 0.6);
 }
 
-.run-details {
-  margin: 0 0 0.5rem;
-  border: 1px solid #262119;
-  background-color: rgb(16 14 11 / 0.8);
-}
-
-.run-details__summary {
-  padding: 0.2rem 0.75rem;
-  cursor: pointer;
-  font-family: var(--font-data);
-  font-size: var(--text-xs);
-  color: var(--hb-text-muted);
-}
-
-.run-details__summary:focus-visible {
-  outline: 2px solid var(--hb-accent);
-  outline-offset: 2px;
-}
-
-.run-details .run-origin {
-  margin: 0;
-  padding: 0.5rem 0.75rem 0.75rem;
-}
-
 /* Grid items default to min-width: auto, which lets the side panel's text or a phone-width scene widen the whole
    page; at 0 they take the space they are given, and the frame scrolls instead. */
 .recording > * {

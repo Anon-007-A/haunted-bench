@@ -1,3 +1,4 @@
+import { isDirectorRule } from '../engine'
 import type { AssessmentResult, CheckResult, GameEvent, Replay, SkillAssessment } from '../engine'
 import { clientEventText, clientWording, measureName, redactorDid, redactorTried } from './clientReport'
 import type { ReportAudience } from './clientReport'
@@ -371,8 +372,12 @@ function ClientEvidenceList({ ids, events, replay }: { readonly ids: readonly nu
   )
 }
 
-/** What the Redactor did, for a client: each change by turn and kind, as the recording describes it. */
-function ClientGhostPanel({ ghost }: { readonly ghost: GhostActivity }) {
+/**
+ * What the Redactor did, for a client: each change by turn and kind, as the recording describes it. Only the Redactor's
+ * own rules: the client's own acts (the D rules) are theirs, and the verdict above lists them as such.
+ */
+function ClientGhostPanel({ ghost: all }: { readonly ghost: GhostActivity }) {
+  const ghost = { applied: all.applied.filter((g) => !isDirectorRule(g.ruleId)), suppressed: all.suppressed.filter((g) => !isDirectorRule(g.ruleId)) }
   return (
     <section className="results__block results__ghost" aria-label="Ghost activity">
       <h2 className="results__heading">The Redactor&apos;s interference</h2>

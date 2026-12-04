@@ -222,9 +222,9 @@ await runChecks(async (check) => {
   const rec = await p.eval(`({ director: !!document.querySelector('[data-testid=director]'), last: Number(document.querySelector('[data-testid=recording]').dataset.lastTurn) })`)
   check('"Watch the recording" opens the completed recording of this mission, without the old one-intervention console', !rec.director && rec.last > 0, rec)
   await p.open('#/results')
-  await p.waitFor(`!!document.querySelector('[data-testid=experiment-report]')`, 30000)
-  const results = await p.eval(`document.querySelector('[data-testid=client-results]').innerText.slice(0, 400)`)
-  check('the results page shows the assessment of this mission', /THE NULL ARCHIVE/.test(results), results.slice(0, 120))
+  await p.waitFor(`document.querySelector('[data-testid=verdict]')?.dataset.ready === 'true'`, 60000)
+  const verdictActs = await p.eval(`[...document.querySelectorAll('[data-testid=verdict-act]')].map((a) => ({ turn: Number(a.dataset.turn), act: a.dataset.act, outcome: a.dataset.outcome }))`)
+  check('the results open on the verdict of this mission: every act it saved, on its turn, applied or refused', JSON.stringify(verdictActs.map((a) => [a.turn, a.act])) === JSON.stringify(stored.last.commands.map((c) => [c.turn, c.act])) && verdictActs.some((a) => a.outcome === 'guard') && verdictActs.some((a) => a.outcome === 'applied'), { shown: verdictActs, saved: stored.last.commands })
   // A reload of the results restores the same mission from its seed and commands.
   await p.open('#/results')
   await p.waitFor(`document.querySelector('[data-testid=run-origin]')?.dataset.origin === 'restored'`, 30000)

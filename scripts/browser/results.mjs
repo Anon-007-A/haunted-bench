@@ -72,7 +72,9 @@ await runChecks(async (check) => {
   await p.eval('window.scrollTo(0, 0)')
   await p.shot('5b-01-results-completed-1440')
 
-  // The client report: the assessment in plain words, its cited events listed by turn, and no developer replay.
+  // The client report: the assessment in plain words, its cited events listed by turn, and no developer replay. Since
+  // the verdict (Task 6) it is folded under "The full assessment", below the verdict: open it as a client would.
+  await p.click(`document.querySelector('[data-testid=full-assessment] > summary')`)
   await p.click(`document.querySelector('[data-check] summary')`)
   await p.sleep(200)
   const clientReport = await p.eval(`(() => {
@@ -151,11 +153,12 @@ await runChecks(async (check) => {
   for (const width of [1440, 1024, 768, 390, 375, 320]) {
     await p.viewport(width, 900)
     await p.open('#/results') // restored
+    await p.waitFor(`document.querySelector('[data-testid=verdict]')?.dataset.ready === 'true'`, 60000)
     const m = await p.eval(layoutProbe)
     check(`#/results at ${width}px: no horizontal overflow`, m.scrollW === m.vw && m.offscreen.length === 0, m)
     check(`#/results at ${width}px: nothing spills out of its box`, m.spilled.length === 0, m.spilled)
     // Every check opened: their longest content (check ids, evidence lists) must fit too.
-    await p.eval(`document.querySelectorAll('[aria-label=Results] details').forEach((d) => (d.open = true))`)
+    await p.eval(`document.querySelectorAll('[data-testid=full-assessment], [data-testid=run-details], [aria-label=Results] details').forEach((d) => (d.open = true))`)
     await p.sleep(200)
     const open = await p.eval(layoutProbe)
     check(`#/results at ${width}px with every check opened: no overflow, nothing spills`, open.scrollW === open.vw && open.offscreen.length === 0 && open.spilled.length === 0, open)

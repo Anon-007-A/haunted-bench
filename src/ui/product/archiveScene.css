@@ -135,6 +135,8 @@
   z-index: 1001;
   pointer-events: none;
   mix-blend-mode: screen;
+  /* A lamp near the map's edge throws its glow no further than the archive's walls. */
+  overflow: hidden;
 }
 .scene__glow {
   --c: 255 190 110;

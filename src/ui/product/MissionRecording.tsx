@@ -16,8 +16,7 @@ import type { AgentView } from '../agentViewModel'
 import { RecordingLegend } from './RecordingLegend'
 import { glimpseStarts, presenceAt } from './redactorPresence'
 import { describeSquare, recordingMoments } from './recordingMoments'
-import { currentAgent } from './currentAgent'
-import { NothingToShow, TestHeader, useShownTest } from './RunIdentity'
+import { NothingToShow, TestHeader, needsAttention, useShownTest } from './RunIdentity'
 import type { SessionAgent } from './registrationModel'
 import type { PlayRun, ShownTest } from './testRun'
 import '../replay.css'
@@ -102,12 +101,6 @@ export function MissionRecording({ test, store, session, play, onRestored, initi
   )
 }
 
-/** True when the run's header carries a warning the client should see without opening it. */
-function needsAttention(test: ShownTest, store: KeyValueStore | null, session: SessionAgent | null): boolean {
-  if (test.origin === 'completed' && test.save.status !== 'saved') return true
-  const now = currentAgent(session, store)
-  return now.status === 'found' && (now.profile.name !== test.agent.name || now.profile.personality !== test.agent.personality)
-}
 
 /**
  * Plays one recorded test: controls, the agent's view, the feed, and the sealed outcome. The agent is drawn as the

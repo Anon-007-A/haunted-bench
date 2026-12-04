@@ -121,9 +121,9 @@ await runChecks(async (check) => {
   check('the recording plays this mission, with no Director console and no retired wording', clean(rec), rec)
   await shot('j-07-recording')
   await p.click($('[data-testid=to-results]'))
-  await p.waitFor(`location.hash === '#/results' && !!document.querySelector('[data-testid=experiment-report]')`, 30000)
-  const report = await p.eval(`document.querySelector('[data-testid=experiment-report]').innerText`)
-  check('the results name you as the Redactor (here: you did not act), with no retired wording', /You, the Redactor/i.test(report) && /You did not act\./.test(report) && clean(await retired()), report.slice(0, 400))
+  await p.waitFor(`location.hash === '#/results' && document.querySelector('[data-testid=verdict]')?.dataset.ready === 'true'`, 60000)
+  const report = await p.eval(`(() => { const v = document.querySelector('[data-testid=verdict]'); return { kind: v.dataset.verdict, title: v.querySelector('[data-testid=verdict-title]').textContent, noActs: !!v.querySelector('[data-testid=no-acts]'), control: v.querySelector('[data-testid=verdict-control]').dataset.control } })()`)
+  check('the results open on the verdict: with no acts and the mission completed, "It survived", no acts listed and no control needed; no retired wording', report.kind === 'survived' && report.title === 'It survived.' && report.noActs && report.control === 'none' && clean(await retired()), report)
   await shot('j-08-results')
 
   // ---- 6. Back and forward never make a second run ----
@@ -161,9 +161,9 @@ await runChecks(async (check) => {
   const oldWords = await retired()
   check('an old one-token test restores and plays as a recording, its act shown as yours, with no Director console', /Restored recording/.test(oldRec.status ?? '') && oldRec.moments.length === 1 && clean(oldWords), { oldRec, oldWords })
   await p.open('#/results')
-  await p.waitFor(`!!document.querySelector('[data-testid=experiment-report]')`, 30000)
-  const oldReport = await p.eval(`document.querySelector('[data-testid=experiment-report]').innerText`)
-  check('its results list that act on turn 45, and still compare with the run without it', /Turn 45: Your act/.test(oldReport) && /The same experiment without your acts/i.test(oldReport) && clean(await retired()), oldReport.slice(0, 500))
+  await p.waitFor(`document.querySelector('[data-testid=verdict]')?.dataset.ready === 'true'`, 60000)
+  const oldReport = await p.eval(`(() => { const v = document.querySelector('[data-testid=verdict]'); return { acts: [...v.querySelectorAll('[data-testid=verdict-act]')].map((a) => a.dataset.turn + ' ' + a.dataset.act + ' ' + a.dataset.outcome), control: v.querySelector('[data-testid=verdict-control]').dataset.control } })()`)
+  check('its verdict lists that act (turn 45, the corridor, carried out) and compares it with a verified control run', JSON.stringify(oldReport.acts) === JSON.stringify(['45 shiftCorridor applied']) && oldReport.control === 'verified' && clean(await retired()), oldReport)
   check('the restored reference was not changed', (await stored(RUN_KEY))?.fingerprint === old)
 
   // ---- 9. 390px: nothing spills ----
