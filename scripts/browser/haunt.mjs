@@ -4,7 +4,7 @@
 // HAUNT_SHOTS: screenshot folder.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { $, layoutProbe, openPage, runChecks, SHOTS } from './cdp.mjs'
+import { $, layoutProbe, openPage, runChecks, SHOTS, beginMission } from './cdp.mjs'
 const DIR = process.env.HAUNT_SHOTS ?? SHOTS
 mkdirSync(DIR, { recursive: true })
 const PROFILE = { version: 1, name: 'Night Clerk', personality: 'neutral', look: { colour: 'verdigris', symbol: 'diamond' } }
@@ -44,6 +44,12 @@ await runChecks(async (check) => {
   const saved = await p.eval(`JSON.parse(localStorage.getItem('haunted-bench:mission-in-progress'))`)
   check('a new mission is saved under the haunt rules', saved?.liveRules === 'haunt-v1', saved?.liveRules)
   await p.click($('[data-testid=mission-begin]'))
+  await p.waitFor(`!!document.querySelector('[data-testid=cutscene]')`, 5000)
+  check('"Send it in" plays the descent cutscene before anything else; the agent has not moved', await p.eval(`document.querySelector('[data-testid=cutscene]').dataset.scene === 'descent' && document.querySelector('[data-testid=live-mission]').dataset.turn === '0'`))
+  await shot('haunt-00-descent')
+  await p.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`)
+  await p.waitFor(`!document.querySelector('[data-testid=cutscene]')`, 3000)
+  check('Escape skips the cutscene; the introduction follows', await p.eval(`!!document.querySelector('[data-testid=coach]')`))
   await p.waitFor(`!!document.querySelector('[data-testid=coach]')`, 5000)
   const steps = []
   for (let i = 0; i < 4; i++) {

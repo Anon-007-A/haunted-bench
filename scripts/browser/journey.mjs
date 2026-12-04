@@ -8,7 +8,7 @@
 // JOURNEY_SHOTS sets where the named screenshots go (default: the shared screenshot folder).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { $, layoutProbe, openPage, runChecks, SHOTS } from './cdp.mjs'
+import { $, layoutProbe, openPage, runChecks, SHOTS, beginMission } from './cdp.mjs'
 const DIR = process.env.JOURNEY_SHOTS ?? SHOTS
 mkdirSync(DIR, { recursive: true })
 const AGENT_KEY = 'haunted-bench:agent'
@@ -78,10 +78,10 @@ await runChecks(async (check) => {
   await p.sleep(300)
   const entry = await mission()
   check('the mission opens on its brief, at turn 0, nothing played yet', entry?.opening && entry.turn === 0 && !entry.playing, entry)
-  check('the mission entry says "You are the Redactor" and offers the three acts', await p.eval(`/You are the Redactor/.test(document.querySelector('[data-testid=mission-opening]').innerText) && document.querySelectorAll('[data-testid=acts] .act').length === 3`))
+  check('the mission entry says "You are the Redactor" and offers the four acts', await p.eval(`/You are the Redactor/.test(document.querySelector('[data-testid=mission-opening]').innerText) && document.querySelectorAll('[data-testid=acts] .act').length === 4`))
   check('no retired Director wording on the mission screen', clean(await retired()), await retired())
   await shot('j-05-mission-entry')
-  await p.click($('[data-testid=mission-begin]'))
+  await beginMission(p)
   // A first-time visitor: the four-step introduction comes first (intro.mjs checks it); close it to play.
   await p.waitFor(`!!document.querySelector('[data-testid=coach]')`, 5000)
   await p.click($('[data-testid=coach-close]'))

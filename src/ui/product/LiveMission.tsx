@@ -11,6 +11,9 @@ import type { SoundPrefs } from '../audio/soundPrefs'
 import { ArchiveScene } from './ArchiveScene'
 import { ROOM_TITLES, zoneOf } from './archiveRooms'
 import { voiceLines } from './archiveVoice'
+import { Cutscene } from './Cutscene'
+import { chapters, cutsceneFor } from './story'
+import type { CutsceneId } from './story'
 import type { VoiceLine } from './archiveVoice'
 import { LiveSession, worthPausing } from './liveSession'
 import type { MissionFrame, MissionInput } from './liveSession'
@@ -187,6 +190,8 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   const [aim, setAim] = useState<Aim | null>(null)
   const [aimProblem, setAimProblem] = useState<string | null>(null)
   const [coach, setCoach] = useState<number | null>(null)
+  const [scene, setScene] = useState<CutsceneId | null>(null)
+  const blocked = coach !== null || scene !== null
   const [firstArm, setFirstArm] = useState<ReadonlySet<Act>>(() => new Set())
   const [sound, setSoundState] = useState<SoundPrefs>(() => loadSoundPrefs(STORE))
   const haunt = frame.standing.rules === 'haunt-v1'
@@ -286,12 +291,22 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     if (next.standing.rules === 'haunt-v1' && next.view?.position && cheb(ghostRef.current, next.view.position) <= 4 && next.turn % 3 === 0) playCue('heartbeat')
     // An act landed this turn: ease off a moment so the archive's reaction can be seen.
     if (next.acts.some((a) => a.turn === next.turn)) hold.current = performance.now() + HOLD_MS
+    if (next.standing.rules === 'haunt-v1' && next.replay) {
+      const scn = cutsceneFor(next.replay, next.turn)
+      if (scn) {
+        setPlaying(false)
+        pressed.clear()
+        setScene(scn)
+        save()
+        return
+      }
+    }
     if (autoPause && worthPausing(next.point, next.zone)) {
       setPlaying(false)
       setPausedAt(next.point)
       save()
     }
-  }, [refresh, save, autoPause, speed, driftGhost, engine])
+  }, [refresh, save, autoPause, speed, driftGhost, engine, pressed])
 
   useEffect(() => {
     if (!playing || frame.ended) return
@@ -314,13 +329,21 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     setAim(null)
     setPausedAt(null)
     setCoach(null)
+    setScene(null)
     engine.runToEnd()
     refresh()
   }
   const begin = () => {
     setStarted(true)
-    if (introSeen()) play()
+    if (haunt) setScene('descent')
+    else if (introSeen()) play()
     else setCoach(0)
+  }
+  const endScene = () => {
+    const was = scene
+    setScene(null)
+    if (was === 'descent' && !introSeen()) setCoach(0)
+    else if (!frame.ended) play()
   }
   const coachSteps = haunt ? COACH_HAUNT : COACH_LEGACY
   const closeCoach = () => {
@@ -408,7 +431,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   }
   const fire = (act: Act) => {
     unlockSound()
-    if (!started || frame.ended || coach !== null) return
+    if (!started || frame.ended || blocked) return
     setFocusAct(act)
     if (!haunt) return
     if (act === 'shuffleShelf') {
@@ -514,9 +537,9 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   }
 
   // ---- Keyboard: drift, strike, pause ----
-  const latest = useRef({ playing, started, ended: frame.ended, coach, haunt, fire, play, pause })
+  const latest = useRef({ playing, started, ended: frame.ended, coach, blocked, haunt, fire, play, pause })
   useEffect(() => {
-    latest.current = { playing, started, ended: frame.ended, coach, haunt, fire, play, pause }
+    latest.current = { playing, started, ended: frame.ended, coach, blocked, haunt, fire, play, pause }
   })
   useEffect(() => {
     const inField = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement
@@ -526,12 +549,12 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
       const k = event.key.toLowerCase()
       if (MOVE_KEYS[k]) {
         event.preventDefault()
-        if (!s.started || s.ended || s.coach !== null) return
+        if (!s.started || s.ended || s.blocked) return
         pressed.add(k)
         if (!s.playing) s.play()
         return
       }
-      if (s.coach !== null || !s.started || s.ended) return
+      if (s.blocked || !s.started || s.ended) return
       if (k >= '1' && k <= '4') {
         event.preventDefault()
         const act = HAUNT_ORDER[Number(k) - 1]
@@ -558,7 +581,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
     onPointerDown: (event: React.PointerEvent) => {
       event.preventDefault()
       unlockSound()
-      if (!started || frame.ended || coach !== null) return
+      if (!started || frame.ended || blocked) return
       pressed.add(k)
       if (!playing) play()
     },
@@ -578,6 +601,18 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
   const end = outcome?.type === 'RunEnded' ? outcome.end : null
   const applied = frame.acts.filter((a) => a.applied).length
   const refusedCount = frame.acts.filter((a) => !a.applied).length
+  const chapter = useMemo(() => {
+    if (!haunt || !frame.replay) return null
+    const list = chapters(frame.replay, frame.turn)
+    return list[list.length - 1] ?? null
+  }, [haunt, frame.replay, frame.turn])
+  const chapterKey = chapter && frame.turn - chapter.turn <= 6 ? chapter.key : null
+  const lastChapter = useRef<string | null>(null)
+  useEffect(() => {
+    if (chapterKey && chapterKey !== lastChapter.current && started && !scene) playCue('chapter')
+    if (chapterKey) lastChapter.current = chapterKey
+  }, [chapterKey, started, scene])
+  const haze = haunt && frame.standing.max ? 1 - (frame.standing.dread ?? 0) / frame.standing.max : 0
   const coachStep = coach === null ? null : coachSteps[coach] ?? null
   const cost = aim && dreadRules ? frame.standing.acts[aim.act]?.cost ?? null : null
   const agentDistance = agentAt ? cheb(ghost, agentAt) : null
@@ -594,6 +629,8 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
       data-ended={frame.ended ? 'true' : 'false'}
       data-rules={frame.standing.rules}
       data-coach={coachStep?.id}
+      data-scene={scene ?? undefined}
+      style={haunt ? ({ '--haze': haze.toFixed(2) } as CSSProperties) : undefined}
       onPointerDownCapture={unlockSound}
       onKeyDownCapture={unlockSound}
     >
@@ -714,6 +751,14 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                 </p>
               </div>
             )}
+            {haunt && started && !frame.ended && chapter && chapterKey && !scene && (
+              <p key={chapter.key} className="chapter" data-testid="chapter" data-chapter={chapter.key} aria-live="polite">
+                <span className="chapter__num">Chapter {chapter.numeral}</span>
+                <span className="chapter__title">{chapter.title}</span>
+                <span className="chapter__line">{chapter.line}</span>
+              </p>
+            )}
+            {scene && <Cutscene key={scene} id={scene} reduced={reduced} onDone={endScene} />}
             {coachStep && coach !== null && <Coach steps={coachSteps} step={coach} onNext={() => (coach >= coachSteps.length - 1 ? closeCoach() : setCoach(coach + 1))} onBack={() => setCoach(Math.max(0, coach - 1))} onClose={closeCoach} />}
           </div>
 
@@ -732,7 +777,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                       onClick={() => fire(act)}
                       onPointerEnter={() => setFocusAct(act)}
                       onFocus={() => setFocusAct(act)}
-                      disabled={!started || frame.ended || coach !== null}
+                      disabled={!started || frame.ended || blocked}
                       aria-pressed={aim?.act === act}
                       aria-describedby={`act-${act}-state`}
                       aria-keyshortcuts={String(i + 1)}
@@ -799,7 +844,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
           )}
 
           <div className="mission__controls" role="group" aria-label="Mission controls">
-            <button type="button" onClick={playing ? pause : play} disabled={!started || frame.ended || coach !== null} data-testid="mission-play">
+            <button type="button" onClick={playing ? pause : play} disabled={!started || frame.ended || blocked} data-testid="mission-play">
               {playing ? 'Pause' : 'Play'}
             </button>
             <label className="mission__speed">
@@ -850,7 +895,7 @@ export function LiveMission({ input, agentName, look, resume = null, onProgress,
                     type="button"
                     className={`act act--${state.kind}${aim?.act === act ? ' act--armed' : ''}`}
                     onClick={() => (aim?.act === act ? setAim(null) : arm(act))}
-                    disabled={!started || frame.ended || !usable || empty || coach !== null}
+                    disabled={!started || frame.ended || !usable || empty || blocked}
                     aria-pressed={aim?.act === act}
                     aria-describedby={`act-${act}-state`}
                     data-act={act}

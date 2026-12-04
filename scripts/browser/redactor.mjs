@@ -3,7 +3,7 @@
 // mute saved, no ambience left running), the ending, and 390px. See cdp.mjs for how to run it. REDACTOR_SHOTS: shots.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { $, layoutProbe, openPage, runChecks, SHOTS } from './cdp.mjs'
+import { $, layoutProbe, openPage, runChecks, SHOTS, beginMission } from './cdp.mjs'
 const DIR = process.env.REDACTOR_SHOTS ?? SHOTS
 mkdirSync(DIR, { recursive: true })
 const PROFILE = { version: 1, name: 'Night Clerk', personality: 'neutral', look: { colour: 'verdigris', symbol: 'diamond' } }
@@ -50,7 +50,7 @@ await runChecks(async (check) => {
 
   // ---- 2. The first-time introduction ----
   // (The browser's synthetic key events do not activate a button, so the focused button is clicked.)
-  await p.click($('[data-testid=mission-begin]'))
+  await beginMission(p)
   await p.sleep(300)
   let m = await mission()
   const ctx = await sound()
@@ -64,7 +64,8 @@ await runChecks(async (check) => {
     if (i === 1) await shot('story-03-tutorial-acts')
     if (i < 3) await p.click($('[data-testid=coach-next]'))
   }
-  check('four steps, each pointing at its part of the screen: intent, acts, Dread, the agent; focus stays in the introduction', JSON.stringify(steps.map((s) => s.step)) === JSON.stringify(['intent', 'acts', 'dread', 'scene']) && steps.every((s) => s.focus), steps)
+  // Deliberately changed with the haunt (haunt.mjs): the introduction now teaches drifting as step two, and the scene step went.
+  check('four steps, each pointing at its part of the screen: intent, drifting, acts, Dread; focus stays in the introduction', JSON.stringify(steps.map((s) => s.step)) === JSON.stringify(['intent', 'move', 'acts', 'dread']) && steps.every((s) => s.focus), steps)
   await p.press('Tab', 4)
   check('Tab cycles inside the introduction (focus never escapes it)', await p.eval(`document.querySelector('[data-testid=coach]').contains(document.activeElement)`))
   await p.press('Escape')
@@ -132,7 +133,7 @@ await runChecks(async (check) => {
 
   // ---- 7. A second mission: no introduction again; phone width ----
   await deploy()
-  await p.click($('[data-testid=mission-begin]'))
+  await beginMission(p)
   await p.sleep(400)
   check('the next mission starts without the introduction (it was seen)', (await mission()).coach === null)
   await p.click($('[data-testid=how-to-play]'))

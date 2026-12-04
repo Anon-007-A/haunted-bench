@@ -274,3 +274,17 @@ export async function finishMission(p) {
   await p.click(`document.querySelector('[data-testid=to-recording]')`)
   await p.waitFor(`location.hash === '#/recording' && !!document.querySelector('[data-testid=recording]')`, 30000)
 }
+
+/**
+ * "Send it in". Under the haunt rules the descent cutscene plays first (it is skippable); this clicks the begin button
+ * and skips that scene, so what follows (the introduction, or play) is where the caller expects to be.
+ * Deliberately changed with the story layer: the descent is a new step between the click and the introduction.
+ */
+export async function beginMission(p) {
+  await p.click($('[data-testid=mission-begin]'))
+  await p.waitFor(`!!document.querySelector('[data-testid=cutscene],[data-testid=coach]') || document.querySelector('[data-testid=live-mission]')?.dataset.playing === 'true'`, 8000)
+  if (await p.eval(`!!document.querySelector('[data-testid=cutscene]')`)) {
+    await p.click($('[data-testid=cutscene-skip]'))
+    await p.waitFor(`!document.querySelector('[data-testid=cutscene]')`, 5000)
+  }
+}

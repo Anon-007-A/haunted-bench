@@ -1,0 +1,88 @@
+.cutscene {
+  position: absolute;
+  inset: 0;
+  z-index: 3500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: #03060c;
+  color: #cfd8e3;
+  animation: cutscene-in 600ms ease both;
+}
+.cutscene__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, 0.85) 100%);
+  pointer-events: none;
+}
+.cutscene--vault { background: #0a0305; }
+.cutscene--stairs { background: #04070d; }
+.cutscene__kicker {
+  position: relative;
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #b9954f;
+}
+.cutscene__line {
+  position: relative;
+  margin: 0;
+  max-width: 30rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1rem, 2.6vw, 1.3rem);
+  line-height: 1.5;
+  opacity: 0;
+  animation: cutscene-line 1400ms ease forwards;
+}
+.cutscene--still, .cutscene--still .cutscene__line { animation: none; opacity: 1; }
+.cutscene__skip {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0.8rem;
+  background: transparent;
+  color: #9fb0c3;
+  border: 1px solid #3a4658;
+  padding: 0.35rem 0.8rem;
+  cursor: pointer;
+}
+.cutscene__skip:focus-visible { outline: 2px solid #b9954f; outline-offset: 2px; }
+@keyframes cutscene-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes cutscene-line { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+
+.chapter {
+  position: absolute;
+  z-index: 3050;
+  left: 50%;
+  top: 14%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0.6rem 1.4rem;
+  background: rgba(3, 6, 12, 0.72);
+  border-top: 1px solid #b9954f;
+  border-bottom: 1px solid #b9954f;
+  pointer-events: none;
+  text-align: center;
+  animation: chapter-in 6s ease both;
+}
+.chapter__num { font-size: 0.7rem; letter-spacing: 0.3em; text-transform: uppercase; color: #b9954f; }
+.chapter__title { font-family: Georgia, serif; font-size: 1.3rem; color: #e4e9ef; }
+.chapter__line { font-size: 0.85rem; color: #9fb0c3; font-style: italic; }
+@keyframes chapter-in { 0% { opacity: 0 } 10% { opacity: 1 } 80% { opacity: 1 } 100% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .chapter { animation: none } }
+.mission--haunt .mission__screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3040;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, calc(var(--haze, 0) * 0.5)) 100%);
+}
