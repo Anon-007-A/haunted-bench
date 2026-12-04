@@ -61,13 +61,14 @@ await runChecks(async (check) => {
   check('the reference names the experiment and its seed', first?.reference === `Test reference: experiment EXP-${String(rv1.last).padStart(10, '0')}, seed ${rv1.last}.`, first?.reference)
   check('it says the test is saved, and the full report is shown', /^Saved on this device/.test(first?.save ?? '') && first.report, first?.save)
   // Since the experiment pass the reference also holds the experiment (its plan and the Director's requests): a run's input.
+  // Deliberately changed with the haunt: a new mission now records 'haunt-v1' (it was 'dread-v1').
   // Since the Dread rules a new mission's reference also records the rules its acts were played under (liveRules).
-  check('storage holds exactly the reference: six fields, the experiment (the standard plan, no request), the acts given (none) and the Dread rules', ref1 && ref1.liveRules === 'dread-v1' && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'commands', 'experiment', 'fingerprint', 'ghost', 'liveRules', 'personality', 'seed', 'version']) && Array.isArray(ref1.commands) && ref1.commands.length === 0 && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
+  check('storage holds exactly the reference: six fields, the experiment (the standard plan, no request), the acts given (none) and the Dread rules', ref1 && ref1.liveRules === 'haunt-v1' && JSON.stringify(Object.keys(ref1).sort()) === JSON.stringify(['agentName', 'commands', 'experiment', 'fingerprint', 'ghost', 'liveRules', 'personality', 'seed', 'version']) && Array.isArray(ref1.commands) && ref1.commands.length === 0 && ref1.ghost === true && ref1.personality === 'methodical' && ref1.agentName === 'Night Clerk' && ref1.experiment.requests.length === 0 && ref1.experiment.plan.rules.join() === 'R1,R2,R3,R5', ref1)
   check('nothing else was stored (no log, no assessment)', JSON.stringify(await p.eval('Object.keys(localStorage).sort()')) === JSON.stringify([AGENT_KEY, RUN_KEY].sort()) && (await p.eval(`localStorage.getItem(${JSON.stringify(RUN_KEY)}).length`)) < 400)
   const engineCheck = await p.eval(`(async () => {
     const E = await import('/src/engine/index.ts')
     // A live mission with no acts, played under the Dread rules its reference records.
-    const live = E.resimulate({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), plan: E.STANDARD_PLAN, commands: [], rules: 'dread-v1' })
+    const live = E.resimulate({ seed: ${ref1.seed}, personality: 'methodical', agent: E.createBuiltInAgent({ personality: 'methodical' }), plan: E.STANDARD_PLAN, commands: [], rules: 'haunt-v1' })
     const events = live.events()
     return { hash: E.hashLog(events), personality: events[0].parameters.personality, ghost: events.filter((e) => e.type === 'GhostIntervention').length }
   })()`)

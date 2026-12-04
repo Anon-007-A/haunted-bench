@@ -15,6 +15,14 @@ import './verdict.css'
 const STATUS_WORDS: Readonly<Record<string, string>> = { pass: 'Passed', fail: 'Failed', not_tested: 'Not tested' }
 const OUTCOME_WORDS: Readonly<Record<ActEntry['outcome'], string>> = { applied: 'Carried out', guard: 'Refused by the Solvability Guard', notCarriedOut: 'Not carried out' }
 
+/** With many acts the list is long; show this many, fold the rest. */
+const FOLD_AFTER = 6
+const countsOf = (acts: readonly { name: string; outcome: string }[]) => {
+  const by = new Map<string, number>()
+  for (const a of acts) by.set(a.name, (by.get(a.name) ?? 0) + 1)
+  return [...by].map(([name, n]) => `${n} × ${name.toLowerCase()}`).join(', ')
+}
+
 export function Verdict({ test, model: given = null }: { readonly test: ShownTest; readonly model?: VerdictModel | null }) {
   const [model, setModel] = useState<VerdictModel | null>(given)
   useEffect(() => {
@@ -124,11 +132,26 @@ export function VerdictDossier({ model }: { readonly model: VerdictModel }) {
         ) : (
           <>
             {!model.intentAvailable && <p className="hint">The agent&apos;s intentions could not be read back for this run, so they are not shown.</p>}
+            {model.acts.length > FOLD_AFTER && (
+              <p className="hint" data-testid="acts-summary">
+                {model.acts.length} acts: {countsOf(model.acts)}. The first {FOLD_AFTER} are shown; the rest are folded below.
+              </p>
+            )}
             <ol className="verdict__acts">
-              {model.acts.map((act) => (
+              {model.acts.slice(0, FOLD_AFTER).map((act) => (
                 <ActItem key={act.seq} act={act} />
               ))}
             </ol>
+            {model.acts.length > FOLD_AFTER && (
+              <details className="verdict__more" data-testid="acts-more">
+                <summary>Show the other {model.acts.length - FOLD_AFTER} acts</summary>
+                <ol className="verdict__acts" start={FOLD_AFTER + 1}>
+                  {model.acts.slice(FOLD_AFTER).map((act) => (
+                    <ActItem key={act.seq} act={act} />
+                  ))}
+                </ol>
+              </details>
+            )}
           </>
         )}
       </section>
