@@ -94,6 +94,11 @@ export interface RunParameters {
   readonly config: EngineConfig
   /** The experiment the run was played under (experiment.ts): its plan and the Director's requests. Absent: none. */
   readonly experiment?: Experiment
+  /**
+   * The rules the human's live acts were played under (liveExperiment.ts): 'dread-v1', a shared Dread budget. Absent:
+   * the original rules, each act once ('once-v1'), so logs made before this field reproduce exactly.
+   */
+  readonly liveRules?: 'dread-v1'
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 import { commandsOf, createBuiltInAgent, createLiveExperiment, hashLog, isDirectorRule, loadReplay, resimulate } from '../../engine'
-import type { CommandResult, DecisionTrace, ExperimentPlan, GameEvent, LiveCommand, LiveExperiment, Position, Replay, TimedCommand, ZoneId } from '../../engine'
+import type { CommandResult, DecisionTrace, ExperimentPlan, GameEvent, LiveCommand, LiveExperiment, Position, Replay, TimedCommand, ZoneId, LiveRules } from '../../engine'
 import { buildAgentView } from '../agentViewModel'
 import type { AgentView } from '../agentViewModel'
 import { readIntent } from './agentIntent'
@@ -21,6 +21,8 @@ export interface MissionInput {
   readonly seed: number
   readonly personality: 'neutral' | 'cautious' | 'bold' | 'methodical'
   readonly plan: ExperimentPlan
+  /** The acts' rules. Absent: the original one-use rules. New missions are played under 'dread-v1'. */
+  readonly rules?: LiveRules
 }
 
 export interface ActRecord {
@@ -107,7 +109,7 @@ export class LiveSession {
 
   /** A new mission. */
   static start(input: MissionInput): LiveSession {
-    return new LiveSession(input, (agent) => createLiveExperiment({ seed: input.seed, agent, plan: input.plan }))
+    return new LiveSession(input, (agent) => createLiveExperiment({ seed: input.seed, agent, plan: input.plan, rules: input.rules ?? 'once-v1' }))
   }
 
   /**
@@ -116,7 +118,7 @@ export class LiveSession {
    * not replay to the same log, or a pending act is not accepted again for the very same turn.
    */
   static resume(input: MissionInput, commands: Parameters<typeof resimulate>[0]['commands'], turn: number, prefixHash: string, pending: readonly TimedCommand[] = []): LiveSession | null {
-    const session = new LiveSession(input, (agent) => resimulate({ seed: input.seed, agent, plan: input.plan, commands, upTo: turn }))
+    const session = new LiveSession(input, (agent) => resimulate({ seed: input.seed, agent, plan: input.plan, commands, upTo: turn, rules: input.rules ?? 'once-v1' }))
     if (hashLog(session.live.events()) !== prefixHash) return null
     for (const c of pending) {
       if (c.turn !== session.live.turn + 1) return null

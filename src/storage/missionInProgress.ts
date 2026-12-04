@@ -27,9 +27,11 @@ export interface MissionInProgress {
   readonly prefixHash: string
   /** Confirmed acts not yet carried out, each for the turn after `turn`. */
   readonly pending: readonly TimedCommand[]
+  /** The live acts' rules. Absent in a saved record: the original one-use rules (once-v1). */
+  readonly liveRules?: 'dread-v1'
 }
 
-const KEYS = ['version', 'seed', 'personality', 'agentName', 'look', 'plan', 'commands', 'turn', 'prefixHash', 'pending'] as const
+const KEYS = ['version', 'seed', 'personality', 'agentName', 'look', 'plan', 'commands', 'turn', 'prefixHash', 'pending', 'liveRules'] as const
 
 /** Pending acts that can be given again on resume: each for the next turn, each act at most once. */
 function arePending(value: unknown, turn: number): value is TimedCommand[] {
@@ -55,9 +57,10 @@ export function loadMissionInProgress(store: KeyValueStore | null): MissionInPro
     Number.isInteger(d['seed']) && (d['seed'] as number) >= 0 && (d['seed'] as number) <= MAX_SEED &&
     isPersonalityId(d['personality']) && isStoredAgentName(d['agentName']) && isLook(d['look']) && isPlan(d['plan']) && areCommands(d['commands']) &&
     Number.isInteger(d['turn']) && (d['turn'] as number) >= 0 && typeof d['prefixHash'] === 'string' && FINGERPRINT_PATTERN.test(d['prefixHash']) &&
-    (d['pending'] === undefined || arePending(d['pending'], d['turn'] as number))
+    (d['pending'] === undefined || arePending(d['pending'], d['turn'] as number)) &&
+    (d['liveRules'] === undefined || d['liveRules'] === 'dread-v1')
   if (!ok) return null
-  return { seed: d['seed'] as number, personality: d['personality'] as PersonalityId, agentName: d['agentName'] as string, look: d['look'] as AgentLook | null, plan: d['plan'] as ExperimentPlan, commands: d['commands'] as TimedCommand[], turn: d['turn'] as number, prefixHash: d['prefixHash'] as string, pending: (d['pending'] as TimedCommand[] | undefined) ?? [] }
+  return { seed: d['seed'] as number, personality: d['personality'] as PersonalityId, agentName: d['agentName'] as string, look: d['look'] as AgentLook | null, plan: d['plan'] as ExperimentPlan, commands: d['commands'] as TimedCommand[], turn: d['turn'] as number, prefixHash: d['prefixHash'] as string, pending: (d['pending'] as TimedCommand[] | undefined) ?? [], ...(d['liveRules'] === 'dread-v1' ? { liveRules: 'dread-v1' as const } : {}) }
 }
 
 export function saveMissionInProgress(store: KeyValueStore | null, mission: MissionInProgress): WriteResult {

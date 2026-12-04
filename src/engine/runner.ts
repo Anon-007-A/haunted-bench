@@ -109,6 +109,8 @@ export interface RunOptions {
   readonly directorInterventions?: InterventionSource
   /** The experiment the run is played under, recorded in RunStarted. It changes nothing by itself. */
   readonly experiment?: Experiment
+  /** The live acts' rules, recorded in RunStarted (liveExperiment.ts). Absent: the original one-use rules. */
+  readonly liveRules?: 'dread-v1'
 }
 
 export interface RunResult {
@@ -211,7 +213,7 @@ export function createRun(options: RunOptions): RunController {
   recorder.append({
     type: 'RunStarted',
     turn: 0,
-    parameters: { seed, missionId: mission.id, personality, config, ...(options.experiment ? { experiment: options.experiment } : {}) },
+    parameters: { seed, missionId: mission.id, personality, config, ...(options.experiment ? { experiment: options.experiment } : {}), ...(options.liveRules ? { liveRules: options.liveRules } : {}) },
   })
 
   // Private bookkeeping. None of this is ever given to the agent.

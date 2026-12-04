@@ -190,3 +190,49 @@ describe('the saved mission’s pending acts', () => {
     expect(LiveSession.resume(INPUT, record.commands, record.turn, record.prefixHash, [{ act: 'takeCarried', turn: 60 }])).toBeNull()
   })
 })
+
+describe('under the Dread rules, a repeated act survives a reload and is carried out once', () => {
+  const DREAD: MissionInput = { ...INPUT, rules: 'dread-v1' }
+  const save = (session: LiveSession, store = new FakeStore()) => {
+    saveMissionInProgress(store, { seed: 3, personality: 'neutral', agentName: 'Night Clerk', look: null, plan: PLAN, liveRules: 'dread-v1', ...session.progress() })
+    return loadMissionInProgress(store)
+  }
+  it('two shifts: the second confirmed, then reloaded twice; it lands once, Dread is counted the same, the log matches', () => {
+    const session = LiveSession.start(DREAD)
+    playTo(session, 330)
+    expect(session.command(SHIFT).ok).toBe(true)
+    session.step()
+    playTo(session, 334)
+    expect(session.command(SHIFT)).toEqual({ ok: true, turn: 335 })
+    let saved = save(session)
+    expect(saved?.liveRules).toBe('dread-v1')
+    let back = saved && LiveSession.resume({ ...DREAD }, saved.commands, saved.turn, saved.prefixHash, saved.pending)
+    saved = back ? save(back) : null
+    back = saved && LiveSession.resume({ ...DREAD }, saved.commands, saved.turn, saved.prefixHash, saved.pending)
+    if (!back) throw new Error('did not resume')
+    expect(back.live.standing()).toMatchObject({ dread: 2, reserved: 4 })
+    back.step()
+    expect(actsIn(back.live.events())).toEqual(['applied shiftCorridor@331', 'applied shiftCorridor@335'])
+    expect(back.live.standing()).toMatchObject({ dread: 2, reserved: 0, acts: { shiftCorridor: { usesLeft: 0 } } })
+    // The same mission, never interrupted.
+    const straight = LiveSession.start(DREAD)
+    while (!straight.live.ended) {
+      if (straight.live.turn === 330 || straight.live.turn === 334) straight.command(SHIFT)
+      straight.step()
+    }
+    expect(hashLog(playOut(back))).toBe(hashLog(straight.live.events()))
+  })
+  it('a saved mission without rules (made before Dread) resumes under the original one-use rules', () => {
+    const session = LiveSession.start(INPUT)
+    playTo(session, 57)
+    session.command(TAKE)
+    playTo(session, 60)
+    const store = new FakeStore()
+    saveMissionInProgress(store, { seed: 3, personality: 'neutral', agentName: 'Night Clerk', look: null, plan: PLAN, ...session.progress() })
+    const saved = loadMissionInProgress(store)
+    expect(saved?.liveRules).toBeUndefined()
+    const back = saved && LiveSession.resume(INPUT, saved.commands, saved.turn, saved.prefixHash, saved.pending)
+    expect(back?.live.standing().rules).toBe('once-v1')
+    expect(back?.live.check(TAKE)).toEqual({ ok: false, reason: 'You have already used that act in this experiment.' })
+  })
+})

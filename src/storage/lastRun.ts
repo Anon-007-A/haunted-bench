@@ -22,6 +22,8 @@ export interface LastRun {
   readonly experiment?: Experiment
   /** For a live experiment: the Director's commands, on the turns they were carried out. The run is rebuilt from them. */
   readonly commands?: readonly TimedCommand[]
+  /** The live acts' rules the run was played under. Absent: the original one-use rules (once-v1). */
+  readonly liveRules?: 'dread-v1'
 }
 
 /** A stored experiment: the right shape, and valid by the engine's own rules. */
@@ -56,7 +58,7 @@ export const isFingerprint = (value: unknown): value is string => typeof value =
 
 export type LastRunCheck = { readonly ok: true; readonly lastRun: LastRun } | { readonly ok: false; readonly problem: RecordProblem }
 
-const RECORD_KEYS = ['version', 'seed', 'personality', 'ghost', 'fingerprint', 'agentName', 'experiment', 'commands'] as const
+const RECORD_KEYS = ['version', 'seed', 'personality', 'ghost', 'fingerprint', 'agentName', 'experiment', 'commands', 'liveRules'] as const
 
 /** Checks a stored record. Every field is checked; unknown fields and other versions are refused. */
 export function parseLastRun(data: unknown): LastRunCheck {
@@ -71,6 +73,7 @@ export function parseLastRun(data: unknown): LastRunCheck {
   if (!isStoredAgentName(data['agentName'])) problems.push('agentName is not a valid agent name')
   if ('experiment' in data && !isExperiment(data['experiment'])) problems.push('experiment is not a valid experiment')
   if ('commands' in data && !areCommands(data['commands'])) problems.push('commands are not valid Director commands')
+  if ('liveRules' in data && data['liveRules'] !== 'dread-v1') problems.push('liveRules is not a known set of rules')
   if (problems.length > 0) return { ok: false, problem: { kind: 'invalid', problems } }
   return {
     ok: true,
@@ -82,6 +85,7 @@ export function parseLastRun(data: unknown): LastRunCheck {
       agentName: data['agentName'] as string,
       ...('experiment' in data ? { experiment: data['experiment'] as Experiment } : {}),
       ...('commands' in data ? { commands: data['commands'] as TimedCommand[] } : {}),
+      ...(data['liveRules'] === 'dread-v1' ? { liveRules: 'dread-v1' as const } : {}),
     },
   }
 }
@@ -114,6 +118,7 @@ export function saveLastRun(store: KeyValueStore | null, lastRun: LastRun): Last
     agentName: lastRun.agentName,
     ...(lastRun.experiment ? { experiment: lastRun.experiment } : {}),
     ...(lastRun.commands ? { commands: lastRun.commands } : {}),
+    ...(lastRun.liveRules ? { liveRules: lastRun.liveRules } : {}),
   }
   const checked = parseLastRun(record)
   if (!checked.ok) return { ok: false, problem: 'invalid', detail: checked.problem.kind === 'invalid' ? checked.problem.problems.join('; ') : checked.problem.kind }
@@ -121,8 +126,8 @@ export function saveLastRun(store: KeyValueStore | null, lastRun: LastRun): Last
 }
 
 /** The reference for a run just played: its settings and the fingerprint of its log. */
-export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string; readonly experiment?: Experiment; readonly commands?: readonly TimedCommand[] }): LastRun {
-  return { seed: settings.seed, personality: settings.personality, ghost: settings.ghost, agentName: settings.agentName, fingerprint: hashLog(events), ...(settings.experiment ? { experiment: settings.experiment } : {}), ...(settings.commands ? { commands: settings.commands } : {}) }
+export function lastRunFor(events: readonly GameEvent[], settings: { readonly seed: number; readonly personality: PersonalityId; readonly ghost: boolean; readonly agentName: string; readonly experiment?: Experiment; readonly commands?: readonly TimedCommand[]; readonly liveRules?: 'dread-v1' }): LastRun {
+  return { seed: settings.seed, personality: settings.personality, ghost: settings.ghost, agentName: settings.agentName, fingerprint: hashLog(events), ...(settings.experiment ? { experiment: settings.experiment } : {}), ...(settings.commands ? { commands: settings.commands } : {}), ...(settings.liveRules ? { liveRules: settings.liveRules } : {}) }
 }
 
 export type RegeneratedCheck = { readonly ok: true } | { readonly ok: false; readonly expected: string; readonly actual: string }

@@ -9,7 +9,7 @@
 //
 // Only the last-run reference is ever stored (storage/lastRun.ts): seed, personality, ghost setting, the experiment
 // (its plan and the Director's requests), fingerprint and agent name. A failed save leaves the previously saved reference as it was.
-import { MAX_SEED, STANDARD_PLAN, commandsOf } from '../../engine'
+import { MAX_SEED, STANDARD_PLAN, commandsOf, liveRulesOf } from '../../engine'
 import type { Experiment, ExperimentPlan, GameEvent, PersonalityId } from '../../engine'
 import { checkRegeneratedRun, lastRunFor, loadLastRun, saveLastRun } from '../../storage/lastRun'
 import type { LastRun, LastRunSave } from '../../storage/lastRun'
@@ -153,7 +153,7 @@ export function finishLiveTest(store: KeyValueStore | null, agent: RunAgent, see
   } catch (error) {
     return { ok: false, message: `The experiment's record could not be read, so nothing was saved. (${describe(error)})` }
   }
-  const reference = lastRunFor(events, { seed, personality: agent.personality, ghost: CLIENT_GHOST, agentName: agent.name, experiment: { plan, requests: [] }, commands: commandsOf(events) })
+  const reference = lastRunFor(events, { seed, personality: agent.personality, ghost: CLIENT_GHOST, agentName: agent.name, experiment: { plan, requests: [] }, commands: commandsOf(events), ...(liveRulesOf(events) === 'dread-v1' ? { liveRules: 'dread-v1' as const } : {}) })
   const saved = saveLastRun(store, reference)
   return { ok: true, test: { origin: 'completed', run, reference, agent, save: saved.ok ? { status: 'saved' } : { status: 'notSaved', message: lastRunSaveFailureText(saved.problem) } } }
 }
@@ -195,7 +195,7 @@ export function restoreLastRun(store: KeyValueStore | null, play: PlayRun = play
   let events: readonly GameEvent[]
   try {
     events = reference.commands
-      ? playLiveAgain(reference.seed, reference.personality, reference.experiment?.plan ?? STANDARD_PLAN, reference.commands)
+      ? playLiveAgain(reference.seed, reference.personality, reference.experiment?.plan ?? STANDARD_PLAN, reference.commands, reference.liveRules ?? 'once-v1')
       : reference.experiment
         ? play(reference.seed, reference.personality, reference.ghost, reference.experiment)
         : play(reference.seed, reference.personality, reference.ghost)

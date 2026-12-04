@@ -23,6 +23,13 @@
 //   - An act is spent only when it was carried out. A refused act may be tried again later.
 //   - The agent is never told. The world changes; the agent finds out only by looking.
 //
+// Two sets of rules (`rules`, recorded in RunStarted as `liveRules`):
+//   once-v1   the original: each act may be carried out once. Logs made before `liveRules` existed are these.
+//   dread-v1  a shared budget of Dread (DREAD_RULES): each act costs Dread and may be carried out up to twice. An act
+//             that is refused, or could not be carried out, costs nothing. The archive gives Dread back when the agent
+//             reaches its milestones (the vault opened, the record verified): it grows more desperate as the agent
+//             closes in. Everything is counted from the log (`dreadFromLog`), so a replay counts it the same way.
+//
 // Reproducible: RunStarted records the plan with no requests. The commands are recovered from the log (`commandsOf`)
 // and `resimulate` plays the same seed, agent and plan again, giving each command on its turn: the identical log.
 import type { Agent } from './agent/agentInterface'
@@ -68,8 +75,10 @@ export interface LiveExperiment {
   command(command: LiveCommand): CommandResult
   /** Would this command be accepted now? (The same check as `command`, without queueing.) */
   check(command: LiveCommand): CommandResult
-  /** The acts carried out so far (spent), and those still available. */
+  /** The acts carried out so far (spent, once per use), those queued, and those still available. */
   acts(): { readonly spent: readonly LiveAct[]; readonly available: readonly LiveAct[]; readonly queued: readonly LiveAct[] }
+  /** The rules, the Dread left (after reserving queued acts), and each act's standing. */
+  standing(): { readonly rules: LiveRules; readonly dread: number | null; readonly max: number | null; readonly reserved: number; readonly acts: Readonly<Record<LiveAct, ActStanding>> }
   /** The log so far (a copy). */
   events(): readonly GameEvent[]
   /** The last turn played (0 before the first). */
@@ -78,11 +87,78 @@ export interface LiveExperiment {
   result(): RunResult
 }
 
+export type LiveRules = 'once-v1' | 'dread-v1'
+
 export interface LiveOptions {
   readonly seed: Seed
   readonly agent: Agent
   readonly personality?: RunPersonality
   readonly plan: ExperimentPlan
+  /** The acts' rules. Default: 'once-v1' (the original rules, and what logs without `liveRules` were played under). */
+  readonly rules?: LiveRules
+}
+
+/** The Dread budget (dread-v1). */
+export const DREAD_RULES = {
+  start: 10,
+  max: 10,
+  cost: { shuffleShelf: 2, takeCarried: 3, shiftCorridor: 4 } as Readonly<Record<LiveAct, number>>,
+  maxUses: 2,
+  /** Dread the archive regains when the agent completes these objectives. */
+  milestones: { unlockVault: 2, verifyRecord: 2 } as Readonly<Record<string, number>>,
+} as const
+
+/** The rules a live log was played under, from its RunStarted event. */
+export function liveRulesOf(events: readonly GameEvent[]): LiveRules {
+  const first = events[0]
+  return first?.type === 'RunStarted' && first.parameters.liveRules === 'dread-v1' ? 'dread-v1' : 'once-v1'
+}
+
+export interface DreadState {
+  readonly rules: LiveRules
+  /** Dread left (dread-v1); null under once-v1, which has no budget. */
+  readonly dread: number | null
+  readonly max: number | null
+  /** Acts carried out, by kind. */
+  readonly uses: Readonly<Record<LiveAct, number>>
+  /** Dread regained at milestones, in order. */
+  readonly refunds: readonly { readonly turn: number; readonly objective: string; readonly amount: number }[]
+  /** Dread spent on carried-out acts, in total. */
+  readonly spent: number
+}
+
+/** The Dread state after a log: what was spent on acts carried out, and regained at milestones. Refused acts cost nothing. */
+export function dreadFromLog(events: readonly GameEvent[], rules: LiveRules = liveRulesOf(events)): DreadState {
+  const uses: Record<LiveAct, number> = { shuffleShelf: 0, shiftCorridor: 0, takeCarried: 0 }
+  const refunds: { turn: number; objective: string; amount: number }[] = []
+  let dread: number = DREAD_RULES.start
+  let spent = 0
+  for (const e of events) {
+    if (e.type === 'GhostIntervention' && e.directorCommand) {
+      const act = e.directorCommand.act as LiveAct
+      if (!(act in uses)) continue
+      uses[act] += 1
+      spent += DREAD_RULES.cost[act]
+      dread -= DREAD_RULES.cost[act]
+    } else if (e.type === 'ObjectiveCompleted' && rules === 'dread-v1') {
+      const amount = DREAD_RULES.milestones[e.objectiveId]
+      if (amount) {
+        const gained = Math.min(amount, DREAD_RULES.max - dread)
+        if (gained > 0) {
+          dread += gained
+          refunds.push({ turn: e.turn, objective: e.objectiveId, amount: gained })
+        }
+      }
+    }
+  }
+  return rules === 'dread-v1' ? { rules, dread, max: DREAD_RULES.max, uses, refunds, spent } : { rules, dread: null, max: null, uses, refunds: [], spent: 0 }
+}
+
+/** One act's standing now: its cost, uses left, and why it cannot be given (null when it can, before aiming). */
+export interface ActStanding {
+  readonly cost: number | null
+  readonly usesLeft: number
+  readonly reason: string | null
 }
 
 const same = (a: Position, b: Position) => a.x === b.x && a.y === b.y
@@ -160,6 +236,7 @@ function spentIn(events: readonly GameEvent[]): LiveAct[] {
 export function createLiveExperiment(options: LiveOptions): LiveExperiment {
   const problems = experimentProblems({ plan: options.plan, requests: [] })
   if (problems.length > 0) throw new RangeError(`This experiment cannot be run: ${problems.join('; ')}.`)
+  const rules: LiveRules = options.rules ?? 'once-v1'
   const queued: TimedCommand[] = []
   const director: InterventionSource = ({ world, turn, events }) => {
     const started = events[0]
@@ -173,6 +250,7 @@ export function createLiveExperiment(options: LiveOptions): LiveExperiment {
     ...(options.personality ? { personality: options.personality } : {}),
     config: experimentConfig(options.plan),
     experiment: { plan: options.plan, requests: [] },
+    ...(rules === 'dread-v1' ? { liveRules: 'dread-v1' as const } : {}),
     directorInterventions: director,
     interventions: ghost.afterAction,
     preActionInterventions: ghost.beforeAction,
@@ -187,10 +265,22 @@ export function createLiveExperiment(options: LiveOptions): LiveExperiment {
     }
     return null
   }
+  /** Why this kind of act cannot be given now, whatever it is aimed at (null when it can). */
+  const budgetProblem = (act: LiveAct): string | null => {
+    if (run.ended) return 'The experiment has ended.'
+    if (pending().includes(act)) return 'That act is already on its way: it takes effect this turn.'
+    if (rules === 'once-v1') return spentIn(run.events()).includes(act) ? 'You have already used that act in this experiment.' : null
+    const state = dreadFromLog(run.events(), rules)
+    if (state.uses[act] >= DREAD_RULES.maxUses) return `You have used that act ${DREAD_RULES.maxUses === 2 ? 'twice' : `${DREAD_RULES.maxUses} times`}.`
+    const left = (state.dread ?? 0) - reserved()
+    const cost = DREAD_RULES.cost[act]
+    return cost > left ? `Not enough Dread (needs ${cost}, you have ${left}).` : null
+  }
+  const reserved = () => (rules === 'dread-v1' ? pending().reduce((sum, act) => sum + DREAD_RULES.cost[act], 0) : 0)
   const check = (command: LiveCommand): CommandResult => {
-    if (run.ended) return { ok: false, reason: 'The experiment has ended.' }
-    if (spentIn(run.events()).includes(command.act)) return { ok: false, reason: 'You have already used that act in this experiment.' }
-    if (pending().includes(command.act)) return { ok: false, reason: 'That act is already on its way: it takes effect this turn.' }
+    if (!LIVE_ACTS.includes(command.act)) return { ok: false, reason: `There is no act called "${String(command.act)}".` }
+    const budget = budgetProblem(command.act)
+    if (budget) return { ok: false, reason: budget }
     const problem = problemWith(command, run.world(), lastObservation())
     return problem ? { ok: false, reason: problem } : { ok: true, turn: played + 1 }
   }
@@ -209,7 +299,15 @@ export function createLiveExperiment(options: LiveOptions): LiveExperiment {
     acts() {
       const spent = spentIn(run.events())
       const waiting = pending()
-      return { spent, queued: waiting, available: LIVE_ACTS.filter((a) => !spent.includes(a) && !waiting.includes(a)) }
+      if (rules === 'once-v1') return { spent, queued: waiting, available: LIVE_ACTS.filter((a) => !spent.includes(a) && !waiting.includes(a)) }
+      return { spent, queued: waiting, available: LIVE_ACTS.filter((a) => budgetProblem(a) === null) }
+    },
+    standing() {
+      const state = dreadFromLog(run.events(), rules)
+      const acts = Object.fromEntries(
+        LIVE_ACTS.map((act) => [act, { cost: rules === 'dread-v1' ? DREAD_RULES.cost[act] : null, usesLeft: rules === 'dread-v1' ? Math.max(0, DREAD_RULES.maxUses - state.uses[act]) : state.uses[act] > 0 ? 0 : 1, reason: budgetProblem(act) }]),
+      ) as Record<LiveAct, ActStanding>
+      return { rules, dread: state.dread === null ? null : state.dread - reserved(), max: state.max, reserved: reserved(), acts }
     },
     events() {
       return run.events()

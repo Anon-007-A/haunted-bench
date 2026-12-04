@@ -1,4 +1,4 @@
-import { STANDARD_PLAN, createBuiltInAgent, createGhost, evaluateRun, hashLog, isDirectorRule, resimulate, runExperiment, runMission, slotIdOf } from '../../engine'
+import { STANDARD_PLAN, createBuiltInAgent, createGhost, evaluateRun, hashLog, isDirectorRule, liveRulesOf, resimulate, runExperiment, runMission, slotIdOf } from '../../engine'
 import type { DecisionTrace, EntityId, GameEvent, ItemLocation, PersonalityId, Replay, RunAssessment, SkillName } from '../../engine'
 import { buildAgentView } from '../agentViewModel'
 import { clientEventText, clientWording } from '../clientReport'
@@ -369,7 +369,7 @@ export function tracesFor(test: ShownTest): Map<number, DecisionTrace> | null {
   const agent = createBuiltInAgent({ personality, onTrace: (t) => traces.set(t.turn, t) })
   try {
     let events: readonly GameEvent[]
-    if (test.reference.commands) events = resimulate({ seed: start.seed, personality, agent, plan: start.experiment?.plan ?? STANDARD_PLAN, commands: test.reference.commands }).events()
+    if (test.reference.commands) events = resimulate({ seed: start.seed, personality, agent, plan: start.experiment?.plan ?? STANDARD_PLAN, commands: test.reference.commands, rules: liveRulesOf(test.run.events) }).events()
     else if (start.experiment) events = runExperiment({ seed: start.seed, personality, agent, experiment: start.experiment }).events
     else {
       const g = test.reference.ghost ? createGhost() : undefined
@@ -393,7 +393,7 @@ export function controlFor(test: ShownTest, acts: readonly ActEntry[]): Control 
   try {
     const agent = createBuiltInAgent({ personality })
     control = test.reference.commands
-      ? resimulate({ seed: start.seed, personality, agent, plan, commands: [] }).events()
+      ? resimulate({ seed: start.seed, personality, agent, plan, commands: [], rules: liveRulesOf(events) }).events()
       : start.experiment
         ? runExperiment({ seed: start.seed, personality, agent, experiment: { plan, requests: [] } }).events
         : []
